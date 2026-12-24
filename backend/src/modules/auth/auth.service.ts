@@ -5,7 +5,13 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AccountStatus, SchoolStatus, StudentStatus, TeacherStatus, UserRole } from '@prisma/client';
+import {
+  AccountStatus,
+  SchoolStatus,
+  StudentStatus,
+  TeacherStatus,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { PasswordService } from './password.service';
@@ -41,7 +47,13 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto): Promise<{
-    user: { id: string; email: string; fullName: string | null; role: UserRole; status: AccountStatus };
+    user: {
+      id: string;
+      email: string;
+      fullName: string | null;
+      role: UserRole;
+      status: AccountStatus;
+    };
     school?: { id: string; name: string; status: SchoolStatus };
   }> {
     const normalizedEmail = dto.email.trim().toLowerCase();
