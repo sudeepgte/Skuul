@@ -31,6 +31,7 @@ import {
   RefreshResponseDto,
 } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 import { TokenService } from './token.service';
 import { AuthenticatedUser } from './types/auth.types';
 
@@ -69,6 +70,15 @@ export class AuthController {
   }
 
   @Public()
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Register a new School Admin, Teacher, or User account' })
+  async register(@Body() dto: RegisterDto) {
+    return this.authService.register(dto);
+  }
+
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
@@ -92,6 +102,7 @@ export class AuthController {
     return {
       accessToken: result.accessToken,
       user: result.user,
+      school: result.school ?? null,
     };
   }
 

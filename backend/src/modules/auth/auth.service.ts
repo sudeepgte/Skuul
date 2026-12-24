@@ -1,7 +1,13 @@
 import { randomUUID } from 'crypto';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { AccountStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { AccountStatus, SchoolStatus, StudentStatus, TeacherStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { RegisterDto } from './dto/register.dto';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { AuthenticatedUser } from './types/auth.types';
@@ -15,6 +21,7 @@ export interface LoginResult {
   accessToken: string;
   refreshToken: string;
   user: AuthenticatedUser;
+  school?: { id: string; name: string; code: string; status: SchoolStatus } | null;
 }
 
 export interface RefreshResult {
@@ -33,6 +40,166 @@ export class AuthService {
     private readonly tokenService: TokenService,
   ) {}
 
+  async register(dto: RegisterDto): Promise<{
+    user: { id: string; email: string; fullName: string | null; role: UserRole; status: AccountStatus };
+    school?: { id: string; name: string; status: SchoolStatus };
+  }> {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw new ConflictException('Email is already registered');
+    }
+
+    const passwordHash = await this.passwordService.hash(dto.password);
+    const role = dto.role as UserRole;
+
+    let teacherSchool: { id: string; name: string; code: string } | null = null;
+    if (role === UserRole.TEACHER) {
+      const code = dto.schoolCode?.trim().toUpperCase();
+      if (!code) {
+        throw new BadRequestException('School Code is required for Teacher registration');
+      }
+      teacherSchool = await this.prisma.school.findUnique({
+        where: { code },
+        select: { id: true, name: true, code: true },
+      });
+      if (!teacherSchool) {
+        throw new BadRequestException('Invalid School Code. No matching school found.');
+      }
+    }
+
+    let studentSchool: { id: string; name: string; code: string } | null = null;
+    if (role === UserRole.USER) {
+      if (!dto.consentAccepted) {
+        throw new BadRequestException('Privacy and Data Consent must be accepted');
+      }
+      if (dto.schoolCode?.trim()) {
+        studentSchool = await this.prisma.school.findUnique({
+          where: { code: dto.schoolCode.trim().toUpperCase() },
+          select: { id: true, name: true, code: true },
+        });
+        if (!studentSchool) {
+          throw new BadRequestException('Invalid School Code. No matching school found.');
+        }
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          fullName: dto.fullName?.trim() || null,
+          passwordHash,
+          role,
+          status:
+            role === UserRole.TEACHER || role === UserRole.USER
+              ? AccountStatus.PENDING
+              : AccountStatus.ACTIVE,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+        },
+      });
+
+      if (role === UserRole.SCHOOL_ADMIN && dto.schoolName) {
+        const generatedCode = `SKL-${randomUUID().slice(0, 6).toUpperCase()}`;
+        const school = await tx.school.create({
+          data: {
+            name: dto.schoolName.trim(),
+            code: generatedCode,
+            registrationNumber: dto.registrationNumber?.trim() || null,
+            schoolType: dto.schoolType?.trim() || null,
+            board: dto.board?.trim() || null,
+            address: dto.address?.trim() || null,
+            contactEmail: dto.contactEmail?.trim().toLowerCase() || null,
+            contactNumber: dto.contactNumber?.trim() || null,
+            principalName: dto.principalName?.trim() || null,
+            documents: dto.documents ?? [],
+            status: SchoolStatus.PENDING_APPROVAL,
+            adminId: user.id,
+          },
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            status: true,
+          },
+        });
+
+        return { user, school };
+      }
+
+      if (role === UserRole.TEACHER && teacherSchool) {
+        await tx.teacherProfile.create({
+          data: {
+            userId: user.id,
+            schoolId: teacherSchool.id,
+            mobileNumber: dto.mobileNumber?.trim() || null,
+            employeeId: dto.employeeId?.trim() || null,
+            department: dto.department?.trim() || null,
+            subject: dto.subject?.trim() || null,
+            qualification: dto.qualification?.trim() || null,
+            designation: dto.designation?.trim() || null,
+            experience: dto.experience?.trim() || null,
+            supportingDocuments: dto.supportingDocuments ?? [],
+            status: TeacherStatus.PENDING,
+          },
+        });
+
+        return {
+          user,
+          school: {
+            id: teacherSchool.id,
+            name: teacherSchool.name,
+            code: teacherSchool.code,
+            status: SchoolStatus.APPROVED,
+          },
+        };
+      }
+
+      if (role === UserRole.USER) {
+        await tx.studentProfile.create({
+          data: {
+            userId: user.id,
+            schoolId: studentSchool?.id ?? null,
+            admissionNumber: dto.admissionNumber?.trim() || null,
+            studentId: dto.studentId?.trim() || null,
+            dateOfBirth: dto.dateOfBirth?.trim() || null,
+            mobileNumber: dto.mobileNumber?.trim() || null,
+            studentClass: dto.studentClass?.trim() || null,
+            section: dto.section?.trim() || null,
+            academicYear: dto.academicYear?.trim() || null,
+            parentName: dto.parentName?.trim() || null,
+            parentContact: dto.parentContact?.trim() || null,
+            consentAccepted: Boolean(dto.consentAccepted),
+          },
+        });
+
+        return {
+          user,
+          school: studentSchool
+            ? {
+                id: studentSchool.id,
+                name: studentSchool.name,
+                code: studentSchool.code,
+                status: SchoolStatus.APPROVED,
+              }
+            : undefined,
+        };
+      }
+
+      return { user };
+    });
+  }
+
   async login(email: string, password: string, metadata: SessionMetadata): Promise<LoginResult> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
@@ -42,6 +209,21 @@ export class AuthService {
         email: true,
         passwordHash: true,
         status: true,
+        role: true,
+        schools: {
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            status: true,
+          },
+        },
+        studentProfile: {
+          select: {
+            status: true,
+          },
+        },
       },
     });
 
@@ -51,14 +233,23 @@ export class AuthService {
     }
 
     const passwordValid = await this.passwordService.verify(user.passwordHash, password);
-    if (!passwordValid || user.status !== AccountStatus.ACTIVE) {
+    if (!passwordValid) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (user.role === UserRole.USER && user.studentProfile?.status !== StudentStatus.APPROVED) {
+      throw new UnauthorizedException('Your student account is waiting for School Admin approval.');
+    }
+
+    if (user.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException('Your account is pending approval or inactive.');
     }
 
     const authenticatedUser: AuthenticatedUser = {
       id: user.id,
       email: user.email,
       status: user.status,
+      role: user.role,
     };
 
     const rawRefreshToken = this.tokenService.generateRefreshToken();
@@ -82,6 +273,7 @@ export class AuthService {
       accessToken,
       refreshToken: rawRefreshToken,
       user: authenticatedUser,
+      school: user.schools[0] ?? null,
     };
   }
 
@@ -107,6 +299,7 @@ export class AuthService {
               id: true,
               email: true,
               status: true,
+              role: true,
             },
           },
         },
@@ -164,6 +357,7 @@ export class AuthService {
           id: session.user.id,
           email: session.user.email,
           status: session.user.status,
+          role: session.user.role,
         },
         refreshToken: nextRawRefreshToken,
       };
@@ -203,7 +397,7 @@ export class AuthService {
   async getCurrentUser(userId: string): Promise<AuthenticatedUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, status: true },
+      select: { id: true, email: true, status: true, role: true },
     });
 
     if (!user || user.status !== AccountStatus.ACTIVE) {

@@ -36,6 +36,7 @@ export class TokenService {
       sub: user.id,
       email: user.email,
       status: user.status,
+      role: user.role,
     };
 
     return this.jwtService.signAsync(payload, {

@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AccountStatus } from '@prisma/client';
+import { AccountStatus, UserRole } from '@prisma/client';
 import { TokenService } from './token.service';
 
 describe('TokenService', () => {
@@ -25,6 +25,7 @@ describe('TokenService', () => {
       id: 'user-1',
       email: 'user@example.com',
       status: AccountStatus.ACTIVE,
+      role: UserRole.USER,
     });
 
     const payload = await tokenService.verifyAccessToken(token);

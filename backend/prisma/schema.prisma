@@ -20,17 +20,131 @@ enum AccountStatus {
   @@map("account_status")
 }
 
+enum UserRole {
+  SUPER_ADMIN
+  SCHOOL_ADMIN
+  TEACHER
+  USER
+
+  @@map("user_role")
+}
+
+enum SchoolStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUSPENDED
+  INACTIVE
+
+  @@map("school_status")
+}
+
 model User {
   id           String        @id @default(uuid()) @db.Uuid
   email        String        @unique @db.VarChar(255)
+  fullName     String?       @map("full_name") @db.VarChar(150)
   passwordHash String        @map("password_hash") @db.Text
+  role         UserRole      @default(USER)
   status       AccountStatus @default(PENDING)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  sessions RefreshSession[]
+  sessions       RefreshSession[]
+  schools        School[]
+  teacherProfile TeacherProfile?
+  studentProfile StudentProfile?
 
   @@map("users")
+}
+
+model School {
+  id                 String       @id @default(uuid()) @db.Uuid
+  name               String       @db.VarChar(200)
+  code               String       @unique @db.VarChar(50)
+  registrationNumber String?      @map("registration_number") @db.VarChar(100)
+  schoolType         String?      @map("school_type") @db.VarChar(80)
+  board              String?      @db.VarChar(80)
+  address            String?      @db.Text
+  contactEmail       String?      @map("contact_email") @db.VarChar(255)
+  contactNumber      String?      @map("contact_number") @db.VarChar(40)
+  principalName      String?      @map("principal_name") @db.VarChar(150)
+  documents          String[]     @default([])
+  status             SchoolStatus @default(PENDING_APPROVAL)
+  adminId            String       @map("admin_id") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  admin    User             @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  teachers TeacherProfile[]
+  students StudentProfile[]
+
+  @@index([status])
+  @@index([adminId])
+  @@map("schools")
+}
+
+enum TeacherStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("teacher_status")
+}
+
+model TeacherProfile {
+  id                  String        @id @default(uuid()) @db.Uuid
+  userId              String        @unique @map("user_id") @db.Uuid
+  schoolId            String        @map("school_id") @db.Uuid
+  mobileNumber        String?       @map("mobile_number") @db.VarChar(40)
+  employeeId          String?       @map("employee_id") @db.VarChar(80)
+  department          String?       @db.VarChar(100)
+  subject             String?       @db.VarChar(100)
+  qualification       String?       @db.VarChar(150)
+  designation         String?       @db.VarChar(100)
+  experience          String?       @db.VarChar(80)
+  supportingDocuments String[]      @default([]) @map("supporting_documents")
+  status              TeacherStatus @default(PENDING)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status])
+  @@map("teacher_profiles")
+}
+
+enum StudentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("student_status")
+}
+
+model StudentProfile {
+  id              String        @id @default(uuid()) @db.Uuid
+  userId          String        @unique @map("user_id") @db.Uuid
+  schoolId        String?       @map("school_id") @db.Uuid
+  admissionNumber String?       @map("admission_number") @db.VarChar(80)
+  studentId       String?       @map("student_id") @db.VarChar(80)
+  dateOfBirth     String?       @map("date_of_birth") @db.VarChar(30)
+  mobileNumber    String?       @map("mobile_number") @db.VarChar(40)
+  studentClass    String?       @map("student_class") @db.VarChar(40)
+  section         String?       @db.VarChar(40)
+  academicYear    String?       @map("academic_year") @db.VarChar(30)
+  parentName      String?       @map("parent_name") @db.VarChar(150)
+  parentContact   String?       @map("parent_contact") @db.VarChar(40)
+  consentAccepted Boolean       @default(false) @map("consent_accepted")
+  status          StudentStatus @default(PENDING)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@map("student_profiles")
 }
 
 model RefreshSession {

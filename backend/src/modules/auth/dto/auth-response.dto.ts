@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { AccountStatus } from '@prisma/client';
+import { AccountStatus, UserRole } from '@prisma/client';
 
 export class AuthUserDto {
   @ApiProperty({ example: '8db4ef88-7b69-42f5-8b8d-fbd1c86da29a' })
@@ -10,6 +10,9 @@ export class AuthUserDto {
 
   @ApiProperty({ enum: AccountStatus, example: AccountStatus.ACTIVE })
   status!: AccountStatus;
+
+  @ApiProperty({ enum: UserRole, example: UserRole.USER })
+  role!: UserRole;
 }
 
 export class LoginResponseDto {
@@ -18,6 +21,9 @@ export class LoginResponseDto {
 
   @ApiProperty({ type: AuthUserDto })
   user!: AuthUserDto;
+
+  @ApiProperty({ required: false, nullable: true })
+  school?: { id: string; name: string; code: string; status: string } | null;
 }
 
 export class RefreshResponseDto {

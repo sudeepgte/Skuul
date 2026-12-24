@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 
-const API_BASE_URL = 'http://localhost:4001/api/v1';
+const API_BASE_URL = '/api/v1';
 
 interface LoginResponse {
   success: boolean;
@@ -10,7 +10,14 @@ interface LoginResponse {
       id: string;
       email: string;
       status: string;
+      role: string;
     };
+    school?: {
+      id: string;
+      name: string;
+      code: string;
+      status: string;
+    } | null;
   };
   error?: {
     message: string;
@@ -19,9 +26,16 @@ interface LoginResponse {
 
 interface SignInPageProps {
   onBackHome: () => void;
+  title?: string;
+  subtitle?: string;
+  onSignedIn?: (data: {
+    accessToken: string;
+    user: { id: string; email: string; status: string; role: string };
+    school?: { id: string; name: string; code: string; status: string } | null;
+  }) => void;
 }
 
-export function SignInPage({ onBackHome }: SignInPageProps) {
+export function SignInPage({ onBackHome, title, subtitle, onSignedIn }: SignInPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -54,6 +68,7 @@ export function SignInPage({ onBackHome }: SignInPageProps) {
         status: payload.data.user.status,
       });
       setPassword('');
+      onSignedIn?.(payload.data);
     } catch {
       setError(
         'Unable to reach the authentication API. Verify the backend is running and CORS allows http://localhost:5173.',
@@ -66,8 +81,10 @@ export function SignInPage({ onBackHome }: SignInPageProps) {
   return (
     <div className="auth-wrapper">
       <div className="auth-card">
-        <h1>Sign in</h1>
-        <p className="subtitle">Authenticate with your provisioned SkillSkuul account.</p>
+        <h1>{title ?? 'Sign in'}</h1>
+        <p className="subtitle">
+          {subtitle ?? 'Authenticate with your provisioned SkillSkuul account.'}
+        </p>
 
         {error && (
           <div className="alert alert-error" role="alert">
