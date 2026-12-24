@@ -2,7 +2,7 @@
 
 > **Document Status:** `DRAFT — DISCOVERY PHASE`
 > **Implementation Gate:** Pending business requirement confirmation and stakeholder approval. No application code has been written.
-> **Architecture Style:** Modular Monolith (`Next.js App Router` + `NestJS` + `PostgreSQL / Prisma`)
+> **Architecture Style:** Modular Monolith (`Next.js App Router` +  `NestJS` + `PostgreSQL / Prisma`)
 
 ---
 
