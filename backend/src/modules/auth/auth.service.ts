@@ -254,7 +254,7 @@ export class AuthService {
     }
 
     if (user.status !== AccountStatus.ACTIVE) {
-      throw new UnauthorizedException('Your account is pending approval or inactive.');
+      throw new UnauthorizedException('Invalid credentials');
     }
 
     const authenticatedUser: AuthenticatedUser = {
@@ -285,7 +285,7 @@ export class AuthService {
       accessToken,
       refreshToken: rawRefreshToken,
       user: authenticatedUser,
-      school: user.schools[0] ?? null,
+      school: user.schools?.[0] ?? null,
     };
   }
 
