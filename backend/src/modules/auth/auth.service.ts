@@ -245,15 +245,15 @@ export class AuthService {
     }
 
     const passwordValid = await this.passwordService.verify(user.passwordHash, password);
-    if (!passwordValid) {
+    if (!passwordValid || user.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    if (user.role === UserRole.USER && user.studentProfile?.status !== StudentStatus.APPROVED) {
-      throw new UnauthorizedException('Your student account is waiting for School Admin approval.');
-    }
-
-    if (user.status !== AccountStatus.ACTIVE) {
+    if (
+      user.role === UserRole.USER &&
+      user.studentProfile &&
+      user.studentProfile.status !== StudentStatus.APPROVED
+    ) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
