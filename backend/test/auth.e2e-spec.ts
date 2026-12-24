@@ -70,11 +70,11 @@ describe('Authentication Integration (e2e)', () => {
     expect((ready.body as { data: { database: string } }).data.database).toBe('connected');
   });
 
-  it('does not expose public registration endpoint (404)', async () => {
+  it('rejects registration without a valid role (400)', async () => {
     await request(httpServer)
       .post('/api/v1/auth/register')
       .send({ email: 'new@example.test', password: 'Password!123' })
-      .expect(404);
+      .expect(400);
   });
 
   it('rejects invalid login credentials with generic 401', async () => {
