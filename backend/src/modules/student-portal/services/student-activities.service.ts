@@ -200,7 +200,9 @@ export class StudentActivitiesService {
       where: { studentId: student.id, schoolId: student.school.id },
       orderBy: { createdAt: 'desc' },
       include: {
-        competition: { select: { id: true, name: true, category: true, registrationDeadline: true } },
+        competition: {
+          select: { id: true, name: true, category: true, registrationDeadline: true },
+        },
         teacher: { include: { user: { select: { fullName: true } } } },
       },
     });
@@ -299,15 +301,14 @@ export class StudentActivitiesService {
     const events = await this.prisma.schoolEvent.findMany({
       where: {
         status: { in: [EventStatus.PUBLISHED, EventStatus.COMPLETED] },
-        OR: [
-          { schoolId: student.school.id },
-          { visibility: EventVisibility.INTER_SCHOOL },
-        ],
+        OR: [{ schoolId: student.school.id }, { visibility: EventVisibility.INTER_SCHOOL }],
       },
       orderBy: { startDate: 'asc' },
       include: {
         school: { select: { name: true, city: true } },
-        _count: { select: { registrations: { where: { status: { in: ['PENDING', 'APPROVED'] } } } } },
+        _count: {
+          select: { registrations: { where: { status: { in: ['PENDING', 'APPROVED'] } } } },
+        },
         registrations: { where: { studentId: student.id }, take: 1 },
       },
     });
@@ -342,7 +343,9 @@ export class StudentActivitiesService {
         OR: [{ schoolId: student.school.id }, { visibility: EventVisibility.INTER_SCHOOL }],
       },
       include: {
-        _count: { select: { registrations: { where: { status: { in: ['PENDING', 'APPROVED'] } } } } },
+        _count: {
+          select: { registrations: { where: { status: { in: ['PENDING', 'APPROVED'] } } } },
+        },
       },
     });
     if (!event) throw new NotFoundException('Eligible published event not found');

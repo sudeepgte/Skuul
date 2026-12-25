@@ -1,10 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import {
-  QuizQuestionType,
-  SchoolStatus,
-  TeacherStatus,
-  UserRole,
-} from '@prisma/client';
+import { QuizQuestionType, SchoolStatus, TeacherStatus, UserRole } from '@prisma/client';
 import { TeacherQuizzesService } from './services/teacher-quizzes.service';
 import { TeacherGuard } from './teacher.guard';
 import { RequestWithTeacher } from './teacher-context.decorators';

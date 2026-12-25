@@ -4,7 +4,11 @@ import { buildCsvBuffer } from '../../../common/utils/spreadsheet.util';
 import { PrismaService } from '../../database/prisma.service';
 
 function escapePdfText(text: string): string {
-  return text.replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  return text
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
 }
 
 function buildPdfBuffer(title: string, subtitle: string, lines: string[]): Buffer {
@@ -35,7 +39,9 @@ function buildPdfBuffer(title: string, subtitle: string, lines: string[]): Buffe
     });
     contentLines.push('ET');
     const stream = contentLines.join('\n');
-    const contentId = addObj(`<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream`);
+    const contentId = addObj(
+      `<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream`,
+    );
     const pageId = addObj(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`,
     );
@@ -43,7 +49,8 @@ function buildPdfBuffer(title: string, subtitle: string, lines: string[]): Buffe
   }
 
   objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+  objects[pagesId - 1] =
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
 
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [0];
@@ -125,7 +132,15 @@ export class ReportsService {
           pendingRecords: pending,
           participationPercentage: rows.length ? Math.round((completed / rows.length) * 100) : 0,
           generatedAt,
-          columns: ['name', 'email', 'admissionNumber', 'class', 'section', 'academicYear', 'status'],
+          columns: [
+            'name',
+            'email',
+            'admissionNumber',
+            'class',
+            'section',
+            'academicYear',
+            'status',
+          ],
           rows: rows.map((r) => ({
             name: r.user.fullName || '-',
             email: r.user.email,
@@ -155,7 +170,15 @@ export class ReportsService {
           pendingRecords: pending,
           participationPercentage: rows.length ? Math.round((completed / rows.length) * 100) : 0,
           generatedAt,
-          columns: ['name', 'email', 'employeeId', 'department', 'subject', 'designation', 'status'],
+          columns: [
+            'name',
+            'email',
+            'employeeId',
+            'department',
+            'subject',
+            'designation',
+            'status',
+          ],
           rows: rows.map((r) => ({
             name: r.user.fullName || '-',
             email: r.user.email,
@@ -210,7 +233,9 @@ export class ReportsService {
           orderBy: { startDate: 'desc' },
         });
         const completed = events.filter((e) => e.status === 'COMPLETED').length;
-        const pending = events.filter((e) => e.status === 'DRAFT' || e.status === 'PUBLISHED').length;
+        const pending = events.filter(
+          (e) => e.status === 'DRAFT' || e.status === 'PUBLISHED',
+        ).length;
         return {
           reportType,
           title: 'Event Report',
@@ -218,7 +243,9 @@ export class ReportsService {
           totalRecords: events.length,
           completedRecords: completed,
           pendingRecords: pending,
-          participationPercentage: events.length ? Math.round((completed / events.length) * 100) : 0,
+          participationPercentage: events.length
+            ? Math.round((completed / events.length) * 100)
+            : 0,
           generatedAt,
           columns: ['name', 'category', 'startDate', 'visibility', 'registrations', 'status'],
           rows: events.map((e) => ({
@@ -408,7 +435,9 @@ export class ReportsService {
           ? ['No records found for the selected filters.']
           : [
               report.columns.join(' | '),
-              ...report.rows.map((row) => report.columns.map((c) => String(row[c] ?? '-')).join(' | ')),
+              ...report.rows.map((row) =>
+                report.columns.map((c) => String(row[c] ?? '-')).join(' | '),
+              ),
             ];
       return {
         filename: `${base}.pdf`,

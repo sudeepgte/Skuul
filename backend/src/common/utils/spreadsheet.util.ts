@@ -69,7 +69,9 @@ export async function parseSpreadsheetBuffer(
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0];
     if (!sheet || sheet.rowCount < 2) {
-      throw new BadRequestException('XLSX file must include a header row and at least one data row');
+      throw new BadRequestException(
+        'XLSX file must include a header row and at least one data row',
+      );
     }
 
     const headerRow = sheet.getRow(1);
@@ -101,7 +103,10 @@ export async function parseSpreadsheetBuffer(
 
 export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  const str =
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      ? String(value)
+      : JSON.stringify(value);
   if (str.includes(',') || str.includes('"') || str.includes('\n')) {
     return `"${str.replace(/"/g, '""')}"`;
   }

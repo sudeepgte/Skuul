@@ -54,7 +54,12 @@ export class SuperAdminEcosystemController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.ecosystem.listContent({ search, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.ecosystem.listContent({
+      search,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('content', AdminPermissionAction.CREATE)
@@ -82,7 +87,12 @@ export class SuperAdminEcosystemController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.ecosystem.listSocialPosts({ search, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.ecosystem.listSocialPosts({
+      search,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('social_feed', AdminPermissionAction.SUSPEND)
@@ -104,7 +114,13 @@ export class SuperAdminEcosystemController {
     @Query('status') status?: ClubStatus,
     @Query('page') page?: string,
   ) {
-    return this.ecosystem.listClubs({ search, schoolId, status, page: Number(page) || 1, limit: 20 });
+    return this.ecosystem.listClubs({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: 20,
+    });
   }
 
   @RequireSuperAdminPermission('clubs', AdminPermissionAction.VIEW)
@@ -115,7 +131,13 @@ export class SuperAdminEcosystemController {
     @Query('status') status?: ClubStatus,
     @Query('page') page?: string,
   ) {
-    return this.ecosystem.listClubs({ search, schoolId, status, page: Number(page) || 1, limit: 20 });
+    return this.ecosystem.listClubs({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: 20,
+    });
   }
 
   @RequireSuperAdminPermission('clubs', AdminPermissionAction.EDIT)
@@ -137,7 +159,13 @@ export class SuperAdminEcosystemController {
     @Query('activityType') activityType?: string,
     @Query('page') page?: string,
   ) {
-    return this.ecosystem.listLearningActivities({ search, schoolId, activityType, page: Number(page) || 1, limit: 20 });
+    return this.ecosystem.listLearningActivities({
+      search,
+      schoolId,
+      activityType,
+      page: Number(page) || 1,
+      limit: 20,
+    });
   }
 
   // ---- Competitions ----
@@ -176,7 +204,13 @@ export class SuperAdminEcosystemController {
     @Query('status') status?: EventStatus,
     @Query('page') page?: string,
   ) {
-    return this.ecosystem.listEvents({ search, schoolId, status, page: Number(page) || 1, limit: 20 });
+    return this.ecosystem.listEvents({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: 20,
+    });
   }
 
   @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
@@ -198,7 +232,13 @@ export class SuperAdminEcosystemController {
     @Query('status') status?: AchievementStatus,
     @Query('page') page?: string,
   ) {
-    return this.growth.listAchievements({ search, schoolId, status, page: Number(page) || 1, limit: 20 });
+    return this.growth.listAchievements({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: 20,
+    });
   }
 
   // ---- Leaderboards ----

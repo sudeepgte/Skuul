@@ -12,7 +12,8 @@ export interface RequiredPermissionMeta {
 export const RequireSuperAdminPermission = (
   moduleKey: SuperAdminModuleKey,
   action: AdminPermissionAction,
-) => SetMetadata(SUPER_ADMIN_PERMISSION_KEY, { moduleKey, action } satisfies RequiredPermissionMeta);
+) =>
+  SetMetadata(SUPER_ADMIN_PERMISSION_KEY, { moduleKey, action } satisfies RequiredPermissionMeta);
 
 export const SUPER_ADMIN_SELF_KEY = 'super_admin_allow_any_admin';
 

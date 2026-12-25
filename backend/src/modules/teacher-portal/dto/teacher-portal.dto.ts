@@ -38,16 +38,25 @@ export class CreateTeacherAnnouncementDto {
   @ApiProperty() @IsString() @MinLength(2) @MaxLength(200) title!: string;
   @ApiProperty() @IsString() @MinLength(2) @MaxLength(5000) description!: string;
   @ApiProperty({ example: 'Assignment Reminder' }) @IsString() @MaxLength(80) category!: string;
-  @ApiPropertyOptional({ enum: AnnouncementPriority }) @IsOptional() @IsEnum(AnnouncementPriority) priority?: AnnouncementPriority;
+  @ApiPropertyOptional({ enum: AnnouncementPriority })
+  @IsOptional()
+  @IsEnum(AnnouncementPriority)
+  priority?: AnnouncementPriority;
   @ApiProperty({ enum: [AnnouncementAudience.CLASS, AnnouncementAudience.SECTION] })
   @IsIn([AnnouncementAudience.CLASS, AnnouncementAudience.SECTION])
   targetAudience!: AnnouncementAudience;
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(50) targetClass!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) targetSection?: string;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsUUID('4', { each: true }) attachmentFileIds?: string[];
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  attachmentFileIds?: string[];
   @ApiPropertyOptional() @IsOptional() @IsDateString() publishAt?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() expiresAt?: string;
-  @ApiPropertyOptional({ enum: [AnnouncementStatus.DRAFT, AnnouncementStatus.SCHEDULED, AnnouncementStatus.PUBLISHED] })
+  @ApiPropertyOptional({
+    enum: [AnnouncementStatus.DRAFT, AnnouncementStatus.SCHEDULED, AnnouncementStatus.PUBLISHED],
+  })
   @IsOptional()
   @IsIn([AnnouncementStatus.DRAFT, AnnouncementStatus.SCHEDULED, AnnouncementStatus.PUBLISHED])
   status?: AnnouncementStatus;
@@ -55,12 +64,24 @@ export class CreateTeacherAnnouncementDto {
 
 export class UpdateTeacherAnnouncementDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(2) @MaxLength(200) title?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(2) @MaxLength(5000) description?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(5000)
+  description?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) category?: string;
-  @ApiPropertyOptional({ enum: AnnouncementPriority }) @IsOptional() @IsEnum(AnnouncementPriority) priority?: AnnouncementPriority;
+  @ApiPropertyOptional({ enum: AnnouncementPriority })
+  @IsOptional()
+  @IsEnum(AnnouncementPriority)
+  priority?: AnnouncementPriority;
   @ApiPropertyOptional() @IsOptional() @IsDateString() publishAt?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsDateString() expiresAt?: string | null;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsUUID('4', { each: true }) attachmentFileIds?: string[];
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  attachmentFileIds?: string[];
 }
 
 // ---- Learning Content ----
@@ -75,10 +96,23 @@ export class CreateLearningContentDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(50) targetClass!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) targetSection?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) academicYear?: string;
-  @ApiPropertyOptional({ enum: VisibilityScope }) @IsOptional() @IsEnum(VisibilityScope) visibility?: VisibilityScope;
-  @ApiPropertyOptional({ enum: [LearningActivityStatus.DRAFT, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE] })
+  @ApiPropertyOptional({ enum: VisibilityScope })
   @IsOptional()
-  @IsIn([LearningActivityStatus.DRAFT, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE])
+  @IsEnum(VisibilityScope)
+  visibility?: VisibilityScope;
+  @ApiPropertyOptional({
+    enum: [
+      LearningActivityStatus.DRAFT,
+      LearningActivityStatus.PUBLISHED,
+      LearningActivityStatus.ACTIVE,
+    ],
+  })
+  @IsOptional()
+  @IsIn([
+    LearningActivityStatus.DRAFT,
+    LearningActivityStatus.PUBLISHED,
+    LearningActivityStatus.ACTIVE,
+  ])
   status?: LearningActivityStatus;
 }
 
@@ -89,8 +123,14 @@ export class UpdateLearningContentDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) contentType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) materialUrl?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() attachmentFileId?: string;
-  @ApiPropertyOptional({ enum: VisibilityScope }) @IsOptional() @IsEnum(VisibilityScope) visibility?: VisibilityScope;
-  @ApiPropertyOptional({ enum: LearningActivityStatus }) @IsOptional() @IsEnum(LearningActivityStatus) status?: LearningActivityStatus;
+  @ApiPropertyOptional({ enum: VisibilityScope })
+  @IsOptional()
+  @IsEnum(VisibilityScope)
+  visibility?: VisibilityScope;
+  @ApiPropertyOptional({ enum: LearningActivityStatus })
+  @IsOptional()
+  @IsEnum(LearningActivityStatus)
+  status?: LearningActivityStatus;
 }
 
 // ---- Assignments ----
@@ -108,12 +148,32 @@ export class CreateAssignmentDto {
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(1) @Max(1000) maxMarks?: number;
   @ApiProperty() @IsDateString() startDate!: string;
   @ApiProperty() @IsDateString() deadline!: string;
-  @ApiPropertyOptional({ default: 'TEXT_AND_FILE' }) @IsOptional() @IsIn(['TEXT', 'FILE', 'TEXT_AND_FILE']) submissionType?: string;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsString({ each: true }) allowedFileTypes?: string[];
-  @ApiPropertyOptional({ enum: LateSubmissionPolicy }) @IsOptional() @IsEnum(LateSubmissionPolicy) lateSubmissionPolicy?: LateSubmissionPolicy;
-  @ApiPropertyOptional({ enum: [LearningActivityStatus.DRAFT, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE] })
+  @ApiPropertyOptional({ default: 'TEXT_AND_FILE' })
   @IsOptional()
-  @IsIn([LearningActivityStatus.DRAFT, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE])
+  @IsIn(['TEXT', 'FILE', 'TEXT_AND_FILE'])
+  submissionType?: string;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  allowedFileTypes?: string[];
+  @ApiPropertyOptional({ enum: LateSubmissionPolicy })
+  @IsOptional()
+  @IsEnum(LateSubmissionPolicy)
+  lateSubmissionPolicy?: LateSubmissionPolicy;
+  @ApiPropertyOptional({
+    enum: [
+      LearningActivityStatus.DRAFT,
+      LearningActivityStatus.PUBLISHED,
+      LearningActivityStatus.ACTIVE,
+    ],
+  })
+  @IsOptional()
+  @IsIn([
+    LearningActivityStatus.DRAFT,
+    LearningActivityStatus.PUBLISHED,
+    LearningActivityStatus.ACTIVE,
+  ])
   status?: LearningActivityStatus;
 }
 
@@ -126,10 +186,23 @@ export class UpdateAssignmentDto {
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(1) @Max(1000) maxMarks?: number;
   @ApiPropertyOptional() @IsOptional() @IsDateString() startDate?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() deadline?: string;
-  @ApiPropertyOptional() @IsOptional() @IsIn(['TEXT', 'FILE', 'TEXT_AND_FILE']) submissionType?: string;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsString({ each: true }) allowedFileTypes?: string[];
-  @ApiPropertyOptional({ enum: LateSubmissionPolicy }) @IsOptional() @IsEnum(LateSubmissionPolicy) lateSubmissionPolicy?: LateSubmissionPolicy;
-  @ApiPropertyOptional({ enum: LearningActivityStatus }) @IsOptional() @IsEnum(LearningActivityStatus) status?: LearningActivityStatus;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsIn(['TEXT', 'FILE', 'TEXT_AND_FILE'])
+  submissionType?: string;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  allowedFileTypes?: string[];
+  @ApiPropertyOptional({ enum: LateSubmissionPolicy })
+  @IsOptional()
+  @IsEnum(LateSubmissionPolicy)
+  lateSubmissionPolicy?: LateSubmissionPolicy;
+  @ApiPropertyOptional({ enum: LearningActivityStatus })
+  @IsOptional()
+  @IsEnum(LearningActivityStatus)
+  status?: LearningActivityStatus;
 }
 
 export class EvaluateSubmissionDto {
@@ -144,7 +217,9 @@ export class EvaluateSubmissionDto {
 // ---- Quizzes ----
 export class QuizQuestionInputDto {
   @ApiProperty() @IsString() @MinLength(2) @MaxLength(2000) questionText!: string;
-  @ApiProperty({ enum: QuizQuestionType }) @IsEnum(QuizQuestionType) questionType!: QuizQuestionType;
+  @ApiProperty({ enum: QuizQuestionType })
+  @IsEnum(QuizQuestionType)
+  questionType!: QuizQuestionType;
   @ApiPropertyOptional() @IsOptional() options?: string[];
   @ApiPropertyOptional() @IsOptional() correctAnswer?: unknown;
   @ApiProperty({ default: 1 }) @IsNumber() @Min(0.5) @Max(100) marks!: number;
@@ -168,10 +243,25 @@ export class CreateQuizDto {
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(1000) passingMarks?: number;
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
   @ApiPropertyOptional({ default: false }) @IsOptional() @IsBoolean() randomizeQuestions?: boolean;
-  @ApiPropertyOptional({ enum: QuizResultReleasePolicy }) @IsOptional() @IsEnum(QuizResultReleasePolicy) resultReleasePolicy?: QuizResultReleasePolicy;
-  @ApiPropertyOptional({ enum: [LearningActivityStatus.DRAFT, LearningActivityStatus.SCHEDULED, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE] })
+  @ApiPropertyOptional({ enum: QuizResultReleasePolicy })
   @IsOptional()
-  @IsIn([LearningActivityStatus.DRAFT, LearningActivityStatus.SCHEDULED, LearningActivityStatus.PUBLISHED, LearningActivityStatus.ACTIVE])
+  @IsEnum(QuizResultReleasePolicy)
+  resultReleasePolicy?: QuizResultReleasePolicy;
+  @ApiPropertyOptional({
+    enum: [
+      LearningActivityStatus.DRAFT,
+      LearningActivityStatus.SCHEDULED,
+      LearningActivityStatus.PUBLISHED,
+      LearningActivityStatus.ACTIVE,
+    ],
+  })
+  @IsOptional()
+  @IsIn([
+    LearningActivityStatus.DRAFT,
+    LearningActivityStatus.SCHEDULED,
+    LearningActivityStatus.PUBLISHED,
+    LearningActivityStatus.ACTIVE,
+  ])
   status?: LearningActivityStatus;
   @ApiPropertyOptional({ type: [QuizQuestionInputDto] })
   @IsOptional()
@@ -192,8 +282,14 @@ export class UpdateQuizDto {
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(1000) passingMarks?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(10) maxAttempts?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() randomizeQuestions?: boolean;
-  @ApiPropertyOptional({ enum: QuizResultReleasePolicy }) @IsOptional() @IsEnum(QuizResultReleasePolicy) resultReleasePolicy?: QuizResultReleasePolicy;
-  @ApiPropertyOptional({ enum: LearningActivityStatus }) @IsOptional() @IsEnum(LearningActivityStatus) status?: LearningActivityStatus;
+  @ApiPropertyOptional({ enum: QuizResultReleasePolicy })
+  @IsOptional()
+  @IsEnum(QuizResultReleasePolicy)
+  resultReleasePolicy?: QuizResultReleasePolicy;
+  @ApiPropertyOptional({ enum: LearningActivityStatus })
+  @IsOptional()
+  @IsEnum(LearningActivityStatus)
+  status?: LearningActivityStatus;
 }
 
 export class QuizQuestionReviewItemDto {
@@ -222,8 +318,15 @@ export class CreateTeacherClubActivityDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) endTime?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) location?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) targetParticipants?: string;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsUUID('4', { each: true }) attachmentFileIds?: string[];
-  @ApiPropertyOptional({ enum: ClubActivityStatus }) @IsOptional() @IsEnum(ClubActivityStatus) status?: ClubActivityStatus;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  attachmentFileIds?: string[];
+  @ApiPropertyOptional({ enum: ClubActivityStatus })
+  @IsOptional()
+  @IsEnum(ClubActivityStatus)
+  status?: ClubActivityStatus;
 }
 
 export class AttendanceRecordDto {
@@ -245,7 +348,11 @@ export class RecommendStudentCompetitionDto {
   @ApiProperty() @IsUUID() studentId!: string;
   @ApiProperty() @IsString() @MinLength(5) @MaxLength(2000) reason!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) supportingNotes?: string;
-  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsString({ each: true }) relevantSkills?: string[];
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  relevantSkills?: string[];
   @ApiPropertyOptional() @IsOptional() @IsUUID() evidenceFileId?: string;
 }
 

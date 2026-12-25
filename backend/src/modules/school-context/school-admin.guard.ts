@@ -8,10 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { SchoolStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import {
-  ALLOW_UNAPPROVED_SCHOOL_KEY,
-  RequestWithSchool,
-} from './school-context.decorators';
+import { ALLOW_UNAPPROVED_SCHOOL_KEY, RequestWithSchool } from './school-context.decorators';
 
 @Injectable()
 export class SchoolAdminGuard implements CanActivate {
@@ -41,10 +38,10 @@ export class SchoolAdminGuard implements CanActivate {
       throw new ForbiddenException('No school is associated with this School Admin account');
     }
 
-    const allowUnapproved = this.reflector.getAllAndOverride<boolean>(
-      ALLOW_UNAPPROVED_SCHOOL_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const allowUnapproved = this.reflector.getAllAndOverride<boolean>(ALLOW_UNAPPROVED_SCHOOL_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     if (!allowUnapproved && school.status !== SchoolStatus.APPROVED) {
       throw new ForbiddenException(

@@ -129,7 +129,9 @@ export class TeacherPortalController {
   }
 
   @Post('students/:studentId/observations')
-  @ApiOperation({ summary: 'Add a permitted guidance/progress observation for an assigned student' })
+  @ApiOperation({
+    summary: 'Add a permitted guidance/progress observation for an assigned student',
+  })
   async addObservation(
     @CurrentTeacher() teacher: TeacherContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -298,10 +300,7 @@ export class TeacherPortalController {
   }
 
   @Get('quizzes/:id')
-  async getQuiz(
-    @CurrentTeacher() teacher: TeacherContext,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  async getQuiz(@CurrentTeacher() teacher: TeacherContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.quizzesService.getById(teacher, id);
   }
 

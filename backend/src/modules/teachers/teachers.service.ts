@@ -1,9 +1,5 @@
 import { createHash, randomBytes } from 'crypto';
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AccountStatus,
   BulkImportEntityType,
@@ -517,11 +513,7 @@ export class TeachersService {
     return { invitation, schoolCode: school.code };
   }
 
-  async bulkInvite(
-    school: School,
-    actor: AuthenticatedUser,
-    items: CreateTeacherInvitationDto[],
-  ) {
+  async bulkInvite(school: School, actor: AuthenticatedUser, items: CreateTeacherInvitationDto[]) {
     const results = [];
     for (const item of items) {
       results.push(await this.createInvitation(school, actor, item));
@@ -581,11 +573,7 @@ export class TeachersService {
     return { references };
   }
 
-  async previewImport(
-    school: School,
-    actor: AuthenticatedUser,
-    file: Express.Multer.File,
-  ) {
+  async previewImport(school: School, actor: AuthenticatedUser, file: Express.Multer.File) {
     const stored = await this.storage.savePrivateFile({
       file,
       schoolId: school.id,
@@ -607,13 +595,9 @@ export class TeachersService {
       include: { user: { select: { email: true } } },
     });
     const teacherByEmp = new Map(
-      existingTeachers
-        .filter((t) => t.employeeId)
-        .map((t) => [t.employeeId!.toUpperCase(), t]),
+      existingTeachers.filter((t) => t.employeeId).map((t) => [t.employeeId!.toUpperCase(), t]),
     );
-    const teacherByEmail = new Map(
-      existingTeachers.map((t) => [t.user.email.toLowerCase(), t]),
-    );
+    const teacherByEmail = new Map(existingTeachers.map((t) => [t.user.email.toLowerCase(), t]));
 
     const seenEmpIds = new Set<string>();
     const seenEmails = new Set<string>();
@@ -662,7 +646,7 @@ export class TeachersService {
 
       return {
         rowNumber: idx + 2,
-        rawData: raw as unknown as Prisma.InputJsonValue,
+        rawData: raw,
         normalizedData: {
           employeeId,
           email,
@@ -673,7 +657,7 @@ export class TeachersService {
           qualification: raw.qualification || null,
           designation: raw.designation || null,
           experience: raw.experience || null,
-        } as Prisma.InputJsonValue,
+        },
         status,
         errors,
         matchNote,
@@ -718,13 +702,9 @@ export class TeachersService {
       include: { user: { select: { email: true } } },
     });
     const teacherByEmp = new Map(
-      existingTeachers
-        .filter((t) => t.employeeId)
-        .map((t) => [t.employeeId!.toUpperCase(), t]),
+      existingTeachers.filter((t) => t.employeeId).map((t) => [t.employeeId!.toUpperCase(), t]),
     );
-    const teacherByEmail = new Map(
-      existingTeachers.map((t) => [t.user.email.toLowerCase(), t]),
-    );
+    const teacherByEmail = new Map(existingTeachers.map((t) => [t.user.email.toLowerCase(), t]));
 
     let importedRows = 0;
 
@@ -789,12 +769,23 @@ export class TeachersService {
     return { jobId: job.id, importedRows, status: BulkImportStatus.COMPLETED };
   }
 
-  async getImportErrorCsv(schoolId: string, jobId: string): Promise<{ filename: string; buffer: Buffer }> {
+  async getImportErrorCsv(
+    schoolId: string,
+    jobId: string,
+  ): Promise<{ filename: string; buffer: Buffer }> {
     const job = await this.prisma.bulkImportJob.findFirst({
       where: { id: jobId, schoolId, entityType: BulkImportEntityType.TEACHER },
       include: {
         rows: {
-          where: { status: { in: [BulkImportRowStatus.INVALID, BulkImportRowStatus.DUPLICATE, BulkImportRowStatus.FAILED] } },
+          where: {
+            status: {
+              in: [
+                BulkImportRowStatus.INVALID,
+                BulkImportRowStatus.DUPLICATE,
+                BulkImportRowStatus.FAILED,
+              ],
+            },
+          },
           orderBy: { rowNumber: 'asc' },
         },
       },

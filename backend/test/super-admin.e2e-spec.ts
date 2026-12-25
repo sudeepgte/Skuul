@@ -1,13 +1,19 @@
 import { INestApplication } from '@nestjs/common';
 import { AccountStatus, SchoolStatus, UserRole } from '@prisma/client';
-import request from 'supertest';
+import { Server } from 'http';
+import request, { Response } from 'supertest';
 import { PasswordService } from '../src/modules/auth/password.service';
 import { TokenService } from '../src/modules/auth/token.service';
 import { PrismaService } from '../src/modules/database/prisma.service';
 import { createTestApp } from './utils/create-test-app';
 
+function dataOf<T>(res: Response): T {
+  return (res.body as { data: T }).data;
+}
+
 describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () => {
   let app: INestApplication;
+  let httpServer: Server;
   let prisma: PrismaService;
   let tokenService: TokenService;
   let passwordService: PasswordService;
@@ -23,6 +29,7 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
   beforeAll(async () => {
     const setup = await createTestApp();
     app = setup.app;
+    httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     tokenService = app.get(TokenService);
     passwordService = app.get(PasswordService);
@@ -59,24 +66,71 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
       },
     });
     const saUser = await prisma.user.create({
-      data: { email: 'sa-e2e@test.com', fullName: 'School Admin', passwordHash: hash, role: UserRole.SCHOOL_ADMIN, status: AccountStatus.ACTIVE },
+      data: {
+        email: 'sa-e2e@test.com',
+        fullName: 'School Admin',
+        passwordHash: hash,
+        role: UserRole.SCHOOL_ADMIN,
+        status: AccountStatus.ACTIVE,
+      },
     });
     const school = await prisma.school.create({
-      data: { name: 'E2E Academy', code: 'E2E-SA1', status: SchoolStatus.APPROVED, adminId: saUser.id },
+      data: {
+        name: 'E2E Academy',
+        code: 'E2E-SA1',
+        status: SchoolStatus.APPROVED,
+        adminId: saUser.id,
+      },
     });
     const teacherUser = await prisma.user.create({
-      data: { email: 'teacher-e2e@test.com', fullName: 'Teacher E2E', passwordHash: hash, role: UserRole.TEACHER, status: AccountStatus.ACTIVE },
+      data: {
+        email: 'teacher-e2e@test.com',
+        fullName: 'Teacher E2E',
+        passwordHash: hash,
+        role: UserRole.TEACHER,
+        status: AccountStatus.ACTIVE,
+      },
     });
-    await prisma.teacherProfile.create({ data: { userId: teacherUser.id, schoolId: school.id, status: 'APPROVED' } });
+    await prisma.teacherProfile.create({
+      data: { userId: teacherUser.id, schoolId: school.id, status: 'APPROVED' },
+    });
     const studentUser = await prisma.user.create({
-      data: { email: 'student-e2e@test.com', fullName: 'Student E2E', passwordHash: hash, role: UserRole.USER, status: AccountStatus.ACTIVE },
+      data: {
+        email: 'student-e2e@test.com',
+        fullName: 'Student E2E',
+        passwordHash: hash,
+        role: UserRole.USER,
+        status: AccountStatus.ACTIVE,
+      },
     });
-    await prisma.studentProfile.create({ data: { userId: studentUser.id, schoolId: school.id, status: 'APPROVED' } });
+    await prisma.studentProfile.create({
+      data: { userId: studentUser.id, schoolId: school.id, status: 'APPROVED' },
+    });
 
-    rootToken = await tokenService.signAccessToken({ id: rootUser.id, email: rootUser.email, role: rootUser.role, status: rootUser.status });
-    schoolAdminToken = await tokenService.signAccessToken({ id: saUser.id, email: saUser.email, role: saUser.role, status: saUser.status });
-    teacherToken = await tokenService.signAccessToken({ id: teacherUser.id, email: teacherUser.email, role: teacherUser.role, status: teacherUser.status });
-    studentToken = await tokenService.signAccessToken({ id: studentUser.id, email: studentUser.email, role: studentUser.role, status: studentUser.status });
+    rootToken = await tokenService.signAccessToken({
+      id: rootUser.id,
+      email: rootUser.email,
+      role: rootUser.role,
+      status: rootUser.status,
+    });
+    schoolAdminToken = await tokenService.signAccessToken({
+      id: saUser.id,
+      email: saUser.email,
+      role: saUser.role,
+      status: saUser.status,
+    });
+    teacherToken = await tokenService.signAccessToken({
+      id: teacherUser.id,
+      email: teacherUser.email,
+      role: teacherUser.role,
+      status: teacherUser.status,
+    });
+    studentToken = await tokenService.signAccessToken({
+      id: studentUser.id,
+      email: studentUser.email,
+      role: studentUser.role,
+      status: studentUser.status,
+    });
   });
 
   afterAll(async () => {
@@ -85,7 +139,7 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
 
   it('blocks School Admin, Teacher, and Student from /super-admin/dashboard', async () => {
     for (const token of [schoolAdminToken, teacherToken, studentToken]) {
-      const res = await request(app.getHttpServer())
+      const res = await request(httpServer)
         .get('/api/v1/super-admin/dashboard')
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(403);
@@ -93,52 +147,114 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
   });
 
   it('returns live dashboard data and RBAC roles to Root Super Admin', async () => {
-    const dash = await request(app.getHttpServer())
+    const dash = await request(httpServer)
       .get('/api/v1/super-admin/dashboard')
       .set('Authorization', `Bearer ${rootToken}`);
     expect(dash.status).toBe(200);
-    expect(dash.body.data.overview.totalSchools).toBeGreaterThanOrEqual(1);
+    expect(
+      dataOf<{ overview: { totalSchools: number } }>(dash).overview.totalSchools,
+    ).toBeGreaterThanOrEqual(1);
 
-    const rolesRes = await request(app.getHttpServer())
+    const rolesRes = await request(httpServer)
       .get('/api/v1/super-admin/roles')
       .set('Authorization', `Bearer ${rootToken}`);
     expect(rolesRes.status).toBe(200);
-    const modRole = rolesRes.body.data.roles.find((r: { code: string }) => r.code === 'MODERATOR');
-    const finRole = rolesRes.body.data.roles.find((r: { code: string }) => r.code === 'FINANCE_ADMIN');
+    const roles = dataOf<{ roles: { id: string; code: string }[] }>(rolesRes).roles;
+    const modRole = roles.find((r) => r.code === 'MODERATOR');
+    const finRole = roles.find((r) => r.code === 'FINANCE_ADMIN');
     expect(modRole).toBeDefined();
     expect(finRole).toBeDefined();
 
     // Create delegated Moderator and Finance Admin
-    const createMod = await request(app.getHttpServer())
+    const createMod = await request(httpServer)
       .post('/api/v1/super-admin/admins')
       .set('Authorization', `Bearer ${rootToken}`)
-      .send({ email: 'mod-e2e@test.com', fullName: 'E2E Moderator', password: 'Password@123', roleId: modRole.id });
+      .send({
+        email: 'mod-e2e@test.com',
+        fullName: 'E2E Moderator',
+        password: 'Password@123',
+        roleId: modRole!.id,
+      });
     expect(createMod.status).toBe(201);
-    modUserId = createMod.body.data.user.id;
-    modToken = await tokenService.signAccessToken({ id: modUserId, email: 'mod-e2e@test.com', role: UserRole.SUPER_ADMIN, status: AccountStatus.ACTIVE });
+    modUserId = dataOf<{ user: { id: string } }>(createMod).user.id;
+    modToken = await tokenService.signAccessToken({
+      id: modUserId,
+      email: 'mod-e2e@test.com',
+      role: UserRole.SUPER_ADMIN,
+      status: AccountStatus.ACTIVE,
+    });
 
-    const createFin = await request(app.getHttpServer())
+    const createFin = await request(httpServer)
       .post('/api/v1/super-admin/admins')
       .set('Authorization', `Bearer ${rootToken}`)
-      .send({ email: 'fin-e2e@test.com', fullName: 'E2E Finance', password: 'Password@123', roleId: finRole.id });
+      .send({
+        email: 'fin-e2e@test.com',
+        fullName: 'E2E Finance',
+        password: 'Password@123',
+        roleId: finRole!.id,
+      });
     expect(createFin.status).toBe(201);
-    financeToken = await tokenService.signAccessToken({ id: createFin.body.data.user.id, email: 'fin-e2e@test.com', role: UserRole.SUPER_ADMIN, status: AccountStatus.ACTIVE });
+    financeToken = await tokenService.signAccessToken({
+      id: dataOf<{ user: { id: string } }>(createFin).user.id,
+      email: 'fin-e2e@test.com',
+      role: UserRole.SUPER_ADMIN,
+      status: AccountStatus.ACTIVE,
+    });
   });
 
   it('enforces least-privilege RBAC across Moderator and Finance Admin', async () => {
-    // Moderator allowed on reports, denied on payments & roles
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/reports').set('Authorization', `Bearer ${modToken}`)).status).toBe(200);
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/payments').set('Authorization', `Bearer ${modToken}`)).status).toBe(403);
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/roles').set('Authorization', `Bearer ${modToken}`)).status).toBe(403);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/reports')
+          .set('Authorization', `Bearer ${modToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/payments')
+          .set('Authorization', `Bearer ${modToken}`)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/roles')
+          .set('Authorization', `Bearer ${modToken}`)
+      ).status,
+    ).toBe(403);
 
-    // Finance Admin allowed on payments & subscriptions, denied on reports & social-feed
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/payments').set('Authorization', `Bearer ${financeToken}`)).status).toBe(200);
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/subscriptions').set('Authorization', `Bearer ${financeToken}`)).status).toBe(200);
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/reports').set('Authorization', `Bearer ${financeToken}`)).status).toBe(403);
-    expect((await request(app.getHttpServer()).get('/api/v1/super-admin/social-feed').set('Authorization', `Bearer ${financeToken}`)).status).toBe(403);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/payments')
+          .set('Authorization', `Bearer ${financeToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/subscriptions')
+          .set('Authorization', `Bearer ${financeToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/reports')
+          .set('Authorization', `Bearer ${financeToken}`)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(httpServer)
+          .get('/api/v1/super-admin/social-feed')
+          .set('Authorization', `Bearer ${financeToken}`)
+      ).status,
+    ).toBe(403);
 
-    // Self-escalation forbidden even if attempting patch
-    const selfEsc = await request(app.getHttpServer())
+    const selfEsc = await request(httpServer)
       .patch(`/api/v1/super-admin/admins/${modUserId}`)
       .set('Authorization', `Bearer ${modToken}`)
       .send({ isActive: true });
@@ -146,25 +262,40 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
   });
 
   it('supports school, content, competition, support, subscription, settings & audit logging', async () => {
-    const plan = await request(app.getHttpServer())
+    const plan = await request(httpServer)
       .post('/api/v1/super-admin/subscriptions/plans')
       .set('Authorization', `Bearer ${financeToken}`)
-      .send({ code: 'PRO_YEARLY', name: 'Pro Yearly', priceAmount: 24999, currency: 'INR', billingCycle: 'YEARLY' });
+      .send({
+        code: 'PRO_YEARLY',
+        name: 'Pro Yearly',
+        priceAmount: 24999,
+        currency: 'INR',
+        billingCycle: 'YEARLY',
+      });
     expect(plan.status).toBe(201);
 
-    const ticket = await request(app.getHttpServer())
+    const ticket = await request(httpServer)
       .post('/api/v1/super-admin/support')
       .set('Authorization', `Bearer ${rootToken}`)
-      .send({ subject: 'Onboarding question', category: 'SCHOOL', description: 'Need help uploading CSV.' });
+      .send({
+        subject: 'Onboarding question',
+        category: 'SCHOOL',
+        description: 'Need help uploading CSV.',
+      });
     expect(ticket.status).toBe(201);
 
-    const setting = await request(app.getHttpServer())
+    const setting = await request(httpServer)
       .post('/api/v1/super-admin/settings')
       .set('Authorization', `Bearer ${rootToken}`)
-      .send({ category: 'GENERAL', key: 'platform_name', value: 'Skiilskuul', description: 'Official brand name' });
+      .send({
+        category: 'GENERAL',
+        key: 'platform_name',
+        value: 'Skiilskuul',
+        description: 'Official brand name',
+      });
     expect(setting.status).toBe(201);
 
-    const csv = await request(app.getHttpServer())
+    const csv = await request(httpServer)
       .get('/api/v1/super-admin/analytics/export?type=overview&format=csv')
       .set('Authorization', `Bearer ${rootToken}`);
     expect(csv.status).toBe(200);

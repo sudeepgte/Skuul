@@ -1,9 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  Prisma,
-  StudentStatus,
-  TeacherSchoolAssignment,
-} from '@prisma/client';
+import { Prisma, StudentStatus, TeacherSchoolAssignment } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { TeacherContext } from '../teacher-context.decorators';
 
@@ -14,7 +10,9 @@ export class TeacherScopeService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getActiveAssignments(teacher: TeacherContext): Promise<
-    (TeacherSchoolAssignment & { academicYear: { id: string; name: string; isCurrent: boolean } | null })[]
+    (TeacherSchoolAssignment & {
+      academicYear: { id: string; name: string; isCurrent: boolean } | null;
+    })[]
   > {
     return this.prisma.teacherSchoolAssignment.findMany({
       where: {

@@ -20,7 +20,12 @@ export class SuperAdminOpsService {
   ) {}
 
   // ---- REPORTS & MODERATION ----
-  async listReports(params: { status?: ReportStatus; priority?: string; page?: number; limit?: number }) {
+  async listReports(params: {
+    status?: ReportStatus;
+    priority?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.ContentReportWhereInput = {
@@ -37,7 +42,10 @@ export class SuperAdminOpsService {
       }),
       this.prisma.contentReport.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async updateReport(actor: SuperAdminContext, reportId: string, dto: UpdateReportDto) {
@@ -50,7 +58,9 @@ export class SuperAdminOpsService {
         ...(dto.priority ? { priority: dto.priority } : {}),
         ...(dto.assignedToId !== undefined ? { assignedToId: dto.assignedToId || null } : {}),
         ...(dto.actionTaken !== undefined ? { actionTaken: dto.actionTaken.trim() || null } : {}),
-        ...(dto.resolutionNote !== undefined ? { resolutionNote: dto.resolutionNote.trim() || null } : {}),
+        ...(dto.resolutionNote !== undefined
+          ? { resolutionNote: dto.resolutionNote.trim() || null }
+          : {}),
         ...(dto.status === ReportStatus.RESOLVED || dto.status === ReportStatus.DISMISSED
           ? { resolvedAt: new Date() }
           : {}),
@@ -66,7 +76,11 @@ export class SuperAdminOpsService {
       summary: `Updated moderation report ${reportId.slice(0, 8)} -> ${updated.status}`,
       reason: dto.resolutionNote,
       beforeData: { status: existing.status, priority: existing.priority },
-      afterData: { status: updated.status, priority: updated.priority, actionTaken: updated.actionTaken },
+      afterData: {
+        status: updated.status,
+        priority: updated.priority,
+        actionTaken: updated.actionTaken,
+      },
     });
     return updated;
   }
@@ -85,15 +99,29 @@ export class SuperAdminOpsService {
   }
 
   // ---- SAFETY & SECURITY ----
-  async getSecurityOverview(params: { severity?: string; resolved?: string; page?: number; limit?: number }) {
+  async getSecurityOverview(params: {
+    severity?: string;
+    resolved?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 25, 1), 100);
     const where: Prisma.SecurityEventWhereInput = {
       ...(params.severity ? { severity: params.severity } : {}),
-      ...(params.resolved === 'true' ? { isResolved: true } : params.resolved === 'false' ? { isResolved: false } : {}),
+      ...(params.resolved === 'true'
+        ? { isResolved: true }
+        : params.resolved === 'false'
+          ? { isResolved: false }
+          : {}),
     };
     const [events, total, activeSessions, auditLogs] = await Promise.all([
-      this.prisma.securityEvent.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: 'desc' } }),
+      this.prisma.securityEvent.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
       this.prisma.securityEvent.count({ where }),
       this.prisma.refreshSession.findMany({
         where: { revokedAt: null, expiresAt: { gt: new Date() } },
@@ -143,7 +171,10 @@ export class SuperAdminOpsService {
       include: { user: { select: { email: true } } },
     });
     if (!session) throw new NotFoundException('Session not found');
-    await this.prisma.refreshSession.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
+    await this.prisma.refreshSession.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date() },
+    });
     await this.audit.log({
       actor,
       action: 'REVOKE_USER_SESSION',
@@ -156,7 +187,13 @@ export class SuperAdminOpsService {
   }
 
   // ---- SUPPORT TICKETS ----
-  async listTickets(params: { status?: SupportTicketStatus; priority?: string; search?: string; page?: number; limit?: number }) {
+  async listTickets(params: {
+    status?: SupportTicketStatus;
+    priority?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.SupportTicketWhereInput = {
@@ -185,7 +222,10 @@ export class SuperAdminOpsService {
       }),
       this.prisma.supportTicket.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async createTicket(actor: SuperAdminContext, dto: CreateSupportTicketDto) {

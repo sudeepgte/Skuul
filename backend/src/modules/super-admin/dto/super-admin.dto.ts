@@ -163,7 +163,9 @@ export class CreatePlatformCompetitionDto {
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() rules?: string;
   @IsOptional() @IsString() eligibility?: string;
-  @IsOptional() @IsEnum(CompetitionParticipationType) participationType?: CompetitionParticipationType;
+  @IsOptional()
+  @IsEnum(CompetitionParticipationType)
+  participationType?: CompetitionParticipationType;
   @IsDateString() registrationDeadline!: string;
   @IsDateString() competitionDate!: string;
   @IsOptional() @IsString() @MaxLength(255) venueOrLink?: string;

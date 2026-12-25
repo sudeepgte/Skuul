@@ -91,16 +91,25 @@ export class SuperAdminCoreService {
       this.prisma.teacherProfile.count({ where: { status: TeacherStatus.PENDING } }),
       this.prisma.achievement.count({ where: { status: 'PENDING' } }),
       this.prisma.contentReport.count({ where: { status: { in: ['OPEN', 'REVIEWED'] } } }),
-      this.prisma.socialPost.count({ where: { moderationStatus: { in: ['UNDER_REVIEW', 'HIDDEN'] } } }),
+      this.prisma.socialPost.count({
+        where: { moderationStatus: { in: ['UNDER_REVIEW', 'HIDDEN'] } },
+      }),
       this.prisma.securityEvent.count({ where: { isResolved: false } }),
-      this.prisma.supportTicket.count({ where: { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_USER'] } } }),
-      this.prisma.learningActivity.count({ where: { status: { in: ['PUBLISHED', 'ACTIVE', 'SCHEDULED'] } } }),
+      this.prisma.supportTicket.count({
+        where: { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_USER'] } },
+      }),
+      this.prisma.learningActivity.count({
+        where: { status: { in: ['PUBLISHED', 'ACTIVE', 'SCHEDULED'] } },
+      }),
       this.prisma.competition.count({ where: { status: 'PUBLISHED' } }),
       this.prisma.schoolEvent.count({ where: { status: 'PUBLISHED' } }),
       this.prisma.platformContent.count({ where: { status: 'PUBLISHED' } }),
       this.prisma.socialPost.count({ where: { moderationStatus: 'ACTIVE' } }),
       this.prisma.refreshSession.groupBy({ by: ['userId'], where: { createdAt: { gte: dayAgo } } }),
-      this.prisma.refreshSession.groupBy({ by: ['userId'], where: { createdAt: { gte: monthAgo } } }),
+      this.prisma.refreshSession.groupBy({
+        by: ['userId'],
+        where: { createdAt: { gte: monthAgo } },
+      }),
       this.prisma.user.count({ where: { createdAt: { gte: since } } }),
       this.prisma.paymentTransaction.aggregate({
         where: { status: 'SUCCESSFUL', verifiedByGateway: true },
@@ -112,7 +121,11 @@ export class SuperAdminCoreService {
       this.prisma.schoolSubscription.count({ where: { status: 'ACTIVE' } }),
       this.prisma.schoolSubscription.count({ where: { status: 'EXPIRED' } }),
       this.prisma.platformAuditLog.findMany({ take: 8, orderBy: { createdAt: 'desc' } }),
-      this.prisma.school.findMany({ take: 5, orderBy: { createdAt: 'desc' }, select: { id: true, name: true, code: true, status: true, createdAt: true } }),
+      this.prisma.school.findMany({
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, name: true, code: true, status: true, createdAt: true },
+      }),
       this.prisma.user.findMany({
         where: { createdAt: { gte: since } },
         select: { createdAt: true, role: true },
@@ -125,7 +138,10 @@ export class SuperAdminCoreService {
       }),
     ]);
 
-    const regByDate = new Map<string, { date: string; total: number; students: number; teachers: number }>();
+    const regByDate = new Map<
+      string,
+      { date: string; total: number; students: number; teachers: number }
+    >();
     for (const u of usersInRange) {
       const key = u.createdAt.toISOString().slice(0, 10);
       const curr = regByDate.get(key) ?? { date: key, total: 0, students: 0, teachers: 0 };
@@ -176,14 +192,18 @@ export class SuperAdminCoreService {
         pendingSchools,
         pendingTeachers,
         pendingAchievements,
-        pendingChangeRequests: await this.prisma.schoolProfileChangeRequest.count({ where: { status: 'PENDING' } }),
+        pendingChangeRequests: await this.prisma.schoolProfileChangeRequest.count({
+          where: { status: 'PENDING' },
+        }),
       },
       safety: {
         pendingReports: openReports,
         flaggedContent: flaggedPosts,
         securityAlerts: unresolvedSecurity,
         openSupportTickets: openTickets,
-        suspendedUsers: await this.prisma.user.count({ where: { status: AccountStatus.SUSPENDED } }),
+        suspendedUsers: await this.prisma.user.count({
+          where: { status: AccountStatus.SUSPENDED },
+        }),
       },
       trends: {
         registrations: Array.from(regByDate.values()),
@@ -196,20 +216,38 @@ export class SuperAdminCoreService {
 
   async globalSearch(actor: SuperAdminContext, query: string) {
     const q = query.trim();
-    if (q.length < 2) return { schools: [], users: [], competitions: [], events: [], tickets: [], transactions: [] };
+    if (q.length < 2)
+      return {
+        schools: [],
+        users: [],
+        competitions: [],
+        events: [],
+        tickets: [],
+        transactions: [],
+      };
     const can = (mod: string) => actor.isRoot || actor.allowedModules.includes(mod);
 
     const [schools, users, competitions, events, tickets, transactions] = await Promise.all([
       can('schools')
         ? this.prisma.school.findMany({
-            where: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { code: { contains: q, mode: 'insensitive' } }] },
+            where: {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { code: { contains: q, mode: 'insensitive' } },
+              ],
+            },
             take: 6,
             select: { id: true, name: true, code: true, status: true },
           })
         : [],
       can('users')
         ? this.prisma.user.findMany({
-            where: { OR: [{ email: { contains: q, mode: 'insensitive' } }, { fullName: { contains: q, mode: 'insensitive' } }] },
+            where: {
+              OR: [
+                { email: { contains: q, mode: 'insensitive' } },
+                { fullName: { contains: q, mode: 'insensitive' } },
+              ],
+            },
             take: 6,
             select: { id: true, email: true, fullName: true, role: true, status: true },
           })
@@ -230,7 +268,12 @@ export class SuperAdminCoreService {
         : [],
       can('support')
         ? this.prisma.supportTicket.findMany({
-            where: { OR: [{ ticketNumber: { contains: q, mode: 'insensitive' } }, { subject: { contains: q, mode: 'insensitive' } }] },
+            where: {
+              OR: [
+                { ticketNumber: { contains: q, mode: 'insensitive' } },
+                { subject: { contains: q, mode: 'insensitive' } },
+              ],
+            },
             take: 5,
             select: { id: true, ticketNumber: true, subject: true, status: true },
           })
@@ -248,7 +291,12 @@ export class SuperAdminCoreService {
   }
 
   // ---- SCHOOL MANAGEMENT ----
-  async listSchools(params: { search?: string; status?: SchoolStatus; page?: number; limit?: number }) {
+  async listSchools(params: {
+    search?: string;
+    status?: SchoolStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.SchoolWhereInput = {
@@ -284,14 +332,26 @@ export class SuperAdminCoreService {
       this.prisma.school.count({ where }),
     ]);
 
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async getSchoolDetail(id: string) {
     const school = await this.prisma.school.findUnique({
       where: { id },
       include: {
-        admin: { select: { id: true, email: true, fullName: true, mobileNumber: true, status: true, createdAt: true } },
+        admin: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            mobileNumber: true,
+            status: true,
+            createdAt: true,
+          },
+        },
         teachers: {
           take: 50,
           include: { user: { select: { id: true, fullName: true, email: true, status: true } } },
@@ -302,7 +362,10 @@ export class SuperAdminCoreService {
         },
         clubs: { take: 50, include: { _count: { select: { memberships: true } } } },
         events: { take: 50, orderBy: { startDate: 'desc' } },
-        competitionEntries: { take: 50, include: { competition: { select: { id: true, name: true, status: true } } } },
+        competitionEntries: {
+          take: 50,
+          include: { competition: { select: { id: true, name: true, status: true } } },
+        },
         learningActivities: { take: 50, orderBy: { createdAt: 'desc' } },
         parentConsents: { take: 50, orderBy: { createdAt: 'desc' } },
         subscriptions: { include: { plan: true }, orderBy: { createdAt: 'desc' } },
@@ -373,14 +436,22 @@ export class SuperAdminCoreService {
         ...(dto.name ? { name: dto.name.trim() } : {}),
         ...(dto.schoolType !== undefined ? { schoolType: dto.schoolType.trim() || null } : {}),
         ...(dto.board !== undefined ? { board: dto.board.trim() || null } : {}),
-        ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail.trim().toLowerCase() || null } : {}),
-        ...(dto.contactNumber !== undefined ? { contactNumber: dto.contactNumber.trim() || null } : {}),
+        ...(dto.contactEmail !== undefined
+          ? { contactEmail: dto.contactEmail.trim().toLowerCase() || null }
+          : {}),
+        ...(dto.contactNumber !== undefined
+          ? { contactNumber: dto.contactNumber.trim() || null }
+          : {}),
         ...(dto.city !== undefined ? { city: dto.city.trim() || null } : {}),
         ...(dto.state !== undefined ? { state: dto.state.trim() || null } : {}),
-        ...(dto.principalName !== undefined ? { principalName: dto.principalName.trim() || null } : {}),
+        ...(dto.principalName !== undefined
+          ? { principalName: dto.principalName.trim() || null }
+          : {}),
         ...(dto.website !== undefined ? { website: dto.website.trim() || null } : {}),
         ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
-        ...(dto.platformRemarks !== undefined ? { platformRemarks: dto.platformRemarks.trim() || null } : {}),
+        ...(dto.platformRemarks !== undefined
+          ? { platformRemarks: dto.platformRemarks.trim() || null }
+          : {}),
       },
     });
     await this.audit.log({
@@ -396,7 +467,12 @@ export class SuperAdminCoreService {
     return updated;
   }
 
-  async updateSchoolStatus(actor: SuperAdminContext, id: string, status: SchoolStatus, reason?: string) {
+  async updateSchoolStatus(
+    actor: SuperAdminContext,
+    id: string,
+    status: SchoolStatus,
+    reason?: string,
+  ) {
     const existing = await this.prisma.school.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('School not found');
     const updated = await this.prisma.school.update({
@@ -404,7 +480,9 @@ export class SuperAdminCoreService {
       data: {
         status,
         ...(reason !== undefined ? { platformRemarks: reason.trim() || null } : {}),
-        ...(status === SchoolStatus.APPROVED && !existing.approvedAt ? { approvedAt: new Date() } : {}),
+        ...(status === SchoolStatus.APPROVED && !existing.approvedAt
+          ? { approvedAt: new Date() }
+          : {}),
       },
     });
 
@@ -413,7 +491,9 @@ export class SuperAdminCoreService {
       recipientId: existing.adminId,
       type: 'SCHOOL_STATUS_UPDATED',
       title: `School status updated to ${status}`,
-      message: reason?.trim() ? `${existing.name} is now ${status}. Reason: ${reason.trim()}` : `${existing.name} is now ${status}.`,
+      message: reason?.trim()
+        ? `${existing.name} is now ${status}. Reason: ${reason.trim()}`
+        : `${existing.name} is now ${status}.`,
       entityType: 'School',
       entityId: id,
     });
@@ -433,7 +513,13 @@ export class SuperAdminCoreService {
   }
 
   // ---- USERS ----
-  async listUsers(params: { search?: string; role?: UserRole; status?: AccountStatus; page?: number; limit?: number }) {
+  async listUsers(params: {
+    search?: string;
+    role?: UserRole;
+    status?: AccountStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.UserWhereInput = {
@@ -464,15 +550,22 @@ export class SuperAdminCoreService {
           status: true,
           createdAt: true,
           schools: { take: 1, select: { id: true, name: true, code: true } },
-          teacherProfile: { select: { id: true, status: true, school: { select: { id: true, name: true } } } },
-          studentProfile: { select: { id: true, status: true, school: { select: { id: true, name: true } } } },
+          teacherProfile: {
+            select: { id: true, status: true, school: { select: { id: true, name: true } } },
+          },
+          studentProfile: {
+            select: { id: true, status: true, school: { select: { id: true, name: true } } },
+          },
           sessions: { take: 1, orderBy: { createdAt: 'desc' }, select: { createdAt: true } },
         },
       }),
       this.prisma.user.count({ where }),
     ]);
 
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async createUser(actor: SuperAdminContext, dto: CreateUserDto) {
@@ -510,7 +603,11 @@ export class SuperAdminCoreService {
   async updateUser(actor: SuperAdminContext, id: string, dto: UpdateUserDto) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('User not found');
-    if (existing.email.toLowerCase() === ROOT_SUPER_ADMIN_EMAIL && dto.status && dto.status !== AccountStatus.ACTIVE) {
+    if (
+      existing.email.toLowerCase() === ROOT_SUPER_ADMIN_EMAIL &&
+      dto.status &&
+      dto.status !== AccountStatus.ACTIVE
+    ) {
       throw new ForbiddenException('The root Super Admin account cannot be suspended or disabled');
     }
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -518,13 +615,25 @@ export class SuperAdminCoreService {
         where: { id },
         data: {
           ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
-          ...(dto.mobileNumber !== undefined ? { mobileNumber: dto.mobileNumber.trim() || null } : {}),
+          ...(dto.mobileNumber !== undefined
+            ? { mobileNumber: dto.mobileNumber.trim() || null }
+            : {}),
           ...(dto.status ? { status: dto.status } : {}),
         },
-        select: { id: true, email: true, fullName: true, role: true, status: true, mobileNumber: true },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+          mobileNumber: true,
+        },
       });
       if (dto.status === AccountStatus.SUSPENDED || dto.status === AccountStatus.DISABLED) {
-        await tx.refreshSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+        await tx.refreshSession.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
       }
       return u;
     });
@@ -556,7 +665,9 @@ export class SuperAdminCoreService {
         createdAt: true,
         updatedAt: true,
         schools: { select: { id: true, name: true, code: true, status: true } },
-        teacherProfile: { include: { school: { select: { id: true, name: true, code: true } }, assignments: true } },
+        teacherProfile: {
+          include: { school: { select: { id: true, name: true, code: true } }, assignments: true },
+        },
         studentProfile: {
           include: {
             school: { select: { id: true, name: true, code: true } },
@@ -565,7 +676,18 @@ export class SuperAdminCoreService {
             projects: { take: 10 },
           },
         },
-        sessions: { take: 15, orderBy: { createdAt: 'desc' }, select: { id: true, ipAddress: true, userAgent: true, createdAt: true, revokedAt: true, expiresAt: true } },
+        sessions: {
+          take: 15,
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            ipAddress: true,
+            userAgent: true,
+            createdAt: true,
+            revokedAt: true,
+            expiresAt: true,
+          },
+        },
         platformAuditLogs: { take: 20, orderBy: { createdAt: 'desc' } },
       },
     });
@@ -574,7 +696,13 @@ export class SuperAdminCoreService {
   }
 
   // ---- STUDENTS ----
-  async listStudents(params: { search?: string; schoolId?: string; status?: StudentStatus; page?: number; limit?: number }) {
+  async listStudents(params: {
+    search?: string;
+    schoolId?: string;
+    status?: StudentStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.StudentProfileWhereInput = {
@@ -598,18 +726,31 @@ export class SuperAdminCoreService {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
-          user: { select: { id: true, email: true, fullName: true, status: true, createdAt: true } },
+          user: {
+            select: { id: true, email: true, fullName: true, status: true, createdAt: true },
+          },
           school: { select: { id: true, name: true, code: true } },
-          _count: { select: { achievements: true, learningSubmissions: true, clubMemberships: true } },
+          _count: {
+            select: { achievements: true, learningSubmissions: true, clubMemberships: true },
+          },
         },
       }),
       this.prisma.studentProfile.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   // ---- TEACHERS ----
-  async listTeachers(params: { search?: string; schoolId?: string; status?: TeacherStatus; page?: number; limit?: number }) {
+  async listTeachers(params: {
+    search?: string;
+    schoolId?: string;
+    status?: TeacherStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.TeacherProfileWhereInput = {
@@ -633,19 +774,35 @@ export class SuperAdminCoreService {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
-          user: { select: { id: true, email: true, fullName: true, status: true, createdAt: true } },
+          user: {
+            select: { id: true, email: true, fullName: true, status: true, createdAt: true },
+          },
           school: { select: { id: true, name: true, code: true } },
-          assignments: { where: { isActive: true }, select: { id: true, className: true, section: true, subject: true } },
+          assignments: {
+            where: { isActive: true },
+            select: { id: true, className: true, section: true, subject: true },
+          },
           _count: { select: { learningActivities: true, coordinatedClubs: true } },
         },
       }),
       this.prisma.teacherProfile.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
-  async reviewTeacher(actor: SuperAdminContext, teacherId: string, status: TeacherStatus, reason?: string) {
-    const existing = await this.prisma.teacherProfile.findUnique({ where: { id: teacherId }, include: { user: true } });
+  async reviewTeacher(
+    actor: SuperAdminContext,
+    teacherId: string,
+    status: TeacherStatus,
+    reason?: string,
+  ) {
+    const existing = await this.prisma.teacherProfile.findUnique({
+      where: { id: teacherId },
+      include: { user: true },
+    });
     if (!existing) throw new NotFoundException('Teacher profile not found');
     const updated = await this.prisma.teacherProfile.update({
       where: { id: teacherId },
@@ -671,7 +828,13 @@ export class SuperAdminCoreService {
   }
 
   // ---- PARENTS (Backed by existing ParentConsent records) ----
-  async listParents(params: { search?: string; schoolId?: string; status?: ConsentStatus; page?: number; limit?: number }) {
+  async listParents(params: {
+    search?: string;
+    schoolId?: string;
+    status?: ConsentStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.ParentConsentWhereInput = {
@@ -682,7 +845,11 @@ export class SuperAdminCoreService {
             OR: [
               { parentName: { contains: params.search.trim(), mode: 'insensitive' } },
               { parentContact: { contains: params.search.trim(), mode: 'insensitive' } },
-              { student: { user: { fullName: { contains: params.search.trim(), mode: 'insensitive' } } } },
+              {
+                student: {
+                  user: { fullName: { contains: params.search.trim(), mode: 'insensitive' } },
+                },
+              },
             ],
           }
         : {}),
@@ -695,13 +862,23 @@ export class SuperAdminCoreService {
         orderBy: { createdAt: 'desc' },
         include: {
           school: { select: { id: true, name: true, code: true } },
-          student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true, email: true } } } },
+          student: {
+            select: {
+              id: true,
+              studentClass: true,
+              section: true,
+              user: { select: { fullName: true, email: true } },
+            },
+          },
           history: { take: 5, orderBy: { recordedAt: 'desc' } },
         },
       }),
       this.prisma.parentConsent.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   // ---- SCHOOL ADMINS ----
@@ -711,7 +888,12 @@ export class SuperAdminCoreService {
     const where: Prisma.UserWhereInput = {
       role: UserRole.SCHOOL_ADMIN,
       ...(params.search?.trim()
-        ? { OR: [{ email: { contains: params.search.trim(), mode: 'insensitive' } }, { fullName: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { email: { contains: params.search.trim(), mode: 'insensitive' } },
+              { fullName: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -732,7 +914,10 @@ export class SuperAdminCoreService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async createSchoolAdmin(actor: SuperAdminContext, dto: CreateSchoolAdminDto) {
@@ -772,13 +957,23 @@ export class SuperAdminCoreService {
     return created;
   }
 
-  async reviewSchoolChangeRequest(actor: SuperAdminContext, id: string, status: 'APPROVED' | 'REJECTED', remarks?: string) {
+  async reviewSchoolChangeRequest(
+    actor: SuperAdminContext,
+    id: string,
+    status: 'APPROVED' | 'REJECTED',
+    remarks?: string,
+  ) {
     const req = await this.prisma.schoolProfileChangeRequest.findUnique({ where: { id } });
     if (!req) throw new NotFoundException('Change request not found');
     if (req.status !== 'PENDING') throw new BadRequestException('Change request already reviewed');
     const updated = await this.prisma.schoolProfileChangeRequest.update({
       where: { id },
-      data: { status, reviewedById: actor.userId, reviewerRemarks: remarks?.trim() || null, reviewedAt: new Date() },
+      data: {
+        status,
+        reviewedById: actor.userId,
+        reviewerRemarks: remarks?.trim() || null,
+        reviewedAt: new Date(),
+      },
     });
     await this.audit.log({
       actor,

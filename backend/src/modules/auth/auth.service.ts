@@ -253,9 +253,7 @@ export class AuthService {
           }
 
           // Record separate auditable ParentConsent entries for School Admin monitoring.
-          const consentStatus = dto.consentAccepted
-            ? ConsentStatus.GRANTED
-            : ConsentStatus.PENDING;
+          const consentStatus = dto.consentAccepted ? ConsentStatus.GRANTED : ConsentStatus.PENDING;
           const now = new Date();
           for (const consentType of [
             ConsentType.ACCOUNT_REGISTRATION,
@@ -432,10 +430,7 @@ export class AuthService {
       refreshToken: rawRefreshToken,
       user: authenticatedUser,
       school:
-        user.schools?.[0] ??
-        user.teacherProfile?.school ??
-        user.studentProfile?.school ??
-        null,
+        user.schools?.[0] ?? user.teacherProfile?.school ?? user.studentProfile?.school ?? null,
     };
   }
 

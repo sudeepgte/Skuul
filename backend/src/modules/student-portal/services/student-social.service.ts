@@ -116,7 +116,12 @@ export class StudentSocialService {
   async createPost(
     student: StudentContext,
     actor: AuthenticatedUser,
-    input: { content: string; postType?: string; mediaFileIds?: string[]; visibility?: VisibilityScope },
+    input: {
+      content: string;
+      postType?: string;
+      mediaFileIds?: string[];
+      visibility?: VisibilityScope;
+    },
   ) {
     const post = await this.prisma.socialPost.create({
       data: {
@@ -205,7 +210,12 @@ export class StudentSocialService {
     const post = await this.prisma.socialPost.findUnique({ where: { id: postId } });
     if (!post) throw new NotFoundException('Post not found');
     return this.prisma.socialComment.create({
-      data: { postId, authorId: student.userId, parentId: parentId || null, content: content.trim() },
+      data: {
+        postId,
+        authorId: student.userId,
+        parentId: parentId || null,
+        content: content.trim(),
+      },
     });
   }
 
@@ -315,7 +325,9 @@ export class StudentSocialService {
         },
         take: 20,
         include: {
-          student: { select: { user: { select: { fullName: true } }, school: { select: { name: true } } } },
+          student: {
+            select: { user: { select: { fullName: true } }, school: { select: { name: true } } },
+          },
         },
       }),
     ]);

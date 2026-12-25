@@ -58,7 +58,9 @@ export class SchoolsController {
   }
 
   @Patch('change-requests/:id')
-  @ApiOperation({ summary: 'Approve or reject a sensitive school profile change request (Super Admin only)' })
+  @ApiOperation({
+    summary: 'Approve or reject a sensitive school profile change request (Super Admin only)',
+  })
   async reviewChangeRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

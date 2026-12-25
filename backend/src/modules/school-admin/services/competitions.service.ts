@@ -1,10 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  CompetitionParticipationStatus,
-  CompetitionStatus,
-  Prisma,
-  School,
-} from '@prisma/client';
+import { CompetitionParticipationStatus, CompetitionStatus, Prisma, School } from '@prisma/client';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -16,7 +11,10 @@ export class CompetitionsService {
     private readonly audit: AuditService,
   ) {}
 
-  async discover(schoolId: string, params: { search?: string; category?: string; status?: CompetitionStatus }) {
+  async discover(
+    schoolId: string,
+    params: { search?: string; category?: string; status?: CompetitionStatus },
+  ) {
     const where: Prisma.CompetitionWhereInput = {
       ...(params.status ? { status: params.status } : {}),
       ...(params.category ? { category: { contains: params.category, mode: 'insensitive' } } : {}),
@@ -55,7 +53,9 @@ export class CompetitionsService {
           include: {
             members: {
               include: {
-                student: { include: { user: { select: { id: true, fullName: true, email: true } } } },
+                student: {
+                  include: { user: { select: { id: true, fullName: true, email: true } } },
+                },
               },
             },
           },

@@ -74,8 +74,12 @@ export class SchoolsService {
       where: { id },
       data: {
         status,
-        ...(platformRemarks !== undefined ? { platformRemarks: platformRemarks.trim() || null } : {}),
-        ...(status === SchoolStatus.APPROVED && !existing.approvedAt ? { approvedAt: new Date() } : {}),
+        ...(platformRemarks !== undefined
+          ? { platformRemarks: platformRemarks.trim() || null }
+          : {}),
+        ...(status === SchoolStatus.APPROVED && !existing.approvedAt
+          ? { approvedAt: new Date() }
+          : {}),
       },
       include: {
         admin: {
@@ -138,7 +142,8 @@ export class SchoolsService {
         if (typeof changes.registrationNumber === 'string')
           allowedUpdate.registrationNumber = changes.registrationNumber.trim();
         if (typeof changes.board === 'string') allowedUpdate.board = changes.board.trim();
-        if (typeof changes.schoolType === 'string') allowedUpdate.schoolType = changes.schoolType.trim();
+        if (typeof changes.schoolType === 'string')
+          allowedUpdate.schoolType = changes.schoolType.trim();
 
         if (Object.keys(allowedUpdate).length > 0) {
           await tx.school.update({

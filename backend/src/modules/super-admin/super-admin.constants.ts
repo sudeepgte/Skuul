@@ -63,7 +63,8 @@ export const DEFAULT_ADMIN_ROLES: DefaultRoleSpec[] = [
   {
     code: 'PLATFORM_ADMIN',
     name: 'Platform Admin',
-    description: 'Broad platform operations except managing permissions and critical security settings.',
+    description:
+      'Broad platform operations except managing permissions and critical security settings.',
     modules: SUPER_ADMIN_MODULES.filter((m) => m !== 'roles' && m !== 'settings'),
     actions: ALL_PERMISSION_ACTIONS.filter((a) => a !== AdminPermissionAction.MANAGE_PERMISSIONS),
   },
@@ -71,7 +72,15 @@ export const DEFAULT_ADMIN_ROLES: DefaultRoleSpec[] = [
     code: 'SCHOOL_MGMT_ADMIN',
     name: 'School Management Admin',
     description: 'Manages school onboarding, approvals, profiles, and school admin assignments.',
-    modules: ['dashboard', 'schools', 'school_admins', 'teachers', 'students', 'parents', 'analytics'],
+    modules: [
+      'dashboard',
+      'schools',
+      'school_admins',
+      'teachers',
+      'students',
+      'parents',
+      'analytics',
+    ],
     actions: [
       AdminPermissionAction.VIEW,
       AdminPermissionAction.CREATE,
@@ -98,8 +107,17 @@ export const DEFAULT_ADMIN_ROLES: DefaultRoleSpec[] = [
   {
     code: 'CONTENT_ADMIN',
     name: 'Content Admin',
-    description: 'Manages editorial content, social feed moderation, communities, and learning hub.',
-    modules: ['dashboard', 'content', 'social_feed', 'communities', 'clubs', 'learning_hub', 'special_experiences'],
+    description:
+      'Manages editorial content, social feed moderation, communities, and learning hub.',
+    modules: [
+      'dashboard',
+      'content',
+      'social_feed',
+      'communities',
+      'clubs',
+      'learning_hub',
+      'special_experiences',
+    ],
     actions: [
       AdminPermissionAction.VIEW,
       AdminPermissionAction.CREATE,
@@ -114,7 +132,14 @@ export const DEFAULT_ADMIN_ROLES: DefaultRoleSpec[] = [
     code: 'COMPETITION_ADMIN',
     name: 'Competition Admin',
     description: 'Manages platform competitions, events, and leaderboards.',
-    modules: ['dashboard', 'competitions', 'events', 'leaderboards', 'talent_passport', 'special_experiences'],
+    modules: [
+      'dashboard',
+      'competitions',
+      'events',
+      'leaderboards',
+      'talent_passport',
+      'special_experiences',
+    ],
     actions: [
       AdminPermissionAction.VIEW,
       AdminPermissionAction.CREATE,
@@ -128,7 +153,8 @@ export const DEFAULT_ADMIN_ROLES: DefaultRoleSpec[] = [
   {
     code: 'FINANCE_ADMIN',
     name: 'Finance Admin',
-    description: 'Manages subscription plans, school subscriptions, payment review, and financial exports.',
+    description:
+      'Manages subscription plans, school subscriptions, payment review, and financial exports.',
     modules: ['dashboard', 'subscriptions', 'payments', 'analytics'],
     actions: [
       AdminPermissionAction.VIEW,

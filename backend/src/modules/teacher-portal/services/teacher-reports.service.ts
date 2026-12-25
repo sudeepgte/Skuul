@@ -53,7 +53,8 @@ function buildPdfBuffer(title: string, subtitle: string, lines: string[]): Buffe
   }
 
   objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+  objects[pagesId - 1] =
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
 
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [0];
@@ -119,7 +120,8 @@ export class TeacherReportsService {
         const filtered = assignments.filter(
           (a) =>
             (!filters.className || a.className.toLowerCase() === filters.className.toLowerCase()) &&
-            (!filters.section || (a.section ?? '').toLowerCase() === filters.section.toLowerCase()) &&
+            (!filters.section ||
+              (a.section ?? '').toLowerCase() === filters.section.toLowerCase()) &&
             (!filters.subject || a.subject.toLowerCase().includes(filters.subject.toLowerCase())),
         );
         const rows = await Promise.all(
@@ -129,7 +131,11 @@ export class TeacherReportsService {
             subject: a.subject,
             academicYear: a.academicYear?.name ?? '-',
             role: a.roleLabel,
-            studentCount: await this.scope.countEligibleStudents(teacher.schoolId, a.className, a.section),
+            studentCount: await this.scope.countEligibleStudents(
+              teacher.schoolId,
+              a.className,
+              a.section,
+            ),
           })),
         );
         return {
@@ -188,17 +194,29 @@ export class TeacherReportsService {
             schoolId: teacher.schoolId,
             teacherId: teacher.id,
             activityType: LearningActivityType.ASSIGNMENT,
-            ...(filters.className ? { targetClass: { equals: filters.className, mode: 'insensitive' } } : {}),
-            ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
+            ...(filters.className
+              ? { targetClass: { equals: filters.className, mode: 'insensitive' } }
+              : {}),
+            ...(filters.subject
+              ? { subject: { contains: filters.subject, mode: 'insensitive' } }
+              : {}),
           },
           include: { submissions: { select: { status: true, score: true } } },
           orderBy: { deadline: 'desc' },
         });
         const rows = activities.map((a) => {
-          const submitted = a.submissions.filter((s) => s.status !== LearningSubmissionStatus.PENDING).length;
-          const graded = a.submissions.filter((s) => s.status === LearningSubmissionStatus.GRADED).length;
+          const submitted = a.submissions.filter(
+            (s) => s.status !== LearningSubmissionStatus.PENDING,
+          ).length;
+          const graded = a.submissions.filter(
+            (s) => s.status === LearningSubmissionStatus.GRADED,
+          ).length;
           const scored = a.submissions.filter((s) => s.score !== null);
-          const avgScore = scored.length > 0 ? Math.round((scored.reduce((s, r) => s + (r.score ?? 0), 0) / scored.length) * 10) / 10 : null;
+          const avgScore =
+            scored.length > 0
+              ? Math.round((scored.reduce((s, r) => s + (r.score ?? 0), 0) / scored.length) * 10) /
+                10
+              : null;
           return {
             title: a.title,
             subject: a.subject,
@@ -217,7 +235,18 @@ export class TeacherReportsService {
           title: 'Assignment Completion & Performance Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['title', 'subject', 'class', 'section', 'deadline', 'eligible', 'submitted', 'graded', 'avgScore', 'maxMarks'],
+          columns: [
+            'title',
+            'subject',
+            'class',
+            'section',
+            'deadline',
+            'eligible',
+            'submitted',
+            'graded',
+            'avgScore',
+            'maxMarks',
+          ],
           rows,
         };
       }
@@ -228,13 +257,19 @@ export class TeacherReportsService {
             activity: {
               schoolId: teacher.schoolId,
               teacherId: teacher.id,
-              ...(filters.className ? { targetClass: { equals: filters.className, mode: 'insensitive' } } : {}),
-              ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
+              ...(filters.className
+                ? { targetClass: { equals: filters.className, mode: 'insensitive' } }
+                : {}),
+              ...(filters.subject
+                ? { subject: { contains: filters.subject, mode: 'insensitive' } }
+                : {}),
             },
             status: { in: [LearningSubmissionStatus.SUBMITTED, LearningSubmissionStatus.LATE] },
           },
           include: {
-            activity: { select: { title: true, subject: true, targetClass: true, targetSection: true } },
+            activity: {
+              select: { title: true, subject: true, targetClass: true, targetSection: true },
+            },
             student: { select: { user: { select: { fullName: true } } } },
           },
           orderBy: { submittedAt: 'asc' },
@@ -253,7 +288,15 @@ export class TeacherReportsService {
           title: 'Pending Submissions Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['assignment', 'subject', 'class', 'section', 'student', 'status', 'submittedAt'],
+          columns: [
+            'assignment',
+            'subject',
+            'class',
+            'section',
+            'student',
+            'status',
+            'submittedAt',
+          ],
           rows,
         };
       }
@@ -264,17 +307,24 @@ export class TeacherReportsService {
             schoolId: teacher.schoolId,
             teacherId: teacher.id,
             activityType: LearningActivityType.QUIZ,
-            ...(filters.className ? { targetClass: { equals: filters.className, mode: 'insensitive' } } : {}),
-            ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
+            ...(filters.className
+              ? { targetClass: { equals: filters.className, mode: 'insensitive' } }
+              : {}),
+            ...(filters.subject
+              ? { subject: { contains: filters.subject, mode: 'insensitive' } }
+              : {}),
           },
-          include: { quizAttempts: { select: { score: true, maxPossibleScore: true, isReleased: true } } },
+          include: {
+            quizAttempts: { select: { score: true, maxPossibleScore: true, isReleased: true } },
+          },
           orderBy: { createdAt: 'desc' },
         });
         const rows = quizzes.map((q) => {
           const scored = q.quizAttempts.filter((a) => a.score !== null);
           const avgScore =
             scored.length > 0
-              ? Math.round((scored.reduce((s, a) => s + (a.score ?? 0), 0) / scored.length) * 10) / 10
+              ? Math.round((scored.reduce((s, a) => s + (a.score ?? 0), 0) / scored.length) * 10) /
+                10
               : null;
           return {
             quiz: q.title,
@@ -293,7 +343,17 @@ export class TeacherReportsService {
           title: 'Quiz Performance Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['quiz', 'subject', 'class', 'section', 'attempts', 'evaluated', 'released', 'avgScore', 'maxMarks'],
+          columns: [
+            'quiz',
+            'subject',
+            'class',
+            'section',
+            'attempts',
+            'evaluated',
+            'released',
+            'avgScore',
+            'maxMarks',
+          ],
           rows,
         };
       }
@@ -323,7 +383,14 @@ export class TeacherReportsService {
           title: 'Club Participation Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['club', 'category', 'members', 'activities', 'attendanceRecords', 'presentCount'],
+          columns: [
+            'club',
+            'category',
+            'members',
+            'activities',
+            'attendanceRecords',
+            'presentCount',
+          ],
           rows,
         };
       }
@@ -334,7 +401,15 @@ export class TeacherReportsService {
           studentIds.length > 0
             ? await this.prisma.achievement.findMany({
                 where: { schoolId: teacher.schoolId, studentId: { in: studentIds } },
-                include: { student: { select: { studentClass: true, section: true, user: { select: { fullName: true } } } } },
+                include: {
+                  student: {
+                    select: {
+                      studentClass: true,
+                      section: true,
+                      user: { select: { fullName: true } },
+                    },
+                  },
+                },
                 orderBy: { createdAt: 'desc' },
               })
             : [];
@@ -353,7 +428,16 @@ export class TeacherReportsService {
           title: 'Achievement Verification Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['student', 'class', 'section', 'title', 'category', 'verificationLevel', 'status', 'date'],
+          columns: [
+            'student',
+            'class',
+            'section',
+            'title',
+            'category',
+            'verificationLevel',
+            'status',
+            'date',
+          ],
           rows,
         };
       }
@@ -363,7 +447,9 @@ export class TeacherReportsService {
           where: { schoolId: teacher.schoolId, teacherId: teacher.id },
           include: {
             competition: { select: { name: true, category: true } },
-            student: { select: { studentClass: true, section: true, user: { select: { fullName: true } } } },
+            student: {
+              select: { studentClass: true, section: true, user: { select: { fullName: true } } },
+            },
           },
           orderBy: { createdAt: 'desc' },
         });
@@ -382,7 +468,16 @@ export class TeacherReportsService {
           title: 'Competition Recommendations Report',
           generatedAt,
           totalRecords: rows.length,
-          columns: ['competition', 'category', 'student', 'class', 'section', 'status', 'reason', 'date'],
+          columns: [
+            'competition',
+            'category',
+            'student',
+            'class',
+            'section',
+            'status',
+            'reason',
+            'date',
+          ],
           rows,
         };
       }
@@ -428,9 +523,7 @@ export class TeacherReportsService {
     const lines =
       report.rows.length === 0
         ? ['No records match the selected filters.']
-        : report.rows.map((row) =>
-            report.columns.map((c) => `${c}: ${row[c] ?? '-'}`).join(' | '),
-          );
+        : report.rows.map((row) => report.columns.map((c) => `${c}: ${row[c] ?? '-'}`).join(' | '));
     const buffer = buildPdfBuffer(
       report.title,
       `Generated: ${report.generatedAt} | Records: ${report.totalRecords}`,

@@ -182,7 +182,9 @@ export class ClubsService {
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.category !== undefined ? { category: input.category.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
         ...(input.coordinatorId !== undefined ? { coordinatorId: input.coordinatorId } : {}),
         ...(input.eligibleClasses !== undefined ? { eligibleClasses: input.eligibleClasses } : {}),
         ...(input.maxMembers !== undefined ? { maxMembers: input.maxMembers } : {}),
@@ -211,7 +213,10 @@ export class ClubsService {
     return updated;
   }
 
-  async listMemberships(schoolId: string, params: { clubId?: string; status?: ClubMembershipStatus }) {
+  async listMemberships(
+    schoolId: string,
+    params: { clubId?: string; status?: ClubMembershipStatus },
+  ) {
     const memberships = await this.prisma.clubMembership.findMany({
       where: {
         schoolId,
@@ -229,12 +234,7 @@ export class ClubsService {
     return { memberships };
   }
 
-  async addMembership(
-    school: School,
-    actor: AuthenticatedUser,
-    clubId: string,
-    studentId: string,
-  ) {
+  async addMembership(school: School, actor: AuthenticatedUser, clubId: string, studentId: string) {
     const [club, student] = await Promise.all([
       this.prisma.schoolClub.findFirst({
         where: { id: clubId, schoolId: school.id },

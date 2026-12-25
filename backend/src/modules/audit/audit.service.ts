@@ -31,9 +31,7 @@ export class AuditService {
         entityType: input.entityType,
         entityId: input.entityId ?? null,
         summary: input.summary.slice(0, 500),
-        metadata: input.metadata
-          ? (input.metadata as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
+        metadata: input.metadata ? (input.metadata as Prisma.InputJsonValue) : Prisma.JsonNull,
         ipAddress: input.ipAddress?.slice(0, 45) ?? null,
         userAgent: input.userAgent?.slice(0, 512) ?? null,
       },

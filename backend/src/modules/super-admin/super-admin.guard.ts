@@ -49,7 +49,12 @@ export class SuperAdminGuard implements CanActivate {
 
     // Only SUPER_ADMIN platform accounts may enter the Super Admin module.
     if (authUser.role !== UserRole.SUPER_ADMIN) {
-      await this.recordDenial(req, authUser.id, authUser.email, 'Non-admin role attempted Super Admin access');
+      await this.recordDenial(
+        req,
+        authUser.id,
+        authUser.email,
+        'Non-admin role attempted Super Admin access',
+      );
       throw new ForbiddenException('Platform administrator privileges required');
     }
 
@@ -98,7 +103,12 @@ export class SuperAdminGuard implements CanActivate {
       };
     } else {
       if (!assignment || !assignment.isActive || !assignment.role.isActive) {
-        await this.recordDenial(req, dbUser.id, dbUser.email, 'Inactive admin assignment attempted access');
+        await this.recordDenial(
+          req,
+          dbUser.id,
+          dbUser.email,
+          'Inactive admin assignment attempted access',
+        );
         throw new ForbiddenException('Administrator role assignment is inactive or revoked');
       }
       const rolePerms = assignment.role.permissions.map((rp) => ({
@@ -152,9 +162,7 @@ export class SuperAdminGuard implements CanActivate {
         dbUser.email,
         `Denied ${required.action} on module ${required.moduleKey} for role ${saContext.roleCode}`,
       );
-      throw new ForbiddenException(
-        `Missing permission ${required.moduleKey}:${required.action}`,
-      );
+      throw new ForbiddenException(`Missing permission ${required.moduleKey}:${required.action}`);
     }
 
     return true;

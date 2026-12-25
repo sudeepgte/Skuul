@@ -115,8 +115,20 @@ export class TeacherDashboardService {
         where: {
           schoolId: teacher.schoolId,
           teacherId: teacher.id,
-          activityType: { in: [LearningActivityType.ASSIGNMENT, LearningActivityType.PROJECT, LearningActivityType.WORKSHEET] },
-          status: { in: [LearningActivityStatus.ACTIVE, LearningActivityStatus.PUBLISHED, LearningActivityStatus.CLOSED] },
+          activityType: {
+            in: [
+              LearningActivityType.ASSIGNMENT,
+              LearningActivityType.PROJECT,
+              LearningActivityType.WORKSHEET,
+            ],
+          },
+          status: {
+            in: [
+              LearningActivityStatus.ACTIVE,
+              LearningActivityStatus.PUBLISHED,
+              LearningActivityStatus.CLOSED,
+            ],
+          },
         },
         orderBy: { deadline: 'asc' },
         take: 6,

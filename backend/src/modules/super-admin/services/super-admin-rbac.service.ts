@@ -82,7 +82,7 @@ export class SuperAdminRbacService implements OnModuleInit {
     }
   }
 
-  async getMeContext(actor: SuperAdminContext) {
+  getMeContext(actor: SuperAdminContext) {
     return {
       userId: actor.userId,
       email: actor.email,
@@ -163,7 +163,10 @@ export class SuperAdminRbacService implements OnModuleInit {
   }
 
   async createRole(actor: SuperAdminContext, dto: CreateAdminRoleDto) {
-    const code = dto.code.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const code = dto.code
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_]/g, '_');
     const existing = await this.prisma.adminRole.findUnique({ where: { code } });
     if (existing) throw new ConflictException('A role with this code already exists');
 
@@ -246,7 +249,8 @@ export class SuperAdminRbacService implements OnModuleInit {
     if (existingUser) throw new ConflictException('Email is already registered');
 
     const role = await this.prisma.adminRole.findUnique({ where: { id: dto.roleId } });
-    if (!role || !role.isActive) throw new NotFoundException('Active administrative role not found');
+    if (!role || !role.isActive)
+      throw new NotFoundException('Active administrative role not found');
     if (role.code === 'SUPER_ADMIN' && !actor.isRoot) {
       throw new ForbiddenException('Only a root Super Admin can assign the SUPER_ADMIN role');
     }
@@ -314,7 +318,8 @@ export class SuperAdminRbacService implements OnModuleInit {
 
     if (dto.roleId) {
       const role = await this.prisma.adminRole.findUnique({ where: { id: dto.roleId } });
-      if (!role || !role.isActive) throw new BadRequestException('Selected role is inactive or missing');
+      if (!role || !role.isActive)
+        throw new BadRequestException('Selected role is inactive or missing');
       if (role.code === 'SUPER_ADMIN' && !actor.isRoot) {
         throw new ForbiddenException('Only a root Super Admin can elevate to SUPER_ADMIN');
       }
@@ -333,7 +338,10 @@ export class SuperAdminRbacService implements OnModuleInit {
         where: { userId: targetUserId },
         create: {
           userId: targetUserId,
-          roleId: dto.roleId ?? (await this.prisma.adminRole.findUniqueOrThrow({ where: { code: 'ANALYTICS_VIEWER' } })).id,
+          roleId:
+            dto.roleId ??
+            (await this.prisma.adminRole.findUniqueOrThrow({ where: { code: 'ANALYTICS_VIEWER' } }))
+              .id,
           allowedModules: dto.allowedModules ?? [],
           isActive: dto.isActive ?? true,
           assignedById: actor.userId,

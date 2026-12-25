@@ -75,31 +75,24 @@ export class SchoolProfileService {
     return { school, files, changeRequests, history };
   }
 
-  async updateProfile(
-    school: School,
-    actor: AuthenticatedUser,
-    input: UpdateSchoolProfileInput,
-  ) {
+  async updateProfile(school: School, actor: AuthenticatedUser, input: UpdateSchoolProfileInput) {
     const data: Prisma.SchoolUpdateInput = {};
     if (input.establishedYear !== undefined) data.establishedYear = input.establishedYear;
     if (input.website !== undefined) data.website = input.website.trim() || null;
     if (input.description !== undefined) data.description = input.description.trim() || null;
     if (input.contactEmail !== undefined)
       data.contactEmail = input.contactEmail.trim().toLowerCase() || null;
-    if (input.contactNumber !== undefined)
-      data.contactNumber = input.contactNumber.trim() || null;
+    if (input.contactNumber !== undefined) data.contactNumber = input.contactNumber.trim() || null;
     if (input.alternatePhone !== undefined)
       data.alternatePhone = input.alternatePhone.trim() || null;
-    if (input.contactPerson !== undefined)
-      data.contactPerson = input.contactPerson.trim() || null;
+    if (input.contactPerson !== undefined) data.contactPerson = input.contactPerson.trim() || null;
     if (input.addressLine1 !== undefined) data.addressLine1 = input.addressLine1.trim() || null;
     if (input.addressLine2 !== undefined) data.addressLine2 = input.addressLine2.trim() || null;
     if (input.city !== undefined) data.city = input.city.trim() || null;
     if (input.state !== undefined) data.state = input.state.trim() || null;
     if (input.pinCode !== undefined) data.pinCode = input.pinCode.trim() || null;
     if (input.country !== undefined) data.country = input.country.trim() || null;
-    if (input.principalName !== undefined)
-      data.principalName = input.principalName.trim() || null;
+    if (input.principalName !== undefined) data.principalName = input.principalName.trim() || null;
     if (input.principalEmail !== undefined)
       data.principalEmail = input.principalEmail.trim().toLowerCase() || null;
     if (input.principalPhone !== undefined)
@@ -150,7 +143,7 @@ export class SchoolProfileService {
       data: {
         schoolId: school.id,
         requestedById: actor.id,
-        requestedChanges: filtered as Prisma.InputJsonValue,
+        requestedChanges: filtered,
         reason: reason?.trim() || null,
       },
     });

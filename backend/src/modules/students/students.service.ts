@@ -463,11 +463,7 @@ export class StudentsService {
     return { invitation, schoolCode: school.code };
   }
 
-  async bulkInvite(
-    school: School,
-    actor: AuthenticatedUser,
-    items: CreateStudentInvitationDto[],
-  ) {
+  async bulkInvite(school: School, actor: AuthenticatedUser, items: CreateStudentInvitationDto[]) {
     const results = [];
     for (const item of items) {
       results.push(await this.createInvitation(school, actor, item));
@@ -527,11 +523,7 @@ export class StudentsService {
     return { references };
   }
 
-  async previewImport(
-    school: School,
-    actor: AuthenticatedUser,
-    file: Express.Multer.File,
-  ) {
+  async previewImport(school: School, actor: AuthenticatedUser, file: Express.Multer.File) {
     const stored = await this.storage.savePrivateFile({
       file,
       schoolId: school.id,
@@ -602,7 +594,7 @@ export class StudentsService {
 
       return {
         rowNumber: idx + 2,
-        rawData: raw as unknown as Prisma.InputJsonValue,
+        rawData: raw,
         normalizedData: {
           admissionNumber,
           academicYear,
@@ -614,7 +606,7 @@ export class StudentsService {
           section: raw.section || null,
           parentName: raw.parent_name || null,
           parentContact: raw.parent_contact || null,
-        } as Prisma.InputJsonValue,
+        },
         status,
         errors,
         matchNote,
@@ -728,12 +720,23 @@ export class StudentsService {
     return { jobId: job.id, importedRows, status: BulkImportStatus.COMPLETED };
   }
 
-  async getImportErrorCsv(schoolId: string, jobId: string): Promise<{ filename: string; buffer: Buffer }> {
+  async getImportErrorCsv(
+    schoolId: string,
+    jobId: string,
+  ): Promise<{ filename: string; buffer: Buffer }> {
     const job = await this.prisma.bulkImportJob.findFirst({
       where: { id: jobId, schoolId, entityType: BulkImportEntityType.STUDENT },
       include: {
         rows: {
-          where: { status: { in: [BulkImportRowStatus.INVALID, BulkImportRowStatus.DUPLICATE, BulkImportRowStatus.FAILED] } },
+          where: {
+            status: {
+              in: [
+                BulkImportRowStatus.INVALID,
+                BulkImportRowStatus.DUPLICATE,
+                BulkImportRowStatus.FAILED,
+              ],
+            },
+          },
           orderBy: { rowNumber: 'asc' },
         },
       },

@@ -145,7 +145,11 @@ export class ConsentsService {
       summary: `Sent reminder for ${consent.consentType} consent`,
     });
 
-    return { id: updated.id, reminderCount: updated.reminderCount, reminderSentAt: updated.reminderSentAt };
+    return {
+      id: updated.id,
+      reminderCount: updated.reminderCount,
+      reminderSentAt: updated.reminderSentAt,
+    };
   }
 
   async exportCsv(schoolId: string) {
@@ -165,7 +169,16 @@ export class ConsentsService {
     });
 
     const buffer = buildCsvBuffer(
-      ['studentName', 'admissionNumber', 'class', 'consentType', 'status', 'version', 'submittedAt', 'withdrawnAt'],
+      [
+        'studentName',
+        'admissionNumber',
+        'class',
+        'consentType',
+        'status',
+        'version',
+        'submittedAt',
+        'withdrawnAt',
+      ],
       items.map((c) => ({
         studentName: c.student.user.fullName ?? '',
         admissionNumber: c.student.admissionNumber ?? '',

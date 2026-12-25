@@ -28,9 +28,12 @@ export class TeacherClassesService {
     const assignments = await this.scope.getActiveAssignments(teacher);
 
     const filtered = assignments.filter((a) => {
-      if (filters.className && a.className.toLowerCase() !== filters.className.toLowerCase()) return false;
-      if (filters.section && (a.section ?? '').toLowerCase() !== filters.section.toLowerCase()) return false;
-      if (filters.subject && !a.subject.toLowerCase().includes(filters.subject.toLowerCase())) return false;
+      if (filters.className && a.className.toLowerCase() !== filters.className.toLowerCase())
+        return false;
+      if (filters.section && (a.section ?? '').toLowerCase() !== filters.section.toLowerCase())
+        return false;
+      if (filters.subject && !a.subject.toLowerCase().includes(filters.subject.toLowerCase()))
+        return false;
       return true;
     });
 
@@ -97,7 +100,9 @@ export class TeacherClassesService {
           status: StudentStatus.APPROVED,
           isActiveInSchool: true,
           studentClass: { equals: assignment.className, mode: 'insensitive' },
-          ...(assignment.section ? { section: { equals: assignment.section, mode: 'insensitive' } } : {}),
+          ...(assignment.section
+            ? { section: { equals: assignment.section, mode: 'insensitive' } }
+            : {}),
         },
         orderBy: { user: { fullName: 'asc' } },
         select: {
@@ -114,7 +119,13 @@ export class TeacherClassesService {
               learningSubmissions: {
                 where: {
                   activity: { teacherId: teacher.id },
-                  status: { in: [LearningSubmissionStatus.SUBMITTED, LearningSubmissionStatus.GRADED, LearningSubmissionStatus.LATE] },
+                  status: {
+                    in: [
+                      LearningSubmissionStatus.SUBMITTED,
+                      LearningSubmissionStatus.GRADED,
+                      LearningSubmissionStatus.LATE,
+                    ],
+                  },
                 },
               },
               quizAttempts: { where: { activity: { teacherId: teacher.id } } },
@@ -128,7 +139,9 @@ export class TeacherClassesService {
           schoolId: teacher.schoolId,
           teacherId: teacher.id,
           targetClass: { equals: assignment.className, mode: 'insensitive' },
-          ...(assignment.section ? { targetSection: { equals: assignment.section, mode: 'insensitive' } } : {}),
+          ...(assignment.section
+            ? { targetSection: { equals: assignment.section, mode: 'insensitive' } }
+            : {}),
         },
         orderBy: { createdAt: 'desc' },
         take: 20,
@@ -182,7 +195,13 @@ export class TeacherClassesService {
 
   async listStudents(
     teacher: TeacherContext,
-    filters: { studentClass?: string; section?: string; search?: string; page?: number; limit?: number },
+    filters: {
+      studentClass?: string;
+      section?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    },
   ) {
     const page = Math.max(1, filters.page ?? 1);
     const limit = Math.min(100, Math.max(1, filters.limit ?? 20));
@@ -208,10 +227,15 @@ export class TeacherClassesService {
           skills: { select: { name: true, isVerified: true }, take: 5 },
           _count: {
             select: {
-              projects: { where: { visibility: { in: [VisibilityScope.PUBLIC, VisibilityScope.SCHOOL] } } },
+              projects: {
+                where: { visibility: { in: [VisibilityScope.PUBLIC, VisibilityScope.SCHOOL] } },
+              },
               achievements: { where: { status: AchievementStatus.VERIFIED } },
               learningSubmissions: {
-                where: { activity: { teacherId: teacher.id }, status: { not: LearningSubmissionStatus.PENDING } },
+                where: {
+                  activity: { teacherId: teacher.id },
+                  status: { not: LearningSubmissionStatus.PENDING },
+                },
               },
             },
           },
@@ -231,7 +255,8 @@ export class TeacherClassesService {
         academicYear: s.academicYear,
         profilePictureFileId: s.user.profilePictureFileId,
         status: s.status,
-        interests: s.profileVisibility === VisibilityScope.PRIVATE ? [] : s.interests.map((i) => i.interest),
+        interests:
+          s.profileVisibility === VisibilityScope.PRIVATE ? [] : s.interests.map((i) => i.interest),
         skills: s.profileVisibility === VisibilityScope.PRIVATE ? [] : s.skills,
         summary: {
           projectsCount: s._count.projects,
@@ -261,13 +286,22 @@ export class TeacherClassesService {
     ] = await Promise.all([
       isPrivate
         ? Promise.resolve([])
-        : this.prisma.studentInterest.findMany({ where: { studentId: student.id }, orderBy: { interest: 'asc' } }),
+        : this.prisma.studentInterest.findMany({
+            where: { studentId: student.id },
+            orderBy: { interest: 'asc' },
+          }),
       isPrivate
         ? Promise.resolve([])
-        : this.prisma.studentSkill.findMany({ where: { studentId: student.id }, orderBy: { name: 'asc' } }),
+        : this.prisma.studentSkill.findMany({
+            where: { studentId: student.id },
+            orderBy: { name: 'asc' },
+          }),
       canSeeProjects
         ? this.prisma.studentProject.findMany({
-            where: { studentId: student.id, visibility: { in: [VisibilityScope.PUBLIC, VisibilityScope.SCHOOL] } },
+            where: {
+              studentId: student.id,
+              visibility: { in: [VisibilityScope.PUBLIC, VisibilityScope.SCHOOL] },
+            },
             orderBy: { createdAt: 'desc' },
           })
         : Promise.resolve([]),
@@ -288,14 +322,22 @@ export class TeacherClassesService {
           })
         : Promise.resolve([]),
       this.prisma.competitionResult.findMany({
-        where: { studentId: student.id, schoolId: teacher.schoolId, certificateFileId: { not: null } },
+        where: {
+          studentId: student.id,
+          schoolId: teacher.schoolId,
+          certificateFileId: { not: null },
+        },
         orderBy: { publishedAt: 'desc' },
         include: { competition: { select: { name: true, organiserName: true } } },
       }),
       this.prisma.learningSubmission.findMany({
         where: { studentId: student.id, activity: { teacherId: teacher.id } },
         orderBy: { updatedAt: 'desc' },
-        include: { activity: { select: { id: true, title: true, activityType: true, subject: true, maxMarks: true } } },
+        include: {
+          activity: {
+            select: { id: true, title: true, activityType: true, subject: true, maxMarks: true },
+          },
+        },
       }),
       this.prisma.quizAttempt.findMany({
         where: { studentId: student.id, activity: { teacherId: teacher.id } },

@@ -171,7 +171,13 @@ export class SchoolAdminController {
     @Param('membershipId', ParseUUIDPipe) membershipId: string,
     @Body() dto: UpdateClubMembershipStatusDto,
   ) {
-    return this.clubsService.updateMembershipStatus(school, user, membershipId, dto.status, dto.remarks);
+    return this.clubsService.updateMembershipStatus(
+      school,
+      user,
+      membershipId,
+      dto.status,
+      dto.remarks,
+    );
   }
 
   @Post('clubs/activities/:activityId/attendance')
@@ -546,10 +552,7 @@ export class SchoolAdminController {
   }
 
   @Get('consents/:id/history')
-  async getConsentHistory(
-    @CurrentSchool() school: School,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  async getConsentHistory(@CurrentSchool() school: School, @Param('id', ParseUUIDPipe) id: string) {
     return this.consentsService.getHistory(school.id, id);
   }
 
@@ -564,10 +567,7 @@ export class SchoolAdminController {
 
   // ---- Module 13: Settings & Audit Logs ----
   @Get('settings')
-  async getSettings(
-    @CurrentSchool() school: School,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  async getSettings(@CurrentSchool() school: School, @CurrentUser() user: AuthenticatedUser) {
     return this.settingsService.getSettings(school.id, user.id);
   }
 
@@ -595,12 +595,7 @@ export class SchoolAdminController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: ChangeAdminPasswordDto,
   ) {
-    return this.settingsService.changePassword(
-      school,
-      user,
-      dto.currentPassword,
-      dto.newPassword,
-    );
+    return this.settingsService.changePassword(school, user, dto.currentPassword, dto.newPassword);
   }
 
   @Get('settings/sessions')

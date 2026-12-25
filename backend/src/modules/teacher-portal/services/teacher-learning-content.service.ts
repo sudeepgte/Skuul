@@ -4,10 +4,7 @@ import { AuditService } from '../../audit/audit.service';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import {
-  CreateLearningContentDto,
-  UpdateLearningContentDto,
-} from '../dto/teacher-portal.dto';
+import { CreateLearningContentDto, UpdateLearningContentDto } from '../dto/teacher-portal.dto';
 import { TeacherContext } from '../teacher-context.decorators';
 import { TeacherScopeService } from './teacher-scope.service';
 
@@ -22,14 +19,21 @@ export class TeacherLearningContentService {
 
   async list(
     teacher: TeacherContext,
-    filters: { targetClass?: string; subject?: string; status?: LearningActivityStatus; search?: string },
+    filters: {
+      targetClass?: string;
+      subject?: string;
+      status?: LearningActivityStatus;
+      search?: string;
+    },
   ) {
     const items = await this.prisma.learningActivity.findMany({
       where: {
         schoolId: teacher.schoolId,
         teacherId: teacher.id,
         activityType: LearningActivityType.MATERIAL,
-        ...(filters.targetClass ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } } : {}),
+        ...(filters.targetClass
+          ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } }
+          : {}),
         ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
         ...(filters.status ? { status: filters.status } : {}),
         ...(filters.search
@@ -48,19 +52,21 @@ export class TeacherLearningContentService {
     return { content: items };
   }
 
-  async create(
-    teacher: TeacherContext,
-    actor: AuthenticatedUser,
-    dto: CreateLearningContentDto,
-  ) {
-    await this.scope.assertAssignedClass(teacher, dto.targetClass, dto.targetSection ?? null, dto.subject);
+  async create(teacher: TeacherContext, actor: AuthenticatedUser, dto: CreateLearningContentDto) {
+    await this.scope.assertAssignedClass(
+      teacher,
+      dto.targetClass,
+      dto.targetSection ?? null,
+      dto.subject,
+    );
 
     if (!dto.attachmentFileId && !dto.materialUrl?.trim()) {
       throw new BadRequestException('Provide either an uploaded file or an external learning URL');
     }
 
     const status = dto.status ?? LearningActivityStatus.PUBLISHED;
-    const isPublished = status === LearningActivityStatus.PUBLISHED || status === LearningActivityStatus.ACTIVE;
+    const isPublished =
+      status === LearningActivityStatus.PUBLISHED || status === LearningActivityStatus.ACTIVE;
     const totalEligible = await this.scope.countEligibleStudents(
       teacher.schoolId,
       dto.targetClass,
@@ -136,7 +142,8 @@ export class TeacherLearningContentService {
     const existing = await this.scope.assertActivityOwner(teacher, id);
     const becomingPublished =
       existing.status === LearningActivityStatus.DRAFT &&
-      (dto.status === LearningActivityStatus.PUBLISHED || dto.status === LearningActivityStatus.ACTIVE);
+      (dto.status === LearningActivityStatus.PUBLISHED ||
+        dto.status === LearningActivityStatus.ACTIVE);
 
     const updated = await this.prisma.learningActivity.update({
       where: { id },
@@ -146,7 +153,9 @@ export class TeacherLearningContentService {
         ...(dto.topic !== undefined ? { topic: dto.topic?.trim() || null } : {}),
         ...(dto.contentType !== undefined ? { contentType: dto.contentType.trim() } : {}),
         ...(dto.materialUrl !== undefined ? { materialUrl: dto.materialUrl?.trim() || null } : {}),
-        ...(dto.attachmentFileId !== undefined ? { attachmentFileId: dto.attachmentFileId || null } : {}),
+        ...(dto.attachmentFileId !== undefined
+          ? { attachmentFileId: dto.attachmentFileId || null }
+          : {}),
         ...(dto.visibility !== undefined ? { visibility: dto.visibility } : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
         ...(becomingPublished ? { publishedAt: new Date() } : {}),

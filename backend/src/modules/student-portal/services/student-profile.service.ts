@@ -24,7 +24,13 @@ export class StudentProfileService {
     const [user, interests, skills, projects, achievements, certificates] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: student.userId },
-        select: { id: true, email: true, fullName: true, mobileNumber: true, profilePictureFileId: true },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          mobileNumber: true,
+          profilePictureFileId: true,
+        },
       }),
       this.prisma.studentInterest.findMany({
         where: { studentId: student.id },

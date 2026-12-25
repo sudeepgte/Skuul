@@ -21,9 +21,14 @@ export interface AuditEntryInput {
 
 function sanitizeJson(val: unknown): Prisma.InputJsonValue | undefined {
   if (val === undefined || val === null) return undefined;
-  const serialized = JSON.stringify(val, (key, v) => {
+  const serialized = JSON.stringify(val, (key, v: unknown) => {
     const lk = key.toLowerCase();
-    if (lk.includes('password') || lk.includes('token') || lk.includes('secret') || lk.includes('hash')) {
+    if (
+      lk.includes('password') ||
+      lk.includes('token') ||
+      lk.includes('secret') ||
+      lk.includes('hash')
+    ) {
       return '[REDACTED]';
     }
     return v;
@@ -32,7 +37,11 @@ function sanitizeJson(val: unknown): Prisma.InputJsonValue | undefined {
 }
 
 function escapePdfText(text: string): string {
-  return text.replace(/[^\x20-\x7E]/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  return text
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
 }
 
 @Injectable()
@@ -116,7 +125,9 @@ export class SuperAdminAuditService {
       });
       contentLines.push('ET');
       const stream = contentLines.join('\n');
-      const contentId = addObj(`<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream`);
+      const contentId = addObj(
+        `<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream`,
+      );
       const pageId = addObj(
         `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`,
       );
@@ -124,7 +135,8 @@ export class SuperAdminAuditService {
     }
 
     objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-    objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+    objects[pagesId - 1] =
+      `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
 
     let pdf = '%PDF-1.4\n';
     const offsets: number[] = [0];

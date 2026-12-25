@@ -28,14 +28,27 @@ export class TeacherAssignmentsService {
 
   async list(
     teacher: TeacherContext,
-    filters: { targetClass?: string; subject?: string; status?: LearningActivityStatus; search?: string },
+    filters: {
+      targetClass?: string;
+      subject?: string;
+      status?: LearningActivityStatus;
+      search?: string;
+    },
   ) {
     const assignments = await this.prisma.learningActivity.findMany({
       where: {
         schoolId: teacher.schoolId,
         teacherId: teacher.id,
-        activityType: { in: [LearningActivityType.ASSIGNMENT, LearningActivityType.PROJECT, LearningActivityType.WORKSHEET] },
-        ...(filters.targetClass ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } } : {}),
+        activityType: {
+          in: [
+            LearningActivityType.ASSIGNMENT,
+            LearningActivityType.PROJECT,
+            LearningActivityType.WORKSHEET,
+          ],
+        },
+        ...(filters.targetClass
+          ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } }
+          : {}),
         ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
         ...(filters.status ? { status: filters.status } : {}),
         ...(filters.search
@@ -58,7 +71,8 @@ export class TeacherAssignmentsService {
         ...a,
         submissions: undefined,
         stats: {
-          submitted: a.submissions.filter((s) => s.status !== LearningSubmissionStatus.PENDING).length,
+          submitted: a.submissions.filter((s) => s.status !== LearningSubmissionStatus.PENDING)
+            .length,
           pendingReview: a.submissions.filter(
             (s) =>
               s.status === LearningSubmissionStatus.SUBMITTED ||
@@ -72,7 +86,12 @@ export class TeacherAssignmentsService {
   }
 
   async create(teacher: TeacherContext, actor: AuthenticatedUser, dto: CreateAssignmentDto) {
-    await this.scope.assertAssignedClass(teacher, dto.targetClass, dto.targetSection ?? null, dto.subject);
+    await this.scope.assertAssignedClass(
+      teacher,
+      dto.targetClass,
+      dto.targetSection ?? null,
+      dto.subject,
+    );
 
     const startDate = new Date(dto.startDate);
     const deadline = new Date(dto.deadline);
@@ -150,22 +169,29 @@ export class TeacherAssignmentsService {
 
     const becomingPublished =
       existing.status === LearningActivityStatus.DRAFT &&
-      (dto.status === LearningActivityStatus.PUBLISHED || dto.status === LearningActivityStatus.ACTIVE);
+      (dto.status === LearningActivityStatus.PUBLISHED ||
+        dto.status === LearningActivityStatus.ACTIVE);
 
     const updated = await this.prisma.learningActivity.update({
       where: { id },
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
-        ...(dto.instructions !== undefined ? { instructions: dto.instructions?.trim() || null } : {}),
+        ...(dto.instructions !== undefined
+          ? { instructions: dto.instructions?.trim() || null }
+          : {}),
         ...(dto.topic !== undefined ? { topic: dto.topic?.trim() || null } : {}),
-        ...(dto.attachmentFileId !== undefined ? { attachmentFileId: dto.attachmentFileId || null } : {}),
+        ...(dto.attachmentFileId !== undefined
+          ? { attachmentFileId: dto.attachmentFileId || null }
+          : {}),
         ...(dto.maxMarks !== undefined ? { maxMarks: dto.maxMarks } : {}),
         ...(dto.startDate !== undefined ? { startDate: nextStart } : {}),
         ...(dto.deadline !== undefined ? { deadline: nextDeadline } : {}),
         ...(dto.submissionType !== undefined ? { submissionType: dto.submissionType } : {}),
         ...(dto.allowedFileTypes !== undefined ? { allowedFileTypes: dto.allowedFileTypes } : {}),
-        ...(dto.lateSubmissionPolicy !== undefined ? { lateSubmissionPolicy: dto.lateSubmissionPolicy } : {}),
+        ...(dto.lateSubmissionPolicy !== undefined
+          ? { lateSubmissionPolicy: dto.lateSubmissionPolicy }
+          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
         ...(becomingPublished ? { publishedAt: new Date() } : {}),
       },
@@ -245,7 +271,9 @@ export class TeacherAssignmentsService {
 
     const maxMarks = activity.maxMarks ?? 100;
     if (dto.score !== undefined && dto.score > maxMarks) {
-      throw new BadRequestException(`Marks (${dto.score}) cannot exceed maximum marks (${maxMarks})`);
+      throw new BadRequestException(
+        `Marks (${dto.score}) cannot exceed maximum marks (${maxMarks})`,
+      );
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -310,10 +338,18 @@ export class TeacherAssignmentsService {
     return updated;
   }
 
-  async releaseAllFeedback(teacher: TeacherContext, actor: AuthenticatedUser, assignmentId: string) {
+  async releaseAllFeedback(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    assignmentId: string,
+  ) {
     const activity = await this.scope.assertActivityOwner(teacher, assignmentId);
     const submissions = await this.prisma.learningSubmission.findMany({
-      where: { activityId: activity.id, status: LearningSubmissionStatus.GRADED, feedbackReleased: false },
+      where: {
+        activityId: activity.id,
+        status: LearningSubmissionStatus.GRADED,
+        feedbackReleased: false,
+      },
       include: { student: { select: { userId: true } } },
     });
 
@@ -360,7 +396,13 @@ export class TeacherAssignmentsService {
 
   private async notifyStudentsPublished(
     teacher: TeacherContext,
-    assignment: { id: string; title: string; subject: string; targetClass: string; targetSection: string | null },
+    assignment: {
+      id: string;
+      title: string;
+      subject: string;
+      targetClass: string;
+      targetSection: string | null;
+    },
   ) {
     const recipients = await this.scope.getAssignedStudentUserIdsForTarget(
       teacher.schoolId,

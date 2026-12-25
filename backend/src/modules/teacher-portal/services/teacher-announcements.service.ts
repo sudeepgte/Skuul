@@ -1,9 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  AnnouncementAudience,
-  AnnouncementPriority,
-  AnnouncementStatus,
-} from '@prisma/client';
+import { AnnouncementAudience, AnnouncementPriority, AnnouncementStatus } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
@@ -58,7 +54,9 @@ export class TeacherAnnouncementsService {
       dto.targetAudience !== AnnouncementAudience.CLASS &&
       dto.targetAudience !== AnnouncementAudience.SECTION
     ) {
-      throw new ForbiddenException('Teachers can only publish announcements to assigned classes or sections');
+      throw new ForbiddenException(
+        'Teachers can only publish announcements to assigned classes or sections',
+      );
     }
 
     await this.scope.assertAssignedClass(teacher, dto.targetClass, dto.targetSection ?? null);
@@ -122,9 +120,15 @@ export class TeacherAnnouncementsService {
         ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
         ...(dto.category !== undefined ? { category: dto.category.trim() } : {}),
         ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
-        ...(dto.attachmentFileIds !== undefined ? { attachmentFileIds: dto.attachmentFileIds } : {}),
-        ...(dto.publishAt !== undefined ? { publishAt: dto.publishAt ? new Date(dto.publishAt) : null } : {}),
-        ...(dto.expiresAt !== undefined ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null } : {}),
+        ...(dto.attachmentFileIds !== undefined
+          ? { attachmentFileIds: dto.attachmentFileIds }
+          : {}),
+        ...(dto.publishAt !== undefined
+          ? { publishAt: dto.publishAt ? new Date(dto.publishAt) : null }
+          : {}),
+        ...(dto.expiresAt !== undefined
+          ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null }
+          : {}),
       },
     });
 
@@ -206,7 +210,13 @@ export class TeacherAnnouncementsService {
 
   private async dispatchDeduplicated(
     teacher: TeacherContext,
-    announcement: { id: string; title: string; description: string; targetClass: string | null; targetSection: string | null },
+    announcement: {
+      id: string;
+      title: string;
+      description: string;
+      targetClass: string | null;
+      targetSection: string | null;
+    },
   ) {
     if (!announcement.targetClass) return;
     const recipientIds = await this.scope.getAssignedStudentUserIdsForTarget(

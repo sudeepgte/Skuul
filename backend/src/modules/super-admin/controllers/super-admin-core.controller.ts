@@ -77,7 +77,12 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listSchools({ search, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listSchools({
+      search,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('schools', AdminPermissionAction.VIEW)
@@ -119,7 +124,12 @@ export class SuperAdminCoreController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status: 'APPROVED' | 'REJECTED'; remarks?: string },
   ) {
-    return this.core.reviewSchoolChangeRequest(req.superAdminContext!, id, body.status, body.remarks);
+    return this.core.reviewSchoolChangeRequest(
+      req.superAdminContext!,
+      id,
+      body.status,
+      body.remarks,
+    );
   }
 
   // ---- Users ----
@@ -132,7 +142,13 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listUsers({ search, role, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listUsers({
+      search,
+      role,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('users', AdminPermissionAction.VIEW)
@@ -167,7 +183,13 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listStudents({ search, schoolId, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listStudents({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('teachers', AdminPermissionAction.VIEW)
@@ -179,7 +201,13 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listTeachers({ search, schoolId, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listTeachers({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('teachers', AdminPermissionAction.APPROVE)
@@ -201,7 +229,13 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listParents({ search, schoolId, status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listParents({
+      search,
+      schoolId,
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('school_admins', AdminPermissionAction.VIEW)
@@ -211,7 +245,11 @@ export class SuperAdminCoreController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.core.listSchoolAdmins({ search, page: Number(page) || 1, limit: Number(limit) || 20 });
+    return this.core.listSchoolAdmins({
+      search,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
   }
 
   @RequireSuperAdminPermission('school_admins', AdminPermissionAction.CREATE)

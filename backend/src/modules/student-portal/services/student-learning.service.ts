@@ -46,10 +46,14 @@ export class StudentLearningService {
       where: {
         schoolId: student.school.id,
         status: { in: visibleStatuses },
-        ...(student.studentClass ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } } : {}),
+        ...(student.studentClass
+          ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } }
+          : {}),
         OR: [
           { targetSection: null },
-          ...(student.section ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }] : []),
+          ...(student.section
+            ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }]
+            : []),
         ],
       },
       orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
@@ -185,7 +189,9 @@ export class StudentLearningService {
     });
 
     if (existing && existing.status === LearningSubmissionStatus.GRADED) {
-      throw new BadRequestException('This assignment has already been evaluated and cannot be overwritten');
+      throw new BadRequestException(
+        'This assignment has already been evaluated and cannot be overwritten',
+      );
     }
 
     const nextStatus = isPastDeadline
@@ -276,8 +282,7 @@ export class StudentLearningService {
         : { autoScore: 0, maxPossibleScore: activity.maxMarks ?? 0, hasSubjective: true };
 
     const immediateRelease =
-      !hasSubjective &&
-      activity.resultReleasePolicy === QuizResultReleasePolicy.IMMEDIATE;
+      !hasSubjective && activity.resultReleasePolicy === QuizResultReleasePolicy.IMMEDIATE;
 
     const attempt = await this.prisma.quizAttempt.create({
       data: {
@@ -317,7 +322,10 @@ export class StudentLearningService {
 
   // ---- Module 11: Leaderboard (Strictly Server-Derived Points) ----
 
-  async getLeaderboard(student: StudentContext, scope: 'OVERALL' | 'SCHOOL' | 'MONTHLY' = 'SCHOOL') {
+  async getLeaderboard(
+    student: StudentContext,
+    scope: 'OVERALL' | 'SCHOOL' | 'MONTHLY' = 'SCHOOL',
+  ) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -544,11 +552,7 @@ export class StudentLearningService {
     });
   }
 
-  async changePassword(
-    student: StudentContext,
-    currentPassword: string,
-    newPassword: string,
-  ) {
+  async changePassword(student: StudentContext, currentPassword: string, newPassword: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: student.userId },
       select: { id: true, passwordHash: true },

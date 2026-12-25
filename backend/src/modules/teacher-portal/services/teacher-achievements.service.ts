@@ -26,10 +26,7 @@ export class TeacherAchievementsService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(
-    teacher: TeacherContext,
-    filters: { status?: AchievementStatus; category?: string },
-  ) {
+  async list(teacher: TeacherContext, filters: { status?: AchievementStatus; category?: string }) {
     const assignedStudentIds = await this.scope.getAssignedStudentIds(teacher);
     if (assignedStudentIds.length === 0) {
       return { achievements: [] };
@@ -71,7 +68,9 @@ export class TeacherAchievementsService {
   ) {
     const achievement = await this.prisma.achievement.findFirst({
       where: { id: achievementId, schoolId: teacher.schoolId },
-      include: { student: { select: { id: true, userId: true, user: { select: { fullName: true } } } } },
+      include: {
+        student: { select: { id: true, userId: true, user: { select: { fullName: true } } } },
+      },
     });
     if (!achievement) {
       throw new NotFoundException('Achievement not found in your school');
@@ -88,7 +87,10 @@ export class TeacherAchievementsService {
     }
 
     // Teachers cannot self-verify their own submissions.
-    if (achievement.submittedById === teacher.userId && dto.action === AchievementVerificationAction.VERIFIED) {
+    if (
+      achievement.submittedById === teacher.userId &&
+      dto.action === AchievementVerificationAction.VERIFIED
+    ) {
       throw new ForbiddenException('You cannot self-verify an achievement you submitted');
     }
 
@@ -118,7 +120,10 @@ export class TeacherAchievementsService {
         data: {
           status: nextStatus,
           reviewerRemarks: dto.remarks?.trim() || achievement.reviewerRemarks,
-          verifiedAt: dto.action === AchievementVerificationAction.VERIFIED ? new Date() : achievement.verifiedAt,
+          verifiedAt:
+            dto.action === AchievementVerificationAction.VERIFIED
+              ? new Date()
+              : achievement.verifiedAt,
         },
       });
     });

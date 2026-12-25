@@ -29,7 +29,16 @@ export class SuperAdminBusinessService {
         orderBy: { createdAt: 'desc' },
         include: {
           school: { select: { id: true, name: true, code: true, status: true } },
-          plan: { select: { id: true, code: true, name: true, priceAmount: true, currency: true, billingCycle: true } },
+          plan: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              priceAmount: true,
+              currency: true,
+              billingCycle: true,
+            },
+          },
         },
       }),
     ]);
@@ -37,7 +46,10 @@ export class SuperAdminBusinessService {
   }
 
   async createPlan(actor: SuperAdminContext, dto: CreateSubscriptionPlanDto) {
-    const code = dto.code.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const code = dto.code
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_]/g, '_');
     const exists = await this.prisma.subscriptionPlan.findUnique({ where: { code } });
     if (exists) throw new ConflictException('Subscription plan code already exists');
     const created = await this.prisma.subscriptionPlan.create({
@@ -93,7 +105,11 @@ export class SuperAdminBusinessService {
     return created;
   }
 
-  async updateSubscriptionStatus(actor: SuperAdminContext, id: string, dto: UpdateSubscriptionStatusDto) {
+  async updateSubscriptionStatus(
+    actor: SuperAdminContext,
+    id: string,
+    dto: UpdateSubscriptionStatusDto,
+  ) {
     const existing = await this.prisma.schoolSubscription.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Subscription not found');
     const updated = await this.prisma.schoolSubscription.update({
@@ -118,7 +134,12 @@ export class SuperAdminBusinessService {
   }
 
   // ---- PAYMENTS (Strictly read/note — never mark unverified gateway payments successful from frontend) ----
-  async listPayments(params: { status?: PaymentStatus; search?: string; page?: number; limit?: number }) {
+  async listPayments(params: {
+    status?: PaymentStatus;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.PaymentTransactionWhereInput = {
@@ -162,7 +183,11 @@ export class SuperAdminBusinessService {
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
       summary: {
         verifiedRevenue: Number(verifiedRevenueAgg._sum.amount ?? 0),
-        byStatus: totals.map((t) => ({ status: t.status, count: t._count._all, amount: Number(t._sum.amount ?? 0) })),
+        byStatus: totals.map((t) => ({
+          status: t.status,
+          count: t._count._all,
+          amount: Number(t._sum.amount ?? 0),
+        })),
       },
     };
   }
@@ -213,7 +238,11 @@ export class SuperAdminBusinessService {
       this.prisma.competition.count(),
       this.prisma.schoolEvent.count({ where: schoolId ? { schoolId } : undefined }),
       this.prisma.paymentTransaction.aggregate({
-        where: { status: PaymentStatus.SUCCESSFUL, verifiedByGateway: true, ...(schoolId ? { schoolId } : {}) },
+        where: {
+          status: PaymentStatus.SUCCESSFUL,
+          verifiedByGateway: true,
+          ...(schoolId ? { schoolId } : {}),
+        },
         _sum: { amount: true },
         _count: { _all: true },
       }),
@@ -224,8 +253,14 @@ export class SuperAdminBusinessService {
       generatedAt: new Date().toISOString(),
       roleBreakdown: roleBreakdown.map((r) => ({ label: r.role, value: r._count._all })),
       schoolBreakdown: schoolBreakdown.map((s) => ({ label: s.status, value: s._count._all })),
-      activityBreakdown: activityBreakdown.map((a) => ({ label: a.activityType, value: a._count._all })),
-      achievementBreakdown: achievementBreakdown.map((a) => ({ label: a.status, value: a._count._all })),
+      activityBreakdown: activityBreakdown.map((a) => ({
+        label: a.activityType,
+        value: a._count._all,
+      })),
+      achievementBreakdown: achievementBreakdown.map((a) => ({
+        label: a.status,
+        value: a._count._all,
+      })),
       competitions: competitionCount,
       events: eventCount,
       verifiedRevenue: Number(revenueAgg._sum.amount ?? 0),
@@ -264,7 +299,10 @@ export class SuperAdminBusinessService {
           buffer: this.audit.buildPdfBuffer(
             'Skiilskuul Platform Schools Report',
             `Generated: ${report.generatedAt}`,
-            rows.map((r) => `${r.Name} (${r.Code}) | ${r.Status} | Students: ${r.Students} | Teachers: ${r.Teachers}`),
+            rows.map(
+              (r) =>
+                `${r.Name} (${r.Code}) | ${r.Status} | Students: ${r.Students} | Teachers: ${r.Teachers}`,
+            ),
           ),
         };
       }
@@ -280,7 +318,10 @@ export class SuperAdminBusinessService {
       ...report.roleBreakdown.map((r) => ({ Metric: `Users - ${r.label}`, Value: r.value })),
       ...report.schoolBreakdown.map((s) => ({ Metric: `Schools - ${s.label}`, Value: s.value })),
       ...report.activityBreakdown.map((a) => ({ Metric: `Learning - ${a.label}`, Value: a.value })),
-      ...report.achievementBreakdown.map((a) => ({ Metric: `Achievements - ${a.label}`, Value: a.value })),
+      ...report.achievementBreakdown.map((a) => ({
+        Metric: `Achievements - ${a.label}`,
+        Value: a.value,
+      })),
       { Metric: 'Competitions', Value: report.competitions },
       { Metric: 'Events', Value: report.events },
       { Metric: 'Verified Revenue (INR)', Value: report.verifiedRevenue },
@@ -305,7 +346,9 @@ export class SuperAdminBusinessService {
 
   // ---- PLATFORM SETTINGS ----
   async listSettings() {
-    const items = await this.prisma.platformSetting.findMany({ orderBy: [{ category: 'asc' }, { key: 'asc' }] });
+    const items = await this.prisma.platformSetting.findMany({
+      orderBy: [{ category: 'asc' }, { key: 'asc' }],
+    });
     return {
       items: items.map((s) => ({
         ...s,

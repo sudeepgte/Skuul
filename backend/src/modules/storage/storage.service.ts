@@ -125,7 +125,10 @@ export class StorageService {
     });
   }
 
-  async readAuthorizedFile(fileId: string, user: AuthenticatedUser): Promise<{
+  async readAuthorizedFile(
+    fileId: string,
+    user: AuthenticatedUser,
+  ): Promise<{
     buffer: Buffer;
     originalName: string;
     mimeType: string;

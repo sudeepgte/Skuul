@@ -231,7 +231,9 @@ export class CreateAchievementDto {
   @IsOptional() @IsUUID() relatedEventId?: string;
   @IsOptional() @IsUUID() relatedCompetitionId?: string;
   @IsOptional() @IsUUID() evidenceFileId?: string;
-  @IsOptional() @IsEnum(AchievementVerificationLevel) verificationLevel?: AchievementVerificationLevel;
+  @IsOptional()
+  @IsEnum(AchievementVerificationLevel)
+  verificationLevel?: AchievementVerificationLevel;
 }
 
 export class VerifyAchievementDto {

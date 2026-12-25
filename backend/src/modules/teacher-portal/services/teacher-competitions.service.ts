@@ -23,7 +23,13 @@ export class TeacherCompetitionsService {
     const [competitions, myRecommendations, schoolResults] = await Promise.all([
       this.prisma.competition.findMany({
         where: {
-          status: { in: [CompetitionStatus.PUBLISHED, CompetitionStatus.CLOSED, CompetitionStatus.COMPLETED] },
+          status: {
+            in: [
+              CompetitionStatus.PUBLISHED,
+              CompetitionStatus.CLOSED,
+              CompetitionStatus.COMPLETED,
+            ],
+          },
         },
         orderBy: { registrationDeadline: 'asc' },
         include: {
@@ -33,8 +39,20 @@ export class TeacherCompetitionsService {
               teams: {
                 include: {
                   members: {
-                    where: assignedStudentIds.length > 0 ? { studentId: { in: assignedStudentIds } } : { studentId: '00000000-0000-0000-0000-000000000000' },
-                    include: { student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } } },
+                    where:
+                      assignedStudentIds.length > 0
+                        ? { studentId: { in: assignedStudentIds } }
+                        : { studentId: '00000000-0000-0000-0000-000000000000' },
+                    include: {
+                      student: {
+                        select: {
+                          id: true,
+                          studentClass: true,
+                          section: true,
+                          user: { select: { fullName: true } },
+                        },
+                      },
+                    },
                   },
                 },
               },
@@ -46,8 +64,17 @@ export class TeacherCompetitionsService {
         where: { schoolId: teacher.schoolId, teacherId: teacher.id },
         orderBy: { createdAt: 'desc' },
         include: {
-          competition: { select: { id: true, name: true, category: true, registrationDeadline: true } },
-          student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+          competition: {
+            select: { id: true, name: true, category: true, registrationDeadline: true },
+          },
+          student: {
+            select: {
+              id: true,
+              studentClass: true,
+              section: true,
+              user: { select: { fullName: true } },
+            },
+          },
         },
       }),
       this.prisma.competitionResult.findMany({

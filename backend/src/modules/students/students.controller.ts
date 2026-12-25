@@ -39,7 +39,9 @@ export class StudentsController {
   constructor(private readonly studentsService: StudentsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List students for the authenticated School Admin with filters and pagination' })
+  @ApiOperation({
+    summary: 'List students for the authenticated School Admin with filters and pagination',
+  })
   @ApiQuery({ name: 'status', enum: StudentStatus, required: false })
   async listStudents(
     @CurrentSchool() school: School,
@@ -157,15 +159,14 @@ export class StudentsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get detailed student profile' })
-  async getStudent(
-    @CurrentSchool() school: School,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  async getStudent(@CurrentSchool() school: School, @Param('id', ParseUUIDPipe) id: string) {
     return this.studentsService.getById(school.id, id);
   }
 
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Approve, reject (with mandatory reason), or request info for a student' })
+  @ApiOperation({
+    summary: 'Approve, reject (with mandatory reason), or request info for a student',
+  })
   async updateStatus(
     @CurrentSchool() school: School,
     @CurrentUser() user: AuthenticatedUser,

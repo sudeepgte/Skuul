@@ -40,7 +40,10 @@ export class TeachersController {
   constructor(private readonly teachersService: TeachersService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List teachers for the authenticated School Admin with search, filters, and pagination' })
+  @ApiOperation({
+    summary:
+      'List teachers for the authenticated School Admin with search, filters, and pagination',
+  })
   @ApiQuery({ name: 'status', enum: TeacherStatus, required: false })
   async listTeachers(
     @CurrentSchool() school: School,
@@ -63,10 +66,7 @@ export class TeachersController {
 
   @Get('assignments')
   @ApiOperation({ summary: 'List teacher class/section/subject assignments for this school' })
-  async listAssignments(
-    @CurrentSchool() school: School,
-    @Query('teacherId') teacherId?: string,
-  ) {
+  async listAssignments(@CurrentSchool() school: School, @Query('teacherId') teacherId?: string) {
     return this.teachersService.listAssignments(school.id, teacherId);
   }
 
@@ -196,15 +196,14 @@ export class TeachersController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get detailed teacher profile' })
-  async getTeacher(
-    @CurrentSchool() school: School,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  async getTeacher(@CurrentSchool() school: School, @Param('id', ParseUUIDPipe) id: string) {
     return this.teachersService.getById(school.id, id);
   }
 
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Approve, reject (with mandatory reason), or request info for a teacher' })
+  @ApiOperation({
+    summary: 'Approve, reject (with mandatory reason), or request info for a teacher',
+  })
   async updateStatus(
     @CurrentSchool() school: School,
     @CurrentUser() user: AuthenticatedUser,

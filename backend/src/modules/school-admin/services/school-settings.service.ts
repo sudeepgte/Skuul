@@ -31,7 +31,14 @@ export class SchoolSettingsService {
     const [account, academicYears] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, email: true, fullName: true, mobileNumber: true, role: true, status: true },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          mobileNumber: true,
+          role: true,
+          status: true,
+        },
       }),
       this.prisma.academicYear.findMany({
         where: { schoolId },
@@ -121,7 +128,14 @@ export class SchoolSettingsService {
           ? { mobileNumber: input.mobileNumber.trim() || null }
           : {}),
       },
-      select: { id: true, email: true, fullName: true, mobileNumber: true, role: true, status: true },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        mobileNumber: true,
+        role: true,
+        status: true,
+      },
     });
 
     await this.audit.log({

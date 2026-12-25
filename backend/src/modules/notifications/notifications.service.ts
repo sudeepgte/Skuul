@@ -44,7 +44,10 @@ export class NotificationsService {
     });
   }
 
-  async listForUser(userId: string, params: { page?: number; limit?: number; unreadOnly?: boolean }) {
+  async listForUser(
+    userId: string,
+    params: { page?: number; limit?: number; unreadOnly?: boolean },
+  ) {
     const page = Math.max(1, params.page ?? 1);
     const limit = Math.min(100, Math.max(1, params.limit ?? 20));
     const where = {

@@ -23,7 +23,13 @@ export class SuperAdminGrowthService {
   ) {}
 
   // ---- TALENT PASSPORTS & ACHIEVEMENTS ----
-  async listAchievements(params: { search?: string; schoolId?: string; status?: AchievementStatus; page?: number; limit?: number }) {
+  async listAchievements(params: {
+    search?: string;
+    schoolId?: string;
+    status?: AchievementStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.AchievementWhereInput = {
@@ -33,7 +39,11 @@ export class SuperAdminGrowthService {
         ? {
             OR: [
               { title: { contains: params.search.trim(), mode: 'insensitive' } },
-              { student: { user: { fullName: { contains: params.search.trim(), mode: 'insensitive' } } } },
+              {
+                student: {
+                  user: { fullName: { contains: params.search.trim(), mode: 'insensitive' } },
+                },
+              },
             ],
           }
         : {}),
@@ -46,13 +56,23 @@ export class SuperAdminGrowthService {
         orderBy: { createdAt: 'desc' },
         include: {
           school: { select: { id: true, name: true, code: true } },
-          student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true, email: true } } } },
+          student: {
+            select: {
+              id: true,
+              studentClass: true,
+              section: true,
+              user: { select: { fullName: true, email: true } },
+            },
+          },
           verifications: { orderBy: { createdAt: 'desc' }, take: 3 },
         },
       }),
       this.prisma.achievement.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   // ---- LEADERBOARD MANAGEMENT ----
@@ -164,7 +184,11 @@ export class SuperAdminGrowthService {
     return created;
   }
 
-  async updateExperienceStatus(actor: SuperAdminContext, id: string, status: SpecialExperienceStatus) {
+  async updateExperienceStatus(
+    actor: SuperAdminContext,
+    id: string,
+    status: SpecialExperienceStatus,
+  ) {
     const existing = await this.prisma.specialExperience.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Special experience not found');
     const updated = await this.prisma.specialExperience.update({ where: { id }, data: { status } });
@@ -197,7 +221,8 @@ export class SuperAdminGrowthService {
 
     let recipientIds: string[] = [];
     if (dto.sendNow) {
-      const roleFilter = dto.audienceRole && dto.audienceRole !== 'ALL' ? (dto.audienceRole as UserRole) : undefined;
+      const roleFilter =
+        dto.audienceRole && dto.audienceRole !== 'ALL' ? (dto.audienceRole as UserRole) : undefined;
       const recipients = await this.prisma.user.findMany({
         where: {
           status: 'ACTIVE',

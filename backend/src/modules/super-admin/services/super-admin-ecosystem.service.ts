@@ -25,20 +25,38 @@ export class SuperAdminEcosystemService {
   ) {}
 
   // ---- PLATFORM CONTENT ----
-  async listContent(params: { search?: string; status?: PlatformContentStatus; page?: number; limit?: number }) {
+  async listContent(params: {
+    search?: string;
+    status?: PlatformContentStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.PlatformContentWhereInput = {
       ...(params.status ? { status: params.status } : {}),
       ...(params.search?.trim()
-        ? { OR: [{ title: { contains: params.search.trim(), mode: 'insensitive' } }, { category: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { title: { contains: params.search.trim(), mode: 'insensitive' } },
+              { category: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
-      this.prisma.platformContent.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: 'desc' } }),
+      this.prisma.platformContent.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
       this.prisma.platformContent.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async createContent(actor: SuperAdminContext, dto: UpsertPlatformContentDto) {
@@ -75,7 +93,9 @@ export class SuperAdminEcosystemService {
       where: { id },
       data: {
         status,
-        ...(status === PlatformContentStatus.PUBLISHED ? { publishedAt: new Date(), approvedById: actor.userId } : {}),
+        ...(status === PlatformContentStatus.PUBLISHED
+          ? { publishedAt: new Date(), approvedById: actor.userId }
+          : {}),
       },
     });
     await this.audit.log({
@@ -92,12 +112,19 @@ export class SuperAdminEcosystemService {
   }
 
   // ---- SOCIAL FEED MODERATION ----
-  async listSocialPosts(params: { search?: string; status?: PostModerationStatus; page?: number; limit?: number }) {
+  async listSocialPosts(params: {
+    search?: string;
+    status?: PostModerationStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.SocialPostWhereInput = {
       ...(params.status ? { moderationStatus: params.status } : {}),
-      ...(params.search?.trim() ? { content: { contains: params.search.trim(), mode: 'insensitive' } } : {}),
+      ...(params.search?.trim()
+        ? { content: { contains: params.search.trim(), mode: 'insensitive' } }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.socialPost.findMany({
@@ -126,7 +153,7 @@ export class SuperAdminEcosystemService {
     if (!existing) throw new NotFoundException('Social post not found');
     const updated = await this.prisma.socialPost.update({
       where: { id: postId },
-      data: { moderationStatus: dto.status as PostModerationStatus },
+      data: { moderationStatus: dto.status },
     });
     await this.audit.log({
       actor,
@@ -143,14 +170,25 @@ export class SuperAdminEcosystemService {
   }
 
   // ---- COMMUNITIES & CLUBS (Shared SchoolClub model) ----
-  async listClubs(params: { search?: string; schoolId?: string; status?: ClubStatus; page?: number; limit?: number }) {
+  async listClubs(params: {
+    search?: string;
+    schoolId?: string;
+    status?: ClubStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.SchoolClubWhereInput = {
       ...(params.schoolId ? { schoolId: params.schoolId } : {}),
       ...(params.status ? { status: params.status } : {}),
       ...(params.search?.trim()
-        ? { OR: [{ name: { contains: params.search.trim(), mode: 'insensitive' } }, { category: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { name: { contains: params.search.trim(), mode: 'insensitive' } },
+              { category: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -167,13 +205,24 @@ export class SuperAdminEcosystemService {
       }),
       this.prisma.schoolClub.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
-  async updateClubStatus(actor: SuperAdminContext, clubId: string, status: ClubStatus, reason?: string) {
+  async updateClubStatus(
+    actor: SuperAdminContext,
+    clubId: string,
+    status: ClubStatus,
+    reason?: string,
+  ) {
     const existing = await this.prisma.schoolClub.findUnique({ where: { id: clubId } });
     if (!existing) throw new NotFoundException('Club not found');
-    const updated = await this.prisma.schoolClub.update({ where: { id: clubId }, data: { status } });
+    const updated = await this.prisma.schoolClub.update({
+      where: { id: clubId },
+      data: { status },
+    });
     await this.audit.log({
       actor,
       action: `CLUB_STATUS_${status}`,
@@ -189,14 +238,25 @@ export class SuperAdminEcosystemService {
   }
 
   // ---- LEARNING HUB OVERVIEW (Read-only governance — preserves teacher grading integrity) ----
-  async listLearningActivities(params: { search?: string; schoolId?: string; activityType?: string; page?: number; limit?: number }) {
+  async listLearningActivities(params: {
+    search?: string;
+    schoolId?: string;
+    activityType?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.LearningActivityWhereInput = {
       ...(params.schoolId ? { schoolId: params.schoolId } : {}),
       ...(params.activityType ? { activityType: params.activityType as never } : {}),
       ...(params.search?.trim()
-        ? { OR: [{ title: { contains: params.search.trim(), mode: 'insensitive' } }, { subject: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { title: { contains: params.search.trim(), mode: 'insensitive' } },
+              { subject: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -213,17 +273,30 @@ export class SuperAdminEcosystemService {
       }),
       this.prisma.learningActivity.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   // ---- COMPETITIONS ----
-  async listCompetitions(params: { search?: string; status?: CompetitionStatus; page?: number; limit?: number }) {
+  async listCompetitions(params: {
+    search?: string;
+    status?: CompetitionStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.CompetitionWhereInput = {
       ...(params.status ? { status: params.status } : {}),
       ...(params.search?.trim()
-        ? { OR: [{ name: { contains: params.search.trim(), mode: 'insensitive' } }, { organiserName: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { name: { contains: params.search.trim(), mode: 'insensitive' } },
+              { organiserName: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -236,7 +309,10 @@ export class SuperAdminEcosystemService {
       }),
       this.prisma.competition.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async createCompetition(actor: SuperAdminContext, dto: CreatePlatformCompetitionDto) {
@@ -280,7 +356,9 @@ export class SuperAdminEcosystemService {
         ...(dto.rules !== undefined ? { rules: dto.rules.trim() || null } : {}),
         ...(dto.eligibility !== undefined ? { eligibility: dto.eligibility.trim() || null } : {}),
         ...(dto.status ? { status: dto.status } : {}),
-        ...(dto.isResultPublished !== undefined ? { isResultPublished: dto.isResultPublished } : {}),
+        ...(dto.isResultPublished !== undefined
+          ? { isResultPublished: dto.isResultPublished }
+          : {}),
       },
     });
     await this.audit.log({
@@ -297,14 +375,25 @@ export class SuperAdminEcosystemService {
   }
 
   // ---- EVENTS ----
-  async listEvents(params: { search?: string; schoolId?: string; status?: EventStatus; page?: number; limit?: number }) {
+  async listEvents(params: {
+    search?: string;
+    schoolId?: string;
+    status?: EventStatus;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Math.max(params.page ?? 1, 1);
     const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
     const where: Prisma.SchoolEventWhereInput = {
       ...(params.schoolId ? { schoolId: params.schoolId } : {}),
       ...(params.status ? { status: params.status } : {}),
       ...(params.search?.trim()
-        ? { OR: [{ name: { contains: params.search.trim(), mode: 'insensitive' } }, { category: { contains: params.search.trim(), mode: 'insensitive' } }] }
+        ? {
+            OR: [
+              { name: { contains: params.search.trim(), mode: 'insensitive' } },
+              { category: { contains: params.search.trim(), mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -320,13 +409,24 @@ export class SuperAdminEcosystemService {
       }),
       this.prisma.schoolEvent.count({ where }),
     ]);
-    return { items, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
-  async updateEventStatus(actor: SuperAdminContext, eventId: string, status: EventStatus, reason?: string) {
+  async updateEventStatus(
+    actor: SuperAdminContext,
+    eventId: string,
+    status: EventStatus,
+    reason?: string,
+  ) {
     const existing = await this.prisma.schoolEvent.findUnique({ where: { id: eventId } });
     if (!existing) throw new NotFoundException('Event not found');
-    const updated = await this.prisma.schoolEvent.update({ where: { id: eventId }, data: { status } });
+    const updated = await this.prisma.schoolEvent.update({
+      where: { id: eventId },
+      data: { status },
+    });
     await this.audit.log({
       actor,
       action: `EVENT_STATUS_${status}`,

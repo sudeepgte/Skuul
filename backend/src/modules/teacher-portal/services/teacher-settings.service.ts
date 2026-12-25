@@ -3,10 +3,7 @@ import { AuditService } from '../../audit/audit.service';
 import { PasswordService } from '../../auth/password.service';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
-import {
-  ChangeTeacherPasswordDto,
-  UpdateTeacherSettingsDto,
-} from '../dto/teacher-portal.dto';
+import { ChangeTeacherPasswordDto, UpdateTeacherSettingsDto } from '../dto/teacher-portal.dto';
 import { TeacherContext } from '../teacher-context.decorators';
 
 @Injectable()
@@ -71,7 +68,9 @@ export class TeacherSettingsService {
           where: { id: teacher.userId },
           data: {
             ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() || null } : {}),
-            ...(dto.mobileNumber !== undefined ? { mobileNumber: dto.mobileNumber.trim() || null } : {}),
+            ...(dto.mobileNumber !== undefined
+              ? { mobileNumber: dto.mobileNumber.trim() || null }
+              : {}),
           },
         });
       }
@@ -79,16 +78,30 @@ export class TeacherSettingsService {
       await tx.teacherProfile.update({
         where: { id: teacher.id },
         data: {
-          ...(dto.mobileNumber !== undefined ? { mobileNumber: dto.mobileNumber.trim() || null } : {}),
+          ...(dto.mobileNumber !== undefined
+            ? { mobileNumber: dto.mobileNumber.trim() || null }
+            : {}),
           ...(dto.bio !== undefined ? { bio: dto.bio.trim() || null } : {}),
-          ...(dto.notifySubmissions !== undefined ? { notifySubmissions: dto.notifySubmissions } : {}),
+          ...(dto.notifySubmissions !== undefined
+            ? { notifySubmissions: dto.notifySubmissions }
+            : {}),
           ...(dto.notifyQuizzes !== undefined ? { notifyQuizzes: dto.notifyQuizzes } : {}),
-          ...(dto.notifyAchievements !== undefined ? { notifyAchievements: dto.notifyAchievements } : {}),
+          ...(dto.notifyAchievements !== undefined
+            ? { notifyAchievements: dto.notifyAchievements }
+            : {}),
           ...(dto.notifyClubs !== undefined ? { notifyClubs: dto.notifyClubs } : {}),
-          ...(dto.notifyAnnouncements !== undefined ? { notifyAnnouncements: dto.notifyAnnouncements } : {}),
-          ...(dto.notifyAdminMessages !== undefined ? { notifyAdminMessages: dto.notifyAdminMessages } : {}),
-          ...(dto.showEmailToStudents !== undefined ? { showEmailToStudents: dto.showEmailToStudents } : {}),
-          ...(dto.showMobileToStudents !== undefined ? { showMobileToStudents: dto.showMobileToStudents } : {}),
+          ...(dto.notifyAnnouncements !== undefined
+            ? { notifyAnnouncements: dto.notifyAnnouncements }
+            : {}),
+          ...(dto.notifyAdminMessages !== undefined
+            ? { notifyAdminMessages: dto.notifyAdminMessages }
+            : {}),
+          ...(dto.showEmailToStudents !== undefined
+            ? { showEmailToStudents: dto.showEmailToStudents }
+            : {}),
+          ...(dto.showMobileToStudents !== undefined
+            ? { showMobileToStudents: dto.showMobileToStudents }
+            : {}),
         },
       });
     });

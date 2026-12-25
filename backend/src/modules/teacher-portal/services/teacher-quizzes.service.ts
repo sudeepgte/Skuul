@@ -30,14 +30,21 @@ export class TeacherQuizzesService {
 
   async list(
     teacher: TeacherContext,
-    filters: { targetClass?: string; subject?: string; status?: LearningActivityStatus; search?: string },
+    filters: {
+      targetClass?: string;
+      subject?: string;
+      status?: LearningActivityStatus;
+      search?: string;
+    },
   ) {
     const quizzes = await this.prisma.learningActivity.findMany({
       where: {
         schoolId: teacher.schoolId,
         teacherId: teacher.id,
         activityType: LearningActivityType.QUIZ,
-        ...(filters.targetClass ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } } : {}),
+        ...(filters.targetClass
+          ? { targetClass: { equals: filters.targetClass, mode: 'insensitive' } }
+          : {}),
         ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
         ...(filters.status ? { status: filters.status } : {}),
         ...(filters.search ? { title: { contains: filters.search, mode: 'insensitive' } } : {}),
@@ -79,7 +86,12 @@ export class TeacherQuizzesService {
   }
 
   async create(teacher: TeacherContext, actor: AuthenticatedUser, dto: CreateQuizDto) {
-    await this.scope.assertAssignedClass(teacher, dto.targetClass, dto.targetSection ?? null, dto.subject);
+    await this.scope.assertAssignedClass(
+      teacher,
+      dto.targetClass,
+      dto.targetSection ?? null,
+      dto.subject,
+    );
 
     const startDate = new Date(dto.startDate);
     const deadline = new Date(dto.deadline);
@@ -87,7 +99,10 @@ export class TeacherQuizzesService {
       throw new BadRequestException('End date must be after start date');
     }
 
-    const totalMarksFromQuestions = (dto.questions ?? []).reduce((sum, q) => sum + (q.marks || 0), 0);
+    const totalMarksFromQuestions = (dto.questions ?? []).reduce(
+      (sum, q) => sum + (q.marks || 0),
+      0,
+    );
     const maxMarks = dto.maxMarks ?? (totalMarksFromQuestions > 0 ? totalMarksFromQuestions : 100);
     const totalEligible = await this.scope.countEligibleStudents(
       teacher.schoolId,
@@ -132,8 +147,8 @@ export class TeacherQuizzesService {
                 create: dto.questions.map((q, idx) => ({
                   questionText: q.questionText.trim(),
                   questionType: q.questionType,
-                  options: (q.options ?? []) as Prisma.InputJsonValue,
-                  correctAnswer: (q.correctAnswer ?? null) as Prisma.InputJsonValue,
+                  options: q.options ?? [],
+                  correctAnswer: q.correctAnswer ?? Prisma.JsonNull,
                   marks: q.marks,
                   explanation: q.explanation?.trim() || null,
                   sortOrder: q.sortOrder ?? idx,
@@ -181,15 +196,21 @@ export class TeacherQuizzesService {
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
-        ...(dto.instructions !== undefined ? { instructions: dto.instructions?.trim() || null } : {}),
+        ...(dto.instructions !== undefined
+          ? { instructions: dto.instructions?.trim() || null }
+          : {}),
         ...(dto.topic !== undefined ? { topic: dto.topic?.trim() || null } : {}),
         ...(dto.startDate !== undefined ? { startDate: new Date(dto.startDate) } : {}),
         ...(dto.deadline !== undefined ? { deadline: new Date(dto.deadline) } : {}),
         ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
         ...(dto.passingMarks !== undefined ? { passingMarks: dto.passingMarks } : {}),
         ...(dto.maxAttempts !== undefined ? { maxAttempts: dto.maxAttempts } : {}),
-        ...(dto.randomizeQuestions !== undefined ? { randomizeQuestions: dto.randomizeQuestions } : {}),
-        ...(dto.resultReleasePolicy !== undefined ? { resultReleasePolicy: dto.resultReleasePolicy } : {}),
+        ...(dto.randomizeQuestions !== undefined
+          ? { randomizeQuestions: dto.randomizeQuestions }
+          : {}),
+        ...(dto.resultReleasePolicy !== undefined
+          ? { resultReleasePolicy: dto.resultReleasePolicy }
+          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
         ...(becomingPublished ? { publishedAt: new Date() } : {}),
       },
@@ -213,11 +234,7 @@ export class TeacherQuizzesService {
     return updated;
   }
 
-  async addQuestion(
-    teacher: TeacherContext,
-    quizId: string,
-    dto: QuizQuestionInputDto,
-  ) {
+  async addQuestion(teacher: TeacherContext, quizId: string, dto: QuizQuestionInputDto) {
     await this.scope.assertActivityOwner(teacher, quizId);
     const count = await this.prisma.quizQuestion.count({ where: { activityId: quizId } });
     const created = await this.prisma.quizQuestion.create({
@@ -225,8 +242,8 @@ export class TeacherQuizzesService {
         activityId: quizId,
         questionText: dto.questionText.trim(),
         questionType: dto.questionType,
-        options: (dto.options ?? []) as Prisma.InputJsonValue,
-        correctAnswer: (dto.correctAnswer ?? null) as Prisma.InputJsonValue,
+        options: dto.options ?? [],
+        correctAnswer: dto.correctAnswer ?? Prisma.JsonNull,
         marks: dto.marks,
         explanation: dto.explanation?.trim() || null,
         sortOrder: dto.sortOrder ?? count,
@@ -248,7 +265,9 @@ export class TeacherQuizzesService {
 
   async deleteQuestion(teacher: TeacherContext, quizId: string, questionId: string) {
     await this.scope.assertActivityOwner(teacher, quizId);
-    const q = await this.prisma.quizQuestion.findFirst({ where: { id: questionId, activityId: quizId } });
+    const q = await this.prisma.quizQuestion.findFirst({
+      where: { id: questionId, activityId: quizId },
+    });
     if (!q) throw new NotFoundException('Quiz question not found');
     await this.prisma.quizQuestion.delete({ where: { id: questionId } });
 
@@ -284,9 +303,12 @@ export class TeacherQuizzesService {
     const reviewsToUpsert = dto.questionReviews ?? [];
     for (const r of reviewsToUpsert) {
       const q = qMap.get(r.questionId);
-      if (!q) throw new BadRequestException(`Question ${r.questionId} does not belong to this quiz`);
+      if (!q)
+        throw new BadRequestException(`Question ${r.questionId} does not belong to this quiz`);
       if (r.awardedMarks > q.marks) {
-        throw new BadRequestException(`Awarded marks (${r.awardedMarks}) exceed question max (${q.marks})`);
+        throw new BadRequestException(
+          `Awarded marks (${r.awardedMarks}) exceed question max (${q.marks})`,
+        );
       }
       manualTotal += r.awardedMarks;
     }
@@ -315,7 +337,10 @@ export class TeacherQuizzesService {
         where: { attemptId },
         _sum: { awardedMarks: true },
       });
-      const finalManual = reviewsToUpsert.length > 0 ? allManual._sum.awardedMarks ?? manualTotal : attempt.manualScore ?? 0;
+      const finalManual =
+        reviewsToUpsert.length > 0
+          ? (allManual._sum.awardedMarks ?? manualTotal)
+          : (attempt.manualScore ?? 0);
       const finalTotal = (attempt.autoScore ?? 0) + finalManual;
 
       return tx.quizAttempt.update({
@@ -404,7 +429,12 @@ export class TeacherQuizzesService {
   }
 
   static scoreObjectiveAnswers(
-    questions: { id: string; questionType: QuizQuestionType; correctAnswer: Prisma.JsonValue; marks: number }[],
+    questions: {
+      id: string;
+      questionType: QuizQuestionType;
+      correctAnswer: Prisma.JsonValue;
+      marks: number;
+    }[],
     answers: Record<string, unknown>,
   ): { autoScore: number; maxPossibleScore: number; hasSubjective: boolean } {
     let autoScore = 0;
@@ -414,21 +444,36 @@ export class TeacherQuizzesService {
     for (const q of questions) {
       maxPossibleScore += q.marks;
       const given = answers[q.id];
-      if (q.questionType === QuizQuestionType.MULTIPLE_CHOICE || q.questionType === QuizQuestionType.TRUE_FALSE) {
-        if (
-          given !== undefined &&
-          given !== null &&
-          String(given).trim().toLowerCase() === String(q.correctAnswer).trim().toLowerCase()
-        ) {
+      if (
+        q.questionType === QuizQuestionType.MULTIPLE_CHOICE ||
+        q.questionType === QuizQuestionType.TRUE_FALSE
+      ) {
+        const givenStr =
+          typeof given === 'string' || typeof given === 'number' || typeof given === 'boolean'
+            ? String(given).trim().toLowerCase()
+            : '';
+        const expectedStr =
+          typeof q.correctAnswer === 'string' ||
+          typeof q.correctAnswer === 'number' ||
+          typeof q.correctAnswer === 'boolean'
+            ? String(q.correctAnswer).trim().toLowerCase()
+            : '';
+        if (givenStr && givenStr === expectedStr) {
           autoScore += q.marks;
         }
       } else if (q.questionType === QuizQuestionType.MULTIPLE_SELECT) {
-        const expected = Array.isArray(q.correctAnswer)
-          ? [...q.correctAnswer].map((x) => String(x).trim().toLowerCase()).sort()
-          : [];
-        const actual = Array.isArray(given)
-          ? [...given].map((x) => String(x).trim().toLowerCase()).sort()
-          : [];
+        const normalizeList = (val: unknown): string[] =>
+          Array.isArray(val)
+            ? val
+                .filter(
+                  (x): x is string | number | boolean =>
+                    typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean',
+                )
+                .map((x) => String(x).trim().toLowerCase())
+                .sort()
+            : [];
+        const expected = normalizeList(q.correctAnswer);
+        const actual = normalizeList(given);
         if (expected.length > 0 && JSON.stringify(expected) === JSON.stringify(actual)) {
           autoScore += q.marks;
         }
@@ -442,7 +487,13 @@ export class TeacherQuizzesService {
 
   private async notifyStudentsPublished(
     teacher: TeacherContext,
-    quiz: { id: string; title: string; subject: string; targetClass: string; targetSection: string | null },
+    quiz: {
+      id: string;
+      title: string;
+      subject: string;
+      targetClass: string;
+      targetSection: string | null;
+    },
   ) {
     const recipients = await this.scope.getAssignedStudentUserIdsForTarget(
       teacher.schoolId,

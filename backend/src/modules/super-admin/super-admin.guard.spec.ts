@@ -21,7 +21,12 @@ describe('SuperAdminGuard RBAC & Least Privilege', () => {
     const guard = new SuperAdminGuard(new Reflector(), prisma);
 
     for (const role of [UserRole.USER, UserRole.TEACHER, UserRole.SCHOOL_ADMIN]) {
-      const { ctx } = makeContext({ id: 'u-1', email: 'x@test.com', role, status: AccountStatus.ACTIVE });
+      const { ctx } = makeContext({
+        id: 'u-1',
+        email: 'x@test.com',
+        role,
+        status: AccountStatus.ACTIVE,
+      });
       await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(ForbiddenException);
     }
     expect(createEvent).toHaveBeenCalledTimes(3);
@@ -54,21 +59,39 @@ describe('SuperAdminGuard RBAC & Least Privilege', () => {
     } as unknown as PrismaService;
 
     const reflectorAllowed = {
-      getAllAndOverride: jest.fn().mockImplementation((key: string) =>
-        key === 'super_admin_permission' ? { moduleKey: 'reports', action: AdminPermissionAction.VIEW } : false,
-      ),
+      getAllAndOverride: jest
+        .fn()
+        .mockImplementation((key: string) =>
+          key === 'super_admin_permission'
+            ? { moduleKey: 'reports', action: AdminPermissionAction.VIEW }
+            : false,
+        ),
     } as unknown as Reflector;
     const guardAllow = new SuperAdminGuard(reflectorAllowed, prisma);
-    const { ctx: c1 } = makeContext({ id: 'mod-1', email: 'mod@skiilskuul.test', role: UserRole.SUPER_ADMIN, status: AccountStatus.ACTIVE });
+    const { ctx: c1 } = makeContext({
+      id: 'mod-1',
+      email: 'mod@skiilskuul.test',
+      role: UserRole.SUPER_ADMIN,
+      status: AccountStatus.ACTIVE,
+    });
     await expect(guardAllow.canActivate(c1)).resolves.toBe(true);
 
     const reflectorDenied = {
-      getAllAndOverride: jest.fn().mockImplementation((key: string) =>
-        key === 'super_admin_permission' ? { moduleKey: 'payments', action: AdminPermissionAction.VIEW } : false,
-      ),
+      getAllAndOverride: jest
+        .fn()
+        .mockImplementation((key: string) =>
+          key === 'super_admin_permission'
+            ? { moduleKey: 'payments', action: AdminPermissionAction.VIEW }
+            : false,
+        ),
     } as unknown as Reflector;
     const guardDeny = new SuperAdminGuard(reflectorDenied, prisma);
-    const { ctx: c2 } = makeContext({ id: 'mod-1', email: 'mod@skiilskuul.test', role: UserRole.SUPER_ADMIN, status: AccountStatus.ACTIVE });
+    const { ctx: c2 } = makeContext({
+      id: 'mod-1',
+      email: 'mod@skiilskuul.test',
+      role: UserRole.SUPER_ADMIN,
+      status: AccountStatus.ACTIVE,
+    });
     await expect(guardDeny.canActivate(c2)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -91,7 +114,12 @@ describe('SuperAdminGuard RBAC & Least Privilege', () => {
       securityEvent: { create: createEvent },
     } as unknown as PrismaService;
     const guard = new SuperAdminGuard(new Reflector(), prisma);
-    const { ctx } = makeContext({ id: 'mod-2', email: 'revoked@skiilskuul.test', role: UserRole.SUPER_ADMIN, status: AccountStatus.ACTIVE });
+    const { ctx } = makeContext({
+      id: 'mod-2',
+      email: 'revoked@skiilskuul.test',
+      role: UserRole.SUPER_ADMIN,
+      status: AccountStatus.ACTIVE,
+    });
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

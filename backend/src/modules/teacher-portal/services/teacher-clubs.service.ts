@@ -4,10 +4,7 @@ import { AuditService } from '../../audit/audit.service';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import {
-  CreateTeacherClubActivityDto,
-  RecordClubAttendanceDto,
-} from '../dto/teacher-portal.dto';
+import { CreateTeacherClubActivityDto, RecordClubAttendanceDto } from '../dto/teacher-portal.dto';
 import { TeacherContext } from '../teacher-context.decorators';
 import { TeacherScopeService } from './teacher-scope.service';
 
@@ -180,7 +177,11 @@ export class TeacherClubsService {
       for (const rec of dto.records) {
         // Verify student is actually a member of this club
         const membership = await tx.clubMembership.findFirst({
-          where: { clubId: club.id, studentId: rec.studentId, status: ClubMembershipStatus.APPROVED },
+          where: {
+            clubId: club.id,
+            studentId: rec.studentId,
+            status: ClubMembershipStatus.APPROVED,
+          },
           select: { id: true },
         });
         if (!membership) continue;

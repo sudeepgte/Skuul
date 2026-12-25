@@ -39,10 +39,7 @@ export class TeacherProgressService {
 
     const students = await this.prisma.studentProfile.findMany({
       where: {
-        AND: [
-          studentWhere,
-          ...(filters.studentId ? [{ id: filters.studentId }] : []),
-        ],
+        AND: [studentWhere, ...(filters.studentId ? [{ id: filters.studentId }] : [])],
       },
       orderBy: [{ studentClass: 'asc' }, { section: 'asc' }, { user: { fullName: 'asc' } }],
       select: {
@@ -67,7 +64,14 @@ export class TeacherProgressService {
       where: {
         schoolId: teacher.schoolId,
         teacherId: teacher.id,
-        activityType: { in: [LearningActivityType.ASSIGNMENT, LearningActivityType.QUIZ, LearningActivityType.PROJECT, LearningActivityType.WORKSHEET] },
+        activityType: {
+          in: [
+            LearningActivityType.ASSIGNMENT,
+            LearningActivityType.QUIZ,
+            LearningActivityType.PROJECT,
+            LearningActivityType.WORKSHEET,
+          ],
+        },
         ...(filters.subject ? { subject: { contains: filters.subject, mode: 'insensitive' } } : {}),
         ...(dateFilter ? { createdAt: dateFilter } : {}),
       },
@@ -151,9 +155,10 @@ export class TeacherProgressService {
       const stuAttendance = attendances.filter((att) => att.studentId === stu.id);
       const presentCount = stuAttendance.filter((att) => att.status === 'PRESENT').length;
 
-      const latestFeedback = studentSubs
-        .filter((s) => s.feedback)
-        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]?.feedback ?? null;
+      const latestFeedback =
+        studentSubs
+          .filter((s) => s.feedback)
+          .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]?.feedback ?? null;
 
       return {
         studentId: stu.id,

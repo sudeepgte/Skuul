@@ -1,11 +1,17 @@
 import { INestApplication } from '@nestjs/common';
 import { SchoolStatus, UserRole } from '@prisma/client';
-import request from 'supertest';
+import { Server } from 'http';
+import request, { Response } from 'supertest';
 import { PrismaService } from '../src/modules/database/prisma.service';
 import { createTestApp } from './utils/create-test-app';
 
+function bodyOf<T>(res: Response): { success: boolean; data: T } {
+  return res.body as { success: boolean; data: T };
+}
+
 describe('School Admin Module End-to-End (isolated *_test DB)', () => {
   let app: INestApplication;
+  let httpServer: Server;
   let prisma: PrismaService;
 
   let schoolAToken: string;
@@ -21,9 +27,9 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
   beforeAll(async () => {
     const ctx = await createTestApp();
     app = ctx.app;
+    httpServer = app.getHttpServer() as Server;
     prisma = ctx.moduleRef.get(PrismaService);
 
-    // Clean test tables safely
     await prisma.schoolAuditLog.deleteMany();
     await prisma.notification.deleteMany();
     await prisma.consentHistory.deleteMany();
@@ -54,8 +60,7 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
     await prisma.school.deleteMany();
     await prisma.user.deleteMany();
 
-    // Register School A and School B
-    const regA = await request(app.getHttpServer())
+    const regA = await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'admin-a@test.edu',
@@ -65,10 +70,11 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
         schoolName: 'Alpha High School',
       })
       .expect(201);
-    schoolAId = regA.body.data.school.id;
-    schoolACode = regA.body.data.school.code;
+    const schoolA = bodyOf<{ school: { id: string; code: string } }>(regA).data.school;
+    schoolAId = schoolA.id;
+    schoolACode = schoolA.code;
 
-    const regB = await request(app.getHttpServer())
+    const regB = await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'admin-b@test.edu',
@@ -78,9 +84,8 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
         schoolName: 'Beta Public School',
       })
       .expect(201);
-    schoolBId = regB.body.data.school.id;
+    schoolBId = bodyOf<{ school: { id: string } }>(regB).data.school.id;
 
-    // Approve both schools directly (simulating Super Admin approval)
     await prisma.school.update({
       where: { id: schoolAId },
       data: { status: SchoolStatus.APPROVED, approvedAt: new Date() },
@@ -90,20 +95,19 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
       data: { status: SchoolStatus.APPROVED, approvedAt: new Date() },
     });
 
-    const loginA = await request(app.getHttpServer())
+    const loginA = await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'admin-a@test.edu', password })
       .expect(200);
-    schoolAToken = loginA.body.data.accessToken;
+    schoolAToken = bodyOf<{ accessToken: string }>(loginA).data.accessToken;
 
-    const loginB = await request(app.getHttpServer())
+    const loginB = await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'admin-b@test.edu', password })
       .expect(200);
-    schoolBToken = loginB.body.data.accessToken;
+    schoolBToken = bodyOf<{ accessToken: string }>(loginB).data.accessToken;
 
-    // Register Teacher & Student for School A
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'teacher-a@test.edu',
@@ -117,7 +121,7 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
       })
       .expect(201);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'student-a@test.edu',
@@ -143,55 +147,62 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
   });
 
   it('returns live zero-hardcoded dashboard KPIs', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await request(httpServer)
       .get('/api/v1/school-admin/dashboard')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
 
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.kpis.totalTeachers).toBe(0);
-    expect(res.body.data.kpis.totalStudents).toBe(0);
-    expect(res.body.data.kpis.pendingRegistrations).toBe(2);
+    const body = bodyOf<{
+      kpis: { totalTeachers: number; totalStudents: number; pendingRegistrations: number };
+    }>(res);
+    expect(body.success).toBe(true);
+    expect(body.data.kpis.totalTeachers).toBe(0);
+    expect(body.data.kpis.totalStudents).toBe(0);
+    expect(body.data.kpis.pendingRegistrations).toBe(2);
   });
 
   it('approves teacher & student, updates KPIs, and records notifications + audit logs', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer)
       .patch(`/api/v1/teachers/${teacherAId}/status`)
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ status: 'APPROVED' })
       .expect(200);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .patch(`/api/v1/students/${studentAId}/status`)
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ status: 'APPROVED' })
       .expect(200);
 
-    const dash = await request(app.getHttpServer())
+    const dash = await request(httpServer)
       .get('/api/v1/school-admin/dashboard')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
 
-    expect(dash.body.data.kpis.totalTeachers).toBe(1);
-    expect(dash.body.data.kpis.totalStudents).toBe(1);
-    expect(dash.body.data.kpis.pendingRegistrations).toBe(0);
-    expect(dash.body.data.recentActivities.length).toBeGreaterThanOrEqual(2);
+    const data = bodyOf<{
+      kpis: { totalTeachers: number; totalStudents: number; pendingRegistrations: number };
+      recentActivities: unknown[];
+    }>(dash).data;
+    expect(data.kpis.totalTeachers).toBe(1);
+    expect(data.kpis.totalStudents).toBe(1);
+    expect(data.kpis.pendingRegistrations).toBe(0);
+    expect(data.recentActivities.length).toBeGreaterThanOrEqual(2);
   });
 
   it('prevents cross-school IDOR access between School B and School A records', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer)
       .get(`/api/v1/teachers/${teacherAId}`)
       .set('Authorization', `Bearer ${schoolBToken}`)
       .expect(404);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .get(`/api/v1/students/${studentAId}`)
       .set('Authorization', `Bearer ${schoolBToken}`)
       .expect(404);
   });
 
   it('creates club, adds member, creates inter-school event & invites School B', async () => {
-    const clubRes = await request(app.getHttpServer())
+    const clubRes = await request(httpServer)
       .post('/api/v1/school-admin/clubs')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({
@@ -202,13 +213,13 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
       })
       .expect(201);
 
-    await request(app.getHttpServer())
-      .post(`/api/v1/school-admin/clubs/${clubRes.body.data.id}/memberships`)
+    await request(httpServer)
+      .post(`/api/v1/school-admin/clubs/${bodyOf<{ id: string }>(clubRes).data.id}/memberships`)
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ studentId: studentAId })
       .expect(201);
 
-    const eventRes = await request(app.getHttpServer())
+    const eventRes = await request(httpServer)
       .post('/api/v1/school-admin/events')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({
@@ -221,23 +232,27 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
       })
       .expect(201);
 
-    await request(app.getHttpServer())
-      .post(`/api/v1/school-admin/events/${eventRes.body.data.id}/invite-schools`)
+    await request(httpServer)
+      .post(
+        `/api/v1/school-admin/events/${bodyOf<{ id: string }>(eventRes).data.id}/invite-schools`,
+      )
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ schoolIds: [schoolBId] })
       .expect(201);
 
-    const incoming = await request(app.getHttpServer())
+    const incoming = await request(httpServer)
       .get('/api/v1/school-admin/events/invitations/incoming')
       .set('Authorization', `Bearer ${schoolBToken}`)
       .expect(200);
 
-    expect(incoming.body.data.invitations).toHaveLength(1);
-    expect(incoming.body.data.invitations[0].hostSchool.id).toBe(schoolAId);
+    const invitations = bodyOf<{ invitations: { hostSchool: { id: string } }[] }>(incoming).data
+      .invitations;
+    expect(invitations).toHaveLength(1);
+    expect(invitations[0].hostSchool.id).toBe(schoolAId);
   });
 
   it('publishes targeted announcement, exports CSV/XLSX/PDF reports, and enforces consent rules', async () => {
-    const annRes = await request(app.getHttpServer())
+    const annRes = await request(httpServer)
       .post('/api/v1/school-admin/announcements')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({
@@ -248,25 +263,25 @@ describe('School Admin Module End-to-End (isolated *_test DB)', () => {
         status: 'PUBLISHED',
       })
       .expect(201);
-    expect(annRes.body.data.status).toBe('PUBLISHED');
+    expect(bodyOf<{ status: string }>(annRes).data.status).toBe('PUBLISHED');
 
-    const reportRes = await request(app.getHttpServer())
+    const reportRes = await request(httpServer)
       .get('/api/v1/school-admin/reports/students')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
-    expect(reportRes.body.data.totalRecords).toBe(1);
+    expect(bodyOf<{ totalRecords: number }>(reportRes).data.totalRecords).toBe(1);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .get('/api/v1/school-admin/reports/students/export?format=csv')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .get('/api/v1/school-admin/reports/students/export?format=xlsx')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
 
-    const pdfRes = await request(app.getHttpServer())
+    const pdfRes = await request(httpServer)
       .get('/api/v1/school-admin/reports/students/export?format=pdf')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);

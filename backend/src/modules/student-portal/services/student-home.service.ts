@@ -38,10 +38,14 @@ export class StudentHomeService {
         where: {
           schoolId,
           status: { in: ['ACTIVE', 'PUBLISHED'] },
-          ...(student.studentClass ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } } : {}),
+          ...(student.studentClass
+            ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } }
+            : {}),
           OR: [
             { targetSection: null },
-            ...(student.section ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }] : []),
+            ...(student.section
+              ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }]
+              : []),
           ],
         },
         orderBy: { deadline: 'asc' },
@@ -55,10 +59,7 @@ export class StudentHomeService {
         where: {
           status: EventStatus.PUBLISHED,
           startDate: { gte: today },
-          OR: [
-            { schoolId },
-            { visibility: EventVisibility.INTER_SCHOOL },
-          ],
+          OR: [{ schoolId }, { visibility: EventVisibility.INTER_SCHOOL }],
         },
         orderBy: { startDate: 'asc' },
         take: 5,

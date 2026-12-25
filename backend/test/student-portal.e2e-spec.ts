@@ -1,11 +1,17 @@
 import { INestApplication } from '@nestjs/common';
 import { SchoolStatus, UserRole } from '@prisma/client';
-import request from 'supertest';
+import { Server } from 'http';
+import request, { Response } from 'supertest';
 import { PrismaService } from '../src/modules/database/prisma.service';
 import { createTestApp } from './utils/create-test-app';
 
+function dataOf<T>(res: Response): T {
+  return (res.body as { data: T }).data;
+}
+
 describe('Student Portal & School Admin Integration (isolated *_test DB)', () => {
   let app: INestApplication;
+  let httpServer: Server;
   let prisma: PrismaService;
 
   const password = 'StrongPassword@123';
@@ -21,6 +27,7 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
   beforeAll(async () => {
     const ctx = await createTestApp();
     app = ctx.app;
+    httpServer = app.getHttpServer() as Server;
     prisma = ctx.moduleRef.get(PrismaService);
 
     await prisma.specialExperienceParticipation.deleteMany();
@@ -64,8 +71,7 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
     await prisma.school.deleteMany();
     await prisma.user.deleteMany();
 
-    // Register & approve School A
-    const regSchoolA = await request(app.getHttpServer())
+    const regSchoolA = await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'sa-int@school.edu',
@@ -75,22 +81,22 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
         schoolName: 'Horizon High',
       })
       .expect(201);
-    schoolAId = regSchoolA.body.data.school.id;
-    schoolACode = regSchoolA.body.data.school.code;
+    const schoolA = dataOf<{ school: { id: string; code: string } }>(regSchoolA).school;
+    schoolAId = schoolA.id;
+    schoolACode = schoolA.code;
 
     await prisma.school.update({
       where: { id: schoolAId },
       data: { status: SchoolStatus.APPROVED, approvedAt: new Date() },
     });
 
-    const loginAdmin = await request(app.getHttpServer())
+    const loginAdmin = await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'sa-int@school.edu', password })
       .expect(200);
-    schoolAToken = loginAdmin.body.data.accessToken;
+    schoolAToken = dataOf<{ accessToken: string }>(loginAdmin).accessToken;
 
-    // Seed School B for cross-school isolation check
-    const regSchoolB = await request(app.getHttpServer())
+    const regSchoolB = await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'sb-int@school.edu',
@@ -100,15 +106,13 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
         schoolName: 'Valley High',
       })
       .expect(201);
-    const schoolBId = regSchoolB.body.data.school.id;
-    const schoolBCode = regSchoolB.body.data.school.code;
+    const schoolB = dataOf<{ school: { id: string; code: string } }>(regSchoolB).school;
     await prisma.school.update({
-      where: { id: schoolBId },
+      where: { id: schoolB.id },
       data: { status: SchoolStatus.APPROVED, approvedAt: new Date() },
     });
 
-    // Register Student A under School A (remains PENDING)
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'stu-a@school.edu',
@@ -126,15 +130,14 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
       })
       .expect(201);
 
-    // Register Student B under School B & approve
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post('/api/v1/auth/register')
       .send({
         email: 'stu-b@school.edu',
         password,
         fullName: 'Rohan Nair',
         role: UserRole.USER,
-        schoolCode: schoolBCode,
+        schoolCode: schoolB.code,
         admissionNumber: 'ADM-901',
         studentClass: '10',
         section: 'A',
@@ -147,15 +150,15 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
 
     const stuA = await prisma.studentProfile.findFirstOrThrow({ where: { schoolId: schoolAId } });
     studentAId = stuA.id;
-    const stuB = await prisma.studentProfile.findFirstOrThrow({ where: { schoolId: schoolBId } });
+    const stuB = await prisma.studentProfile.findFirstOrThrow({ where: { schoolId: schoolB.id } });
 
     await prisma.user.update({ where: { id: stuB.userId }, data: { status: 'ACTIVE' } });
     await prisma.studentProfile.update({ where: { id: stuB.id }, data: { status: 'APPROVED' } });
-    const loginB = await request(app.getHttpServer())
+    const loginB = await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'stu-b@school.edu', password })
       .expect(200);
-    studentBToken = loginB.body.data.accessToken;
+    studentBToken = dataOf<{ accessToken: string }>(loginB).accessToken;
   });
 
   afterAll(async () => {
@@ -163,7 +166,7 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
   });
 
   it('blocks unapproved student from logging in & creates consent records + admin notification', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'stu-a@school.edu', password })
       .expect(401);
@@ -171,41 +174,42 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
     const consents = await prisma.parentConsent.findMany({ where: { studentId: studentAId } });
     expect(consents.length).toBeGreaterThanOrEqual(2);
 
-    const notifs = await request(app.getHttpServer())
+    const notifs = await request(httpServer)
       .get('/api/v1/notifications')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .expect(200);
-    expect(notifs.body.data.items.length).toBeGreaterThanOrEqual(1);
+    expect(dataOf<{ items: unknown[] }>(notifs).items.length).toBeGreaterThanOrEqual(1);
   });
 
   it('allows login and Student Portal access after School Admin approves student', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer)
       .patch(`/api/v1/students/${studentAId}/status`)
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ status: 'APPROVED' })
       .expect(200);
 
-    const loginA = await request(app.getHttpServer())
+    const loginA = await request(httpServer)
       .post('/api/v1/auth/login')
       .send({ email: 'stu-a@school.edu', password })
       .expect(200);
-    studentAToken = loginA.body.data.accessToken;
-    expect(loginA.body.data.school.id).toBe(schoolAId);
+    const loginData = dataOf<{ accessToken: string; school: { id: string } }>(loginA);
+    studentAToken = loginData.accessToken;
+    expect(loginData.school.id).toBe(schoolAId);
 
-    const home = await request(app.getHttpServer())
+    const home = await request(httpServer)
       .get('/api/v1/student-portal/home')
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(200);
-    expect(home.body.data.welcome.schoolCode).toBe(schoolACode);
+    expect(dataOf<{ welcome: { schoolCode: string } }>(home).welcome.schoolCode).toBe(schoolACode);
   });
 
   it('enforces RBAC: student cannot access School Admin endpoints or edit official identity', async () => {
-    await request(app.getHttpServer())
+    await request(httpServer)
       .get('/api/v1/school-admin/dashboard')
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(403);
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .patch('/api/v1/student-portal/profile')
       .set('Authorization', `Bearer ${studentAToken}`)
       .send({ admissionNumber: 'HACK-999' })
@@ -213,27 +217,27 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
   });
 
   it('completes club & event workflows end-to-end with School Admin', async () => {
-    const club = await request(app.getHttpServer())
+    const club = await request(httpServer)
       .post('/api/v1/school-admin/clubs')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ name: 'Astronomy Club', category: 'Science', membershipType: 'APPROVAL_REQUIRED' })
       .expect(201);
-    clubAId = club.body.data.id;
+    clubAId = dataOf<{ id: string }>(club).id;
 
-    const joinRes = await request(app.getHttpServer())
+    const joinRes = await request(httpServer)
       .post(`/api/v1/student-portal/communities/${clubAId}/join`)
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(201);
-    expect(joinRes.body.data.status).toBe('PENDING');
+    const membership = dataOf<{ id: string; status: string }>(joinRes);
+    expect(membership.status).toBe('PENDING');
 
-    await request(app.getHttpServer())
-      .patch(`/api/v1/school-admin/clubs/memberships/${joinRes.body.data.id}`)
+    await request(httpServer)
+      .patch(`/api/v1/school-admin/clubs/memberships/${membership.id}`)
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({ status: 'APPROVED' })
       .expect(200);
 
-    // Event
-    const ev = await request(app.getHttpServer())
+    const ev = await request(httpServer)
       .post('/api/v1/school-admin/events')
       .set('Authorization', `Bearer ${schoolAToken}`)
       .send({
@@ -245,56 +249,53 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
         status: 'PUBLISHED',
       })
       .expect(201);
-    eventAId = ev.body.data.id;
+    eventAId = dataOf<{ id: string }>(ev).id;
 
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post(`/api/v1/student-portal/events/${eventAId}/register`)
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(201);
 
-    // Duplicate blocked
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post(`/api/v1/student-portal/events/${eventAId}/register`)
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(409);
 
-    // Cross-school student blocked from SCHOOL_ONLY event
-    await request(app.getHttpServer())
+    await request(httpServer)
       .post(`/api/v1/student-portal/events/${eventAId}/register`)
       .set('Authorization', `Bearer ${studentBToken}`)
       .expect(404);
   });
 
   it('enforces self-declared skill unverified, social ownership, and safe messaging isolation', async () => {
-    const skill = await request(app.getHttpServer())
+    const skill = await request(httpServer)
       .post('/api/v1/student-portal/profile/skills')
       .set('Authorization', `Bearer ${studentAToken}`)
       .send({ name: 'Astrophotography' })
       .expect(201);
-    expect(skill.body.data.isVerified).toBe(false);
+    expect(dataOf<{ isVerified: boolean }>(skill).isVerified).toBe(false);
 
-    const post = await request(app.getHttpServer())
+    const post = await request(httpServer)
       .post('/api/v1/student-portal/feed/posts')
       .set('Authorization', `Bearer ${studentAToken}`)
       .send({ content: 'My telescope photo!', visibility: 'SCHOOL' })
       .expect(201);
 
-    // Student B cannot edit or delete Student A's post
-    await request(app.getHttpServer())
-      .delete(`/api/v1/student-portal/feed/posts/${post.body.data.id}`)
+    await request(httpServer)
+      .delete(`/api/v1/student-portal/feed/posts/${dataOf<{ id: string }>(post).id}`)
       .set('Authorization', `Bearer ${studentBToken}`)
       .expect(403);
 
-    // Cross-school direct messaging blocked
-    const stuB = await prisma.studentProfile.findFirstOrThrow({ where: { user: { email: 'stu-b@school.edu' } } });
-    await request(app.getHttpServer())
+    const stuB = await prisma.studentProfile.findFirstOrThrow({
+      where: { user: { email: 'stu-b@school.edu' } },
+    });
+    await request(httpServer)
       .post('/api/v1/student-portal/messages/conversations')
       .set('Authorization', `Bearer ${studentAToken}`)
       .send({ type: 'DIRECT', memberUserIds: [stuB.userId] })
       .expect(403);
 
-    // Achievement submission stays PENDING
-    const ach = await request(app.getHttpServer())
+    const ach = await request(httpServer)
       .post('/api/v1/student-portal/passport/achievements')
       .set('Authorization', `Bearer ${studentAToken}`)
       .send({
@@ -303,6 +304,6 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
         achievementDate: '2026-12-20',
       })
       .expect(201);
-    expect(ach.body.data.status).toBe('PENDING');
+    expect(dataOf<{ status: string }>(ach).status).toBe('PENDING');
   });
 });

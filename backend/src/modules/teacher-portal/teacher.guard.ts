@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { SchoolStatus, TeacherStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { RequestWithTeacher, TeacherContext } from './teacher-context.decorators';
+import { RequestWithTeacher } from './teacher-context.decorators';
 
 @Injectable()
 export class TeacherGuard implements CanActivate {
@@ -56,7 +56,7 @@ export class TeacherGuard implements CanActivate {
       throw new ForbiddenException('Your school is not currently approved or active');
     }
 
-    request.teacher = profile as TeacherContext;
+    request.teacher = profile;
     return true;
   }
 }

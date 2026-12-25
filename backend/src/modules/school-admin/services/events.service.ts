@@ -156,7 +156,9 @@ export class EventsService {
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.category !== undefined ? { category: input.category.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
         ...(input.startDate !== undefined ? { startDate: new Date(input.startDate) } : {}),
         ...(input.endDate !== undefined ? { endDate: new Date(input.endDate) } : {}),
         ...(input.startTime !== undefined ? { startTime: input.startTime.trim() || null } : {}),
@@ -215,7 +217,9 @@ export class EventsService {
     });
     if (!event) throw new NotFoundException('Event not found in your school');
     if (event.visibility !== EventVisibility.INTER_SCHOOL) {
-      throw new BadRequestException('Event must be INTER_SCHOOL visibility to invite other schools');
+      throw new BadRequestException(
+        'Event must be INTER_SCHOOL visibility to invite other schools',
+      );
     }
 
     const targets = await this.prisma.school.findMany({
@@ -229,7 +233,9 @@ export class EventsService {
     let invitedCount = 0;
     for (const target of targets) {
       await this.prisma.eventInvitation.upsert({
-        where: { hostEventId_invitedSchoolId: { hostEventId: event.id, invitedSchoolId: target.id } },
+        where: {
+          hostEventId_invitedSchoolId: { hostEventId: event.id, invitedSchoolId: target.id },
+        },
         update: {},
         create: {
           hostEventId: event.id,

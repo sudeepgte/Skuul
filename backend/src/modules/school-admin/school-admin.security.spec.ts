@@ -8,7 +8,12 @@ import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 describe('SchoolAdminGuard & security boundaries', () => {
-  const createContext = (user?: { id: string; email: string; role: UserRole; status: AccountStatus }) => {
+  const createContext = (user?: {
+    id: string;
+    email: string;
+    role: UserRole;
+    status: AccountStatus;
+  }) => {
     const req: Record<string, unknown> = { user };
     const ctx = {
       switchToHttp: () => ({ getRequest: () => req }),
@@ -45,7 +50,9 @@ describe('SchoolAdminGuard & security boundaries', () => {
         }),
       },
     } as unknown as PrismaService;
-    const reflector = { getAllAndOverride: jest.fn().mockReturnValue(false) } as unknown as Reflector;
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue(false),
+    } as unknown as Reflector;
     const guard = new SchoolAdminGuard(reflector, prisma);
     const { ctx } = createContext({
       id: 'a1',
@@ -58,8 +65,12 @@ describe('SchoolAdminGuard & security boundaries', () => {
 
   it('attaches trusted school from DB when approved', async () => {
     const school = { id: 's1', adminId: 'a1', status: SchoolStatus.APPROVED, name: 'Test High' };
-    const prisma = { school: { findFirst: jest.fn().mockResolvedValue(school) } } as unknown as PrismaService;
-    const reflector = { getAllAndOverride: jest.fn().mockReturnValue(false) } as unknown as Reflector;
+    const prisma = {
+      school: { findFirst: jest.fn().mockResolvedValue(school) },
+    } as unknown as PrismaService;
+    const reflector = {
+      getAllAndOverride: jest.fn().mockReturnValue(false),
+    } as unknown as Reflector;
     const guard = new SchoolAdminGuard(reflector, prisma);
     const { ctx, req } = createContext({
       id: 'a1',

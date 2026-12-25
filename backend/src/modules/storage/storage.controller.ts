@@ -44,9 +44,7 @@ export class StorageController {
   ) {
     const validCategories = Object.values(FileCategory) as string[];
     const category =
-      categoryRaw && validCategories.includes(categoryRaw)
-        ? (categoryRaw as FileCategory)
-        : null;
+      categoryRaw && validCategories.includes(categoryRaw) ? (categoryRaw as FileCategory) : null;
     if (!category) {
       throw new BadRequestException('Invalid or missing file category');
     }
