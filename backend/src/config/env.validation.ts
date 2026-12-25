@@ -93,6 +93,49 @@ export class EnvironmentVariables {
   @IsString()
   DATABASE_URL?: string;
 
+  // Transactional Email (SMTP — optional in local dev; never hardcoded)
+  @IsOptional()
+  @IsString()
+  MAIL_PROVIDER = 'gmail';
+
+  @IsOptional()
+  @IsString()
+  SMTP_HOST?: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  SMTP_PORT?: number;
+
+  @IsOptional()
+  @Transform(({ obj }: { obj: Record<string, unknown> }) =>
+    parseOptionalBoolean(obj['SMTP_SECURE']),
+  )
+  @IsBoolean()
+  SMTP_SECURE = false;
+
+  @IsOptional()
+  @IsString()
+  SMTP_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_FROM_EMAIL?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_FROM_NAME = 'Skiilskuul';
+
+  @IsOptional()
+  @IsString()
+  FRONTEND_URL = 'http://localhost:5173';
+
   // Authentication & Cookies
   @IsOptional()
   @IsString()

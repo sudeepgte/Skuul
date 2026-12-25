@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../api';
 import { EmptyState, StatusBadge, formatDate } from '../components/ui';
+import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 import type { AuditLogItem } from '../types';
 
 type Tab = 'PREFERENCES' | 'ACADEMIC_YEARS' | 'ACCOUNT' | 'SESSIONS' | 'AUDIT_LOGS';
@@ -31,9 +32,11 @@ interface SessionItem {
 export function SettingsView({
   accessToken,
   onNotify,
+  onSignOut,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  onSignOut?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('PREFERENCES');
   const [data, setData] = useState<SettingsData | null>(null);
@@ -297,42 +300,11 @@ export function SettingsView({
       )}
 
       {tab === 'SESSIONS' && (
-        <div className="sa-table-wrap">
-          <table className="sa-table">
-            <thead>
-              <tr>
-                <th>Device / Agent</th>
-                <th>IP</th>
-                <th>Created</th>
-                <th>Expires</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.userAgent || 'Browser session'}</td>
-                  <td className="mono">{s.ipAddress || '-'}</td>
-                  <td>{new Date(s.createdAt).toLocaleString()}</td>
-                  <td>{formatDate(s.expiresAt)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-secondary sa-btn-sm"
-                      onClick={() =>
-                        void apiRequest(`/school-admin/settings/sessions/${s.id}`, accessToken, {
-                          method: 'DELETE',
-                        }).then(() => load())
-                      }
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ActiveSessionsPanel
+          accessToken={accessToken}
+          onNotify={onNotify}
+          onSignedOutEverywhere={onSignOut}
+        />
       )}
 
       {tab === 'AUDIT_LOGS' &&

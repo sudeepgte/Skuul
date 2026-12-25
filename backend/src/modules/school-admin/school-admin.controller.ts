@@ -52,6 +52,7 @@ import {
   RespondEventInvitationDto,
   UpdateAdminAccountDto,
   UpdateAnnouncementDto,
+  UpdateClubActivityDto,
   UpdateClubDto,
   UpdateClubMembershipStatusDto,
   UpdateEventDto,
@@ -146,8 +147,22 @@ export class SchoolAdminController {
     @CurrentSchool() school: School,
     @Query('status') status?: ClubStatus,
     @Query('search') search?: string,
+    @Query('category') category?: string,
+    @Query('coordinatorId') coordinatorId?: string,
+    @Query('membershipType') membershipType?: string,
   ) {
-    return this.clubsService.list(school.id, { status, search });
+    return this.clubsService.list(school.id, {
+      status,
+      search,
+      category,
+      coordinatorId,
+      membershipType,
+    });
+  }
+
+  @Get('clubs/academic-options')
+  async clubAcademicOptions(@CurrentSchool() school: School) {
+    return this.clubsService.getAcademicOptions(school.id);
   }
 
   @Get('clubs/reports')
@@ -189,9 +204,28 @@ export class SchoolAdminController {
     return this.clubsService.recordAttendance(school, activityId, dto.entries);
   }
 
+  @Patch('clubs/activities/:activityId')
+  async updateClubActivity(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Body() dto: UpdateClubActivityDto,
+  ) {
+    return this.clubsService.updateActivity(school, user, activityId, dto);
+  }
+
   @Get('clubs/:id')
   async getClub(@CurrentSchool() school: School, @Param('id', ParseUUIDPipe) id: string) {
     return this.clubsService.getById(school.id, id);
+  }
+
+  @Delete('clubs/:id')
+  async deleteClub(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.clubsService.deleteClub(school, user, id);
   }
 
   @Post('clubs')

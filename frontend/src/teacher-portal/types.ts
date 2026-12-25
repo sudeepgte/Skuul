@@ -3,6 +3,8 @@ export type TeacherSection =
   | 'classes'
   | 'students'
   | 'announcements'
+  | 'messages'
+  | 'inbox'
   | 'content'
   | 'assignments'
   | 'quizzes'

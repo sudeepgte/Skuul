@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyPanel, ErrorPanel, LoadingPanel, Pager, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
+import { MediaTableThumb, SocialPostReviewModal, type PostMediaRef } from './SocialPostReviewModal';
 import type { NotifyFn, PaginationMeta } from '../types';
 
 export function ContentMgmtView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
@@ -94,9 +95,21 @@ export function ContentMgmtView({ accessToken, onNotify }: { accessToken: string
 }
 
 export function SocialFeedModView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
-  const [items, setItems] = useState<{ id: string; content: string; postType: string; visibility: string; moderationStatus: string; createdAt: string; author: { fullName: string | null; email: string } | null; _count: { comments: number; reactions: number } }[]>([]);
+  const [items, setItems] = useState<{
+    id: string;
+    content: string;
+    postType: string;
+    visibility: string;
+    moderationStatus: string;
+    createdAt: string;
+    reportCount?: number;
+    media?: PostMediaRef[];
+    author: { fullName: string | null; email: string; role?: string; schoolName?: string | null } | null;
+    _count: { comments: number; reactions: number };
+  }[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [status, setStatus] = useState('');
+  const [reviewPostId, setReviewPostId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,22 +152,53 @@ export function SocialFeedModView({ accessToken, onNotify }: { accessToken: stri
         <>
           <div className="sap-table-wrap">
             <table className="sap-table">
-              <thead><tr><th>Author</th><th>Excerpt</th><th>Engagement</th><th>Status</th><th>Posted</th><th>Moderation</th></tr></thead>
+              <thead><tr><th>Author</th><th>Media</th><th>Excerpt</th><th>Engagement</th><th>Status</th><th>Posted</th><th>Moderation</th></tr></thead>
               <tbody>
                 {items.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.author?.fullName ?? p.author?.email ?? 'Unknown'}</td>
-                    <td style={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.content}</td>
-                    <td>{p._count.reactions} likes · {p._count.comments} comments</td>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{p.author?.fullName ?? p.author?.email ?? 'Unknown'}</div>
+                      {p.author?.schoolName && <div style={{ fontSize: '0.7rem', color: 'var(--sap-muted)' }}>{p.author.schoolName}</div>}
+                    </td>
+                    <td>
+                      <MediaTableThumb
+                        media={p.media ?? []}
+                        accessToken={accessToken}
+                        onClick={() => setReviewPostId(p.id)}
+                      />
+                    </td>
+                    <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <button
+                        type="button"
+                        style={{ border: 'none', background: 'transparent', color: 'inherit', textAlign: 'left', padding: 0, cursor: 'pointer', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}
+                        onClick={() => setReviewPostId(p.id)}
+                        title="Open full post review"
+                      >
+                        {p.content}
+                      </button>
+                    </td>
+                    <td>
+                      {p._count.reactions} likes · {p._count.comments} comments
+                      {p.reportCount && p.reportCount > 0 ? (
+                        <div style={{ fontSize: '0.7rem', color: '#F4A5B9', fontWeight: 700 }}>
+                          {p.reportCount} report{p.reportCount === 1 ? '' : 's'}
+                        </div>
+                      ) : null}
+                    </td>
                     <td><Pill label={p.moderationStatus} /></td>
                     <td>{fmtDate(p.createdAt)}</td>
                     <td>
-                      <select className="sap-select" style={{ height: 30, fontSize: '0.72rem' }} value={p.moderationStatus} onChange={(e) => void moderate(p.id, e.target.value)}>
-                        <option value="ACTIVE">Restore Active</option>
-                        <option value="UNDER_REVIEW">Under Review</option>
-                        <option value="HIDDEN">Hide</option>
-                        <option value="REMOVED">Remove</option>
-                      </select>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <button type="button" className="sap-btn sap-btn-secondary sap-btn-sm" onClick={() => setReviewPostId(p.id)}>
+                          View Details
+                        </button>
+                        <select className="sap-select" style={{ height: 30, fontSize: '0.72rem' }} value={p.moderationStatus} onChange={(e) => void moderate(p.id, e.target.value)}>
+                          <option value="ACTIVE">{p.moderationStatus === 'ACTIVE' ? 'Active' : 'Restore Active'}</option>
+                          <option value="UNDER_REVIEW">Under Review</option>
+                          <option value="HIDDEN">Hide</option>
+                          <option value="REMOVED">Remove</option>
+                        </select>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -163,6 +207,15 @@ export function SocialFeedModView({ accessToken, onNotify }: { accessToken: stri
           </div>
           <Pager meta={meta} onPage={(p) => void load(p)} />
         </>
+      )}
+      {reviewPostId && (
+        <SocialPostReviewModal
+          postId={reviewPostId}
+          accessToken={accessToken}
+          onClose={() => setReviewPostId(null)}
+          onModerated={() => load(meta.page)}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

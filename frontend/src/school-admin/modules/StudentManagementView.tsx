@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, PaginationBar, StatusBadge, formatDate } from '../components/ui';
+import { StudentProfileModal } from '../components/StudentProfileModal';
 import type { BulkImportJob, Pagination, StudentRecord } from '../types';
 
 type Tab = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'INVITATIONS' | 'BULK_UPLOAD';
@@ -569,16 +570,22 @@ export function StudentManagementView({
       )}
 
       {detailStudent && (
-        <Modal title={`Student: ${detailStudent.user.fullName || detailStudent.user.email}`} onClose={() => setDetailStudent(null)}>
-          <div className="sa-grid-2" style={{ fontSize: '0.88rem' }}>
-            <div><strong>Email:</strong> {detailStudent.user.email}</div>
-            <div><strong>Admission No.:</strong> {detailStudent.admissionNumber || '-'}</div>
-            <div><strong>Class / Section:</strong> {detailStudent.studentClass || '-'} {detailStudent.section ? `- ${detailStudent.section}` : ''}</div>
-            <div><strong>Academic Year:</strong> {detailStudent.academicYear || '-'}</div>
-            <div><strong>Date of Birth:</strong> {detailStudent.dateOfBirth || '-'}</div>
-            <div><strong>Consent Accepted:</strong> {detailStudent.consentAccepted ? 'Yes' : 'No'}</div>
-          </div>
-        </Modal>
+        <StudentProfileModal
+          student={detailStudent}
+          accessToken={accessToken}
+          onClose={() => setDetailStudent(null)}
+          onChanged={() => loadStudents(pagination.page)}
+          onNotify={onNotify}
+          onEditAcademic={(s) => {
+            setEditAcademic(s);
+            setAcademicForm({
+              studentClass: s.studentClass ?? '',
+              section: s.section ?? '',
+              academicYear: s.academicYear ?? '',
+              admissionNumber: s.admissionNumber ?? '',
+            });
+          }}
+        />
       )}
 
       {editAcademic && (

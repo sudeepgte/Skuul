@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../../school-admin/api';
 import { EmptyPanel, ErrorPanel, LoadingPanel, MetricCard, Pager, Pill, SaModal, SimpleBarChart, fmtDate } from '../components/SuperAdminUi';
+import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 import type { NotifyFn, PaginationMeta } from '../types';
 
 export function SubscriptionsView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
@@ -276,7 +277,15 @@ export function RolesPermissionsView({ accessToken, onNotify }: { accessToken: s
   );
 }
 
-export function PlatformSettingsView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
+export function PlatformSettingsView({
+  accessToken,
+  onNotify,
+  onSignOut,
+}: {
+  accessToken: string;
+  onNotify: NotifyFn;
+  onSignOut?: () => void;
+}) {
   const [items, setItems] = useState<{ id: string; category: string; key: string; value: unknown; description: string | null; isSensitive: boolean }[]>([]);
   const [form, setForm] = useState({ category: 'GENERAL', key: '', value: '', description: '' });
   const [loading, setLoading] = useState(true);
@@ -307,23 +316,31 @@ export function PlatformSettingsView({ accessToken, onNotify }: { accessToken: s
   if (error) return <ErrorPanel message={error} onRetry={() => void load()} />;
 
   return (
-    <div className="sap-grid-2">
-      <div className="sap-panel">
-        <h2 className="sap-panel-title" style={{ marginBottom: 12 }}>Platform Settings</h2>
-        {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No custom settings yet" description="Save configuration values across categories — secrets are never exposed." /> : (
-          <table className="sap-table"><thead><tr><th>Category</th><th>Key</th><th>Value</th></tr></thead><tbody>{items.map((s) => <tr key={s.id}><td><Pill label={s.category} /></td><td><code>{s.key}</code></td><td>{typeof s.value === 'string' ? s.value : JSON.stringify(s.value)}</td></tr>)}</tbody></table>
-        )}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="sap-grid-2">
+        <div className="sap-panel">
+          <h2 className="sap-panel-title" style={{ marginBottom: 12 }}>Platform Settings</h2>
+          {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No custom settings yet" description="Save configuration values across categories — secrets are never exposed." /> : (
+            <table className="sap-table"><thead><tr><th>Category</th><th>Key</th><th>Value</th></tr></thead><tbody>{items.map((s) => <tr key={s.id}><td><Pill label={s.category} /></td><td><code>{s.key}</code></td><td>{typeof s.value === 'string' ? s.value : JSON.stringify(s.value)}</td></tr>)}</tbody></table>
+          )}
+        </div>
+        <div className="sap-panel">
+          <h3 className="sap-panel-title" style={{ marginBottom: 12 }}>Add / Update Setting</h3>
+          <form onSubmit={(e) => void save(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="sap-field"><label>Category</label><select className="sap-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}><option value="GENERAL">General</option><option value="SCHOOL">School</option><option value="USER">User</option><option value="LEARNING">Learning</option><option value="COMPETITIONS">Competitions</option><option value="SECURITY">Security</option><option value="SUBSCRIPTION">Subscription</option><option value="SYSTEM">System</option></select></div>
+            <div className="sap-field"><label>Key *</label><input className="sap-input" required placeholder="e.g. maintenance_mode" value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })} /></div>
+            <div className="sap-field"><label>Value (string or JSON) *</label><input className="sap-input" required value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></div>
+            <div className="sap-field"><label>Description</label><input className="sap-input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            <button type="submit" className="sap-btn sap-btn-primary">Save Setting</button>
+          </form>
+        </div>
       </div>
-      <div className="sap-panel">
-        <h3 className="sap-panel-title" style={{ marginBottom: 12 }}>Add / Update Setting</h3>
-        <form onSubmit={(e) => void save(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="sap-field"><label>Category</label><select className="sap-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}><option value="GENERAL">General</option><option value="SCHOOL">School</option><option value="USER">User</option><option value="LEARNING">Learning</option><option value="COMPETITIONS">Competitions</option><option value="SECURITY">Security</option><option value="SUBSCRIPTION">Subscription</option><option value="SYSTEM">System</option></select></div>
-          <div className="sap-field"><label>Key *</label><input className="sap-input" required placeholder="e.g. maintenance_mode" value={form.key} onChange={(e) => setForm({ ...form, key: e.target.value })} /></div>
-          <div className="sap-field"><label>Value (string or JSON) *</label><input className="sap-input" required value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></div>
-          <div className="sap-field"><label>Description</label><input className="sap-input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-          <button type="submit" className="sap-btn sap-btn-primary">Save Setting</button>
-        </form>
-      </div>
+
+      <ActiveSessionsPanel
+        accessToken={accessToken}
+        onNotify={onNotify}
+        onSignedOutEverywhere={onSignOut}
+      />
     </div>
   );
 }

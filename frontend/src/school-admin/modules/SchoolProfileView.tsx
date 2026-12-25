@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { apiDownload, apiRequest } from '../api';
+import { ApiError, apiDownload, apiRequest } from '../api';
 import { EmptyState, StatusBadge, formatDate } from '../components/ui';
 import type { AuditLogItem } from '../types';
 
@@ -57,6 +57,8 @@ export function SchoolProfileView({
   const [reqRegNo, setReqRegNo] = useState('');
   const [reqReason, setReqReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -92,18 +94,69 @@ export function SchoolProfileView({
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
+    setFieldErrors({});
+    setFormError(null);
+
+    // Build normalized payload: trim strings, turn empty optional fields into null.
+    const payload: Record<string, string | number | null> = {};
+    for (const [key, raw] of Object.entries(form)) {
+      const trimmed = (raw ?? '').trim();
+      if (key === 'establishedYear') {
+        payload[key] = trimmed === '' ? null : Number(trimmed);
+      } else if (key === 'website' && trimmed !== '' && !/^https?:\/\//i.test(trimmed)) {
+        payload[key] = `https://${trimmed}`;
+      } else {
+        payload[key] = trimmed === '' ? null : trimmed;
+      }
+    }
+
+    // Quick client-side guard for clearer inline feedback while keeping backend authoritative.
+    const localErrors: Record<string, string> = {};
+    if (payload.establishedYear !== null && typeof payload.establishedYear === 'number') {
+      const maxYear = new Date().getFullYear() + 1;
+      if (!Number.isInteger(payload.establishedYear) || payload.establishedYear < 1800 || payload.establishedYear > maxYear) {
+        localErrors.establishedYear = `Enter a valid year between 1800 and ${maxYear}.`;
+      }
+    }
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (typeof payload.contactEmail === 'string' && !emailRe.test(payload.contactEmail)) {
+      localErrors.contactEmail = 'Enter a valid official email address.';
+    }
+    if (typeof payload.principalEmail === 'string' && !emailRe.test(payload.principalEmail)) {
+      localErrors.principalEmail = 'Enter a valid principal email address.';
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      setFormError('Please correct the highlighted fields and try again.');
+      setSaving(false);
+      return;
+    }
+
     try {
       await apiRequest('/school-admin/profile', accessToken, {
         method: 'PATCH',
-        body: JSON.stringify({
-          ...form,
-          establishedYear: form.establishedYear ? Number(form.establishedYear) : undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       onNotify('School profile updated successfully', 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update profile', 'error');
+      if (err instanceof ApiError && err.details && err.details.length > 0) {
+        const nextFieldErrors: Record<string, string> = {};
+        const knownKeys = Object.keys(form);
+        for (const msg of err.details) {
+          const matchedKey = knownKeys.find((k) => msg.toLowerCase().includes(k.toLowerCase()));
+          if (matchedKey && !nextFieldErrors[matchedKey]) {
+            nextFieldErrors[matchedKey] = msg;
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+        setFormError(err.details.join(' · '));
+        onNotify(err.details[0], 'error');
+      } else {
+        const msg = err instanceof Error ? err.message : 'Failed to update profile';
+        setFormError(msg);
+        onNotify(msg, 'error');
+      }
     } finally {
       setSaving(false);
     }
@@ -168,7 +221,12 @@ export function SchoolProfileView({
           </div>
         )}
 
-        <form onSubmit={(e) => void saveProfile(e)}>
+        <form onSubmit={(e) => void saveProfile(e)} noValidate>
+          {formError && (
+            <div className="alert alert-error" role="alert" style={{ marginBottom: 14 }}>
+              <strong>Could not save profile:</strong> {formError}
+            </div>
+          )}
           <div className="sa-form-grid">
             {[
               ['establishedYear', 'Established Year', 'number'],
@@ -193,8 +251,25 @@ export function SchoolProfileView({
                   className="sa-input"
                   type={type}
                   value={form[key] ?? ''}
-                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                  aria-invalid={Boolean(fieldErrors[key])}
+                  style={fieldErrors[key] ? { borderColor: '#DA7B93', boxShadow: '0 0 0 2px rgba(218,123,147,0.28)' } : undefined}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((f) => ({ ...f, [key]: val }));
+                    if (fieldErrors[key]) {
+                      setFieldErrors((fe) => {
+                        const copy = { ...fe };
+                        delete copy[key];
+                        return copy;
+                      });
+                    }
+                  }}
                 />
+                {fieldErrors[key] && (
+                  <span style={{ fontSize: '0.73rem', color: '#F2A3B7', marginTop: 2 }}>
+                    {fieldErrors[key]}
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -203,8 +278,15 @@ export function SchoolProfileView({
             <textarea
               className="sa-textarea"
               value={form.description ?? ''}
+              aria-invalid={Boolean(fieldErrors.description)}
+              style={fieldErrors.description ? { borderColor: '#DA7B93' } : undefined}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             />
+            {fieldErrors.description && (
+              <span style={{ fontSize: '0.73rem', color: '#F2A3B7', marginTop: 2 }}>
+                {fieldErrors.description}
+              </span>
+            )}
           </div>
           <div style={{ marginTop: 14 }}>
             <button type="submit" className="btn btn-primary" disabled={saving}>

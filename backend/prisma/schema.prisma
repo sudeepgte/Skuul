@@ -72,6 +72,11 @@ enum FileCategory {
   LEARNING_CONTENT
   ASSIGNMENT_ATTACHMENT
   SUBMISSION_ATTACHMENT
+  SOCIAL_MEDIA
+  SOCIAL_IMAGE
+  SOCIAL_VIDEO
+  PROJECT_IMAGE
+  PROJECT_VIDEO
 
   @@map("file_category")
 }
@@ -364,6 +369,23 @@ enum AchievementVerificationAction {
   INFO_REQUESTED
 
   @@map("achievement_verification_action")
+}
+
+enum SkillVerificationStatus {
+  SELF_DECLARED
+  PENDING
+  VERIFIED
+  REJECTED
+  RESUBMISSION_REQUIRED
+
+  @@map("skill_verification_status")
+}
+
+enum ProjectStatus {
+  DRAFT
+  PUBLISHED
+
+  @@map("project_status")
 }
 
 enum ConsentType {
@@ -709,6 +731,8 @@ model StudentProfile {
   interests           StudentInterest[]
   skills              StudentSkill[]
   projects            StudentProject[]
+  portfolioShares     PortfolioShare[]
+  learningBookmarks   LearningBookmark[]
   pointTransactions   LeaderboardPointTransaction[]
   experienceEntries   SpecialExperienceParticipation[]
   competitionRecommendations CompetitionRecommendation[]
@@ -863,12 +887,15 @@ model SchoolClub {
   category        String             @db.VarChar(80)
   description     String?            @db.Text
   logoFileId      String?            @map("logo_file_id") @db.Uuid
-  coordinatorId   String?            @map("coordinator_id") @db.Uuid
-  eligibleClasses String[]           @default([]) @map("eligible_classes")
-  maxMembers      Int?               @map("max_members")
-  meetingSchedule String?            @map("meeting_schedule") @db.VarChar(150)
-  meetingLocation String?            @map("meeting_location") @db.VarChar(150)
-  membershipType  ClubMembershipType @default(APPROVAL_REQUIRED) @map("membership_type")
+  coordinatorId    String?            @map("coordinator_id") @db.Uuid
+  eligibleClasses  String[]           @default([]) @map("eligible_classes")
+  eligibleSections String[]           @default([]) @map("eligible_sections")
+  maxMembers       Int?               @map("max_members")
+  meetingSchedule  String?            @map("meeting_schedule") @db.VarChar(150)
+  meetingLocation  String?            @map("meeting_location") @db.VarChar(150)
+  meetingMode      String             @default("IN_PERSON") @map("meeting_mode") @db.VarChar(20)
+  meetingDetails   String?            @map("meeting_details") @db.Text
+  membershipType   ClubMembershipType @default(APPROVAL_REQUIRED) @map("membership_type")
   status          ClubStatus         @default(ACTIVE)
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -914,6 +941,9 @@ model ClubActivity {
   startTime          String?            @map("start_time") @db.VarChar(20)
   endTime            String?            @map("end_time") @db.VarChar(20)
   location           String?            @db.VarChar(150)
+  meetingMode        String             @default("IN_PERSON") @map("meeting_mode") @db.VarChar(20)
+  activityKind       String             @default("SESSION") @map("activity_kind") @db.VarChar(20)
+  capacity           Int?
   targetParticipants String?            @map("target_participants") @db.VarChar(200)
   attachmentFileIds  String[]           @default([]) @map("attachment_file_ids")
   status             ClubActivityStatus @default(SCHEDULED)
@@ -1186,6 +1216,7 @@ model Notification {
   message     String    @db.Text
   entityType  String?   @map("entity_type") @db.VarChar(80)
   entityId    String?   @map("entity_id") @db.Uuid
+  actionUrl   String?   @map("action_url") @db.VarChar(255)
   isRead      Boolean   @default(false) @map("is_read")
   readAt      DateTime? @map("read_at") @db.Timestamptz(6)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1242,10 +1273,25 @@ model LearningActivity {
   submissions   LearningSubmission[]
   quizQuestions QuizQuestion[]
   quizAttempts  QuizAttempt[]
+  bookmarks     LearningBookmark[]
 
   @@index([schoolId, teacherId, status])
   @@index([schoolId, targetClass, targetSection])
   @@map("learning_activities")
+}
+
+model LearningBookmark {
+  id         String   @id @default(uuid()) @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  activityId String   @map("activity_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  activity LearningActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, activityId])
+  @@index([studentId])
+  @@map("learning_bookmarks")
 }
 
 model LearningSubmission {
@@ -1306,6 +1352,7 @@ model Achievement {
   achievementDate      DateTime                     @map("achievement_date") @db.Date
   description          String?                      @db.Text
   evidenceFileId       String?                      @map("evidence_file_id") @db.Uuid
+  issuingOrganization  String?                      @map("issuing_organization") @db.VarChar(200)
   submittedById        String                       @map("submitted_by_id") @db.Uuid
   verificationLevel    AchievementVerificationLevel @default(SCHOOL_LEVEL) @map("verification_level")
   status               AchievementStatus            @default(PENDING)
@@ -1504,19 +1551,25 @@ model StudentInterest {
 }
 
 model StudentSkill {
-  id           String    @id @default(uuid()) @db.Uuid
-  studentId    String    @map("student_id") @db.Uuid
-  name         String    @db.VarChar(100)
-  description  String?   @db.Text
-  isVerified   Boolean   @default(false) @map("is_verified")
-  verifiedById String?   @map("verified_by_id") @db.Uuid
-  verifiedAt   DateTime? @map("verified_at") @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String                  @id @default(uuid()) @db.Uuid
+  studentId        String                  @map("student_id") @db.Uuid
+  name             String                  @db.VarChar(100)
+  category         String                  @default("Other") @db.VarChar(60)
+  proficiencyLevel String                  @default("INTERMEDIATE") @map("proficiency_level") @db.VarChar(30)
+  description      String?                 @db.Text
+  evidenceFileId   String?                 @map("evidence_file_id") @db.Uuid
+  status           SkillVerificationStatus @default(SELF_DECLARED)
+  reviewerRemarks  String?                 @map("reviewer_remarks") @db.Text
+  isVerified       Boolean                 @default(false) @map("is_verified")
+  verifiedById     String?                 @map("verified_by_id") @db.Uuid
+  verifiedAt       DateTime?               @map("verified_at") @db.Timestamptz(6)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([studentId, name])
+  @@index([studentId, status])
   @@map("student_skills")
 }
 
@@ -1530,6 +1583,10 @@ model StudentProject {
   skillsUsed   String[]        @default([]) @map("skills_used")
   mediaFileIds String[]        @default([]) @map("media_file_ids")
   externalUrl  String?         @map("external_url") @db.VarChar(500)
+  githubUrl    String?         @map("github_url") @db.VarChar(500)
+  teamMembers  String[]        @default([]) @map("team_members")
+  completedAt  DateTime?       @map("completed_at") @db.Date
+  status       ProjectStatus   @default(PUBLISHED)
   visibility   VisibilityScope @default(SCHOOL)
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1539,6 +1596,21 @@ model StudentProject {
   @@index([schoolId, visibility])
   @@index([studentId])
   @@map("student_projects")
+}
+
+model PortfolioShare {
+  id        String    @id @default(uuid()) @db.Uuid
+  studentId String    @map("student_id") @db.Uuid
+  token     String    @unique @db.VarChar(96)
+  isActive  Boolean   @default(true) @map("is_active")
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, isActive])
+  @@map("portfolio_shares")
 }
 
 // ---- Shared Social Feed & Moderation ----
@@ -2217,4 +2289,82 @@ model PlatformSetting {
 
   @@index([category])
   @@map("platform_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Transactional Email Delivery Outbox & Retry Tracking
+// ---------------------------------------------------------------------------
+
+enum EmailDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+
+  @@map("email_delivery_status")
+}
+
+model EmailDeliveryLog {
+  id              String              @id @default(uuid()) @db.Uuid
+  idempotencyKey  String              @unique @map("idempotency_key") @db.VarChar(180)
+  recipientEmail  String              @map("recipient_email") @db.VarChar(255)
+  recipientUserId String?             @map("recipient_user_id") @db.Uuid
+  schoolId        String?             @map("school_id") @db.Uuid
+  template        String              @db.VarChar(80)
+  subject         String              @db.VarChar(220)
+  status          EmailDeliveryStatus @default(PENDING)
+  attempts        Int                 @default(0)
+  maxAttempts     Int                 @default(3) @map("max_attempts")
+  lastError       String?             @map("last_error") @db.Text
+  metadata        Json?
+  sentAt          DateTime?           @map("sent_at") @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([schoolId])
+  @@index([recipientEmail])
+  @@map("email_delivery_logs")
+}
+
+// ---------------------------------------------------------------------------
+// In-App Inbox Messages (Registration Updates, Assignments, Announcements)
+// ---------------------------------------------------------------------------
+
+enum InboxMessageCategory {
+  REGISTRATION
+  ANNOUNCEMENT
+  ASSIGNMENT
+  SYSTEM
+  IMPORTANT
+
+  @@map("inbox_message_category")
+}
+
+model InboxMessage {
+  id                String               @id @default(uuid()) @db.Uuid
+  idempotencyKey    String?              @unique @map("idempotency_key") @db.VarChar(180)
+  schoolId          String?              @map("school_id") @db.Uuid
+  recipientId       String               @map("recipient_id") @db.Uuid
+  senderId          String?              @map("sender_id") @db.Uuid
+  senderName        String               @default("Skiilskuul") @map("sender_name") @db.VarChar(150)
+  senderEmail       String?              @map("sender_email") @db.VarChar(255)
+  category          InboxMessageCategory @default(SYSTEM)
+  subject           String               @db.VarChar(220)
+  body              String               @db.Text
+  actionLabel       String?              @map("action_label") @db.VarChar(80)
+  actionTarget      String?              @map("action_target") @db.VarChar(120)
+  relatedEntityType String?              @map("related_entity_type") @db.VarChar(80)
+  relatedEntityId   String?              @map("related_entity_id") @db.VarChar(80)
+  isRead            Boolean              @default(false) @map("is_read")
+  isImportant       Boolean              @default(false) @map("is_important")
+  isArchived        Boolean              @default(false) @map("is_archived")
+  readAt            DateTime?            @map("read_at") @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([recipientId, isArchived, createdAt])
+  @@index([recipientId, isRead])
+  @@index([recipientId, category])
+  @@map("inbox_messages")
 }

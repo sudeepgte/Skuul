@@ -11,7 +11,8 @@ import { FileCategory, UserRole } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/types/auth.types';
 import { PrismaService } from '../database/prisma.service';
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB for images/docs
+const MAX_VIDEO_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB for mp4/webm videos
 
 const ALLOWED_EXTENSIONS = new Set([
   '.csv',
@@ -27,6 +28,7 @@ const ALLOWED_EXTENSIONS = new Set([
   '.pptx',
   '.txt',
   '.mp4',
+  '.webm',
 ]);
 const ALLOWED_MIME_TYPES = new Set([
   'text/csv',
@@ -42,6 +44,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'video/mp4',
+  'video/webm',
   'text/plain', // browsers occasionally send csv/txt as text/plain
 ]);
 
@@ -63,11 +66,17 @@ export class StorageService {
     if (file.size <= 0) {
       throw new BadRequestException('Uploaded file is empty');
     }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      throw new BadRequestException('File exceeds maximum allowed size of 10 MB');
+    const ext = extname(file.originalname).toLowerCase();
+    const isVideo = file.mimetype.startsWith('video/') || ext === '.mp4' || ext === '.webm';
+    const maxBytes = isVideo ? MAX_VIDEO_SIZE_BYTES : MAX_FILE_SIZE_BYTES;
+    if (file.size > maxBytes) {
+      throw new BadRequestException(
+        isVideo
+          ? 'Video exceeds maximum allowed size of 25 MB'
+          : 'File exceeds maximum allowed size of 10 MB',
+      );
     }
 
-    const ext = extname(file.originalname).toLowerCase();
     const extSet = allowedExtensions ?? ALLOWED_EXTENSIONS;
     if (!extSet.has(ext)) {
       throw new BadRequestException(
@@ -175,6 +184,11 @@ export class StorageService {
             FileCategory.ASSIGNMENT_ATTACHMENT,
             FileCategory.COMPETITION_CERTIFICATE,
             FileCategory.PROFILE_PICTURE,
+            FileCategory.SOCIAL_MEDIA,
+            FileCategory.SOCIAL_IMAGE,
+            FileCategory.SOCIAL_VIDEO,
+            FileCategory.PROJECT_IMAGE,
+            FileCategory.PROJECT_VIDEO,
           ]);
           if (!allowedCategories.has(record.category)) {
             throw new ForbiddenException('Access denied to this file');
@@ -210,6 +224,11 @@ export class StorageService {
             FileCategory.CLUB_ACTIVITY_ATTACHMENT,
             FileCategory.COMPETITION_CERTIFICATE,
             FileCategory.PROFILE_PICTURE,
+            FileCategory.SOCIAL_MEDIA,
+            FileCategory.SOCIAL_IMAGE,
+            FileCategory.SOCIAL_VIDEO,
+            FileCategory.PROJECT_IMAGE,
+            FileCategory.PROJECT_VIDEO,
           ]);
           if (!studentReadable.has(record.category)) {
             throw new ForbiddenException('Access denied to this file');

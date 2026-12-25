@@ -8,6 +8,7 @@ import { TeacherClubsService } from './services/teacher-clubs.service';
 import { TeacherCompetitionsService } from './services/teacher-competitions.service';
 import { TeacherDashboardService } from './services/teacher-dashboard.service';
 import { TeacherLearningContentService } from './services/teacher-learning-content.service';
+import { TeacherMessagesService } from './services/teacher-messages.service';
 import { TeacherProgressService } from './services/teacher-progress.service';
 import { TeacherQuizzesService } from './services/teacher-quizzes.service';
 import { TeacherReportsService } from './services/teacher-reports.service';
@@ -34,6 +35,7 @@ import { TeacherGuard } from './teacher.guard';
     TeacherAchievementsService,
     TeacherReportsService,
     TeacherSettingsService,
+    TeacherMessagesService,
   ],
 })
 export class TeacherPortalModule {}

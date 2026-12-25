@@ -1,0 +1,140 @@
+.cm-sa-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cm-sa-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.cm-sa-kpi {
+  background: rgba(18, 59, 93, 0.38);
+  border: 1px solid rgba(223, 231, 227, 0.16);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.cm-sa-kpi.teal {
+  border-color: rgba(8, 127, 117, 0.55);
+  background: rgba(8, 127, 117, 0.2);
+}
+
+.cm-sa-kpi.orange {
+  border-color: rgba(242, 140, 69, 0.55);
+  background: rgba(242, 140, 69, 0.14);
+}
+
+.cm-sa-kpi-val {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.cm-sa-kpi-lbl {
+  font-size: 0.72rem;
+  color: #c2d4d7;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.cm-sa-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.cm-sa-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #123b5d, #087f75);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cm-sa-section {
+  border: 1px solid rgba(223, 231, 227, 0.14);
+  border-radius: 12px;
+  padding: 14px;
+  background: rgba(16, 42, 44, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cm-sa-section-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #f28c45;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cm-sa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cm-sa-chip {
+  border: 1px solid rgba(223, 231, 227, 0.25);
+  background: transparent;
+  color: #d7e5e5;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cm-sa-chip.active {
+  background: #087f75;
+  border-color: #087f75;
+  color: #ffffff;
+}
+
+.cm-sa-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(223, 231, 227, 0.12);
+}
+
+.cm-sa-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(18, 59, 93, 0.28);
+  border: 1px solid rgba(223, 231, 227, 0.12);
+}
+
+.cm-sa-tab {
+  border: none;
+  background: transparent;
+  color: #c2d4d7;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cm-sa-tab.active {
+  background: #087f75;
+  color: #ffffff;
+}

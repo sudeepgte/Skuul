@@ -12,7 +12,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AchievementStatus, AnnouncementStatus, LearningActivityStatus } from '@prisma/client';
+import {
+  AchievementStatus,
+  AnnouncementStatus,
+  ConversationType,
+  InboxMessageCategory,
+  LearningActivityStatus,
+  SkillVerificationStatus,
+} from '@prisma/client';
+import { InboxFolder, InboxService } from '../notifications/inbox.service';
+import { TeacherMessagesService } from './services/teacher-messages.service';
 import { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/types/auth.types';
@@ -30,6 +39,7 @@ import {
   RecordClubAttendanceDto,
   ReviewAchievementDto,
   ReviewQuizAttemptDto,
+  ReviewSkillDto,
   UpdateAssignmentDto,
   UpdateLearningContentDto,
   UpdateQuizDto,
@@ -69,6 +79,8 @@ export class TeacherPortalController {
     private readonly achievementsService: TeacherAchievementsService,
     private readonly reportsService: TeacherReportsService,
     private readonly settingsService: TeacherSettingsService,
+    private readonly inboxService: InboxService,
+    private readonly messagesService: TeacherMessagesService,
   ) {}
 
   // ---- 1. Dashboard ----
@@ -396,6 +408,24 @@ export class TeacherPortalController {
     return this.clubsService.recordAttendance(teacher, user, clubId, activityId, dto);
   }
 
+  @Patch('clubs/:clubId/memberships/:membershipId')
+  async reviewClubMembership(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: { status: 'APPROVED' | 'REJECTED'; remarks?: string },
+  ) {
+    return this.clubsService.reviewMembership(
+      teacher,
+      user,
+      clubId,
+      membershipId,
+      dto.status,
+      dto.remarks,
+    );
+  }
+
   // ---- 9. Competition Support ----
   @Get('competitions')
   async listCompetitions(@CurrentTeacher() teacher: TeacherContext) {
@@ -455,6 +485,24 @@ export class TeacherPortalController {
     return this.achievementsService.review(teacher, user, id, dto);
   }
 
+  @Get('skills')
+  async listStudentSkills(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('status') status?: SkillVerificationStatus,
+  ) {
+    return this.achievementsService.listSkills(teacher, status);
+  }
+
+  @Post('skills/:id/review')
+  async reviewStudentSkill(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewSkillDto,
+  ) {
+    return this.achievementsService.reviewSkill(teacher, user, id, dto);
+  }
+
   // ---- 12. Reports ----
   @Get('reports/:type')
   async getReport(
@@ -502,6 +550,105 @@ export class TeacherPortalController {
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
     res.send(result.buffer);
+  }
+
+  // ---- 15. Teacher Messages (Dedicated Conversations, Separate from Inbox) ----
+  @Get('messages/recipients')
+  async listMessageRecipients(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('search') search?: string,
+  ) {
+    return this.messagesService.listEligibleRecipients(teacher, search);
+  }
+
+  @Get('messages/conversations')
+  async listTeacherConversations(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('search') search?: string,
+  ) {
+    return this.messagesService.listConversations(teacher, search);
+  }
+
+  @Post('messages/conversations')
+  async createTeacherConversation(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Body() body: { type: ConversationType; title?: string; memberUserIds: string[] },
+  ) {
+    return this.messagesService.createConversation(teacher, body);
+  }
+
+  @Get('messages/conversations/:id')
+  async getTeacherMessages(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.messagesService.getMessages(teacher, id);
+  }
+
+  @Post('messages/conversations/:id')
+  async sendTeacherMessage(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { content: string; attachmentFileId?: string },
+  ) {
+    return this.messagesService.sendMessage(teacher, id, body.content, body.attachmentFileId);
+  }
+
+  @Delete('messages/:messageId')
+  async deleteTeacherMessage(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+  ) {
+    return this.messagesService.deleteMessage(teacher, messageId);
+  }
+
+  // ---- 14. Teacher Inbox ----
+  @Get('inbox')
+  async listInbox(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('folder') folder?: InboxFolder,
+    @Query('search') search?: string,
+    @Query('category') category?: InboxMessageCategory,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.inboxService.listForUser(teacher.userId, {
+      folder,
+      search,
+      category,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Post('inbox/mark-all-read')
+  async markAllInboxRead(@CurrentTeacher() teacher: TeacherContext) {
+    return this.inboxService.markAllRead(teacher.userId);
+  }
+
+  @Get('inbox/:id')
+  async getInboxMessage(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.inboxService.getById(teacher.userId, id);
+  }
+
+  @Patch('inbox/:id')
+  async updateInboxMessage(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { isRead?: boolean; isImportant?: boolean; isArchived?: boolean },
+  ) {
+    return this.inboxService.update(teacher.userId, id, body);
+  }
+
+  @Delete('inbox/:id')
+  async deleteInboxMessage(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.inboxService.delete(teacher.userId, id);
   }
 
   // ---- 13. Settings ----

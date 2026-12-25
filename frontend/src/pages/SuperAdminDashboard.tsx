@@ -309,7 +309,9 @@ export function SuperAdminDashboard({
           {section === 'payments' && <PaymentsView accessToken={accessToken} />}
           {section === 'analytics' && <AnalyticsReportsView accessToken={accessToken} onNotify={notify} />}
           {section === 'roles' && <RolesPermissionsView accessToken={accessToken} onNotify={notify} />}
-          {section === 'settings' && <PlatformSettingsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'settings' && (
+            <PlatformSettingsView accessToken={accessToken} onNotify={notify} onSignOut={onSignOut} />
+          )}
         </main>
       </div>
 

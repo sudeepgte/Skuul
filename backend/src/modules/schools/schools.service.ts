@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ChangeRequestStatus, Prisma, SchoolStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
@@ -8,6 +9,7 @@ export class SchoolsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly emailService: EmailService,
   ) {}
 
   async findByCode(code: string) {
@@ -63,7 +65,16 @@ export class SchoolsService {
   async updateSchoolStatus(id: string, status: SchoolStatus, platformRemarks?: string) {
     const existing = await this.prisma.school.findUnique({
       where: { id },
-      select: { id: true, name: true, adminId: true, approvedAt: true },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        status: true,
+        adminId: true,
+        approvedAt: true,
+        contactEmail: true,
+        admin: { select: { email: true, fullName: true } },
+      },
     });
 
     if (!existing) {
@@ -93,17 +104,40 @@ export class SchoolsService {
       },
     });
 
-    await this.notifications.create({
-      schoolId: existing.id,
-      recipientId: existing.adminId,
-      type: 'SCHOOL_STATUS_UPDATED',
-      title: `School status updated to ${status}`,
-      message: platformRemarks?.trim()
-        ? `${existing.name} is now ${status}. Remarks: ${platformRemarks.trim()}`
-        : `${existing.name} is now ${status}.`,
-      entityType: 'School',
-      entityId: existing.id,
-    });
+    // Guard duplicate notifications/emails when status did not actually change.
+    if (existing.status !== status) {
+      await this.notifications.create({
+        schoolId: existing.id,
+        recipientId: existing.adminId,
+        type: 'SCHOOL_STATUS_UPDATED',
+        title: `School status updated to ${status}`,
+        message: platformRemarks?.trim()
+          ? `${existing.name} is now ${status}. Remarks: ${platformRemarks.trim()}`
+          : `${existing.name} is now ${status}.`,
+        entityType: 'School',
+        entityId: existing.id,
+        actionUrl: 'profile',
+      });
+
+      const recipientEmail = existing.admin.email || existing.contactEmail;
+      if (recipientEmail && (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)) {
+        const template =
+          status === SchoolStatus.APPROVED ? 'SCHOOL_APPROVED' : 'SCHOOL_REJECTED';
+        await this.emailService.queueAndSend({
+          idempotencyKey: `school:${existing.id}:status:${status}:${updated.updatedAt.toISOString()}`,
+          recipientEmail,
+          recipientUserId: existing.adminId,
+          schoolId: existing.id,
+          template,
+          payload: {
+            schoolName: existing.name,
+            schoolCode: existing.code,
+            applicantName: existing.admin.fullName ?? undefined,
+            reason: platformRemarks?.trim() || undefined,
+          },
+        });
+      }
+    }
 
     return updated;
   }

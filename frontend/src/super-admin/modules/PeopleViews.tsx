@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyPanel, ErrorPanel, LoadingPanel, Pager, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
+import { StudentDetailsModal } from '../components/StudentDetailsModal';
 import type { NotifyFn, PaginationMeta } from '../types';
 
 export function UsersDirectoryView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
@@ -134,6 +135,7 @@ export function StudentsDirectoryView({ accessToken }: { accessToken: string }) 
   }[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [search, setSearch] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState<(typeof items)[number] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -159,7 +161,7 @@ export function StudentsDirectoryView({ accessToken }: { accessToken: string }) 
         <>
           <div className="sap-table-wrap">
             <table className="sap-table">
-              <thead><tr><th>Student</th><th>Admission #</th><th>School</th><th>Class</th><th>Activity</th><th>Status</th><th>Joined</th></tr></thead>
+              <thead><tr><th>Student</th><th>Admission #</th><th>School</th><th>Class</th><th>Activity</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
               <tbody>
                 {items.map((s) => (
                   <tr key={s.id}>
@@ -170,6 +172,7 @@ export function StudentsDirectoryView({ accessToken }: { accessToken: string }) 
                     <td>{s._count.learningSubmissions} subs · {s._count.achievements} ach · {s._count.clubMemberships} clubs</td>
                     <td><Pill label={s.status} /></td>
                     <td>{fmtDate(s.createdAt)}</td>
+                    <td><button type="button" className="sap-btn sap-btn-secondary sap-btn-sm" onClick={() => setSelectedStudent(s)}>View Details</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -177,6 +180,22 @@ export function StudentsDirectoryView({ accessToken }: { accessToken: string }) 
           </div>
           <Pager meta={meta} onPage={(p) => void load(p)} />
         </>
+      )}
+      {selectedStudent && (
+        <StudentDetailsModal
+          studentId={selectedStudent.id}
+          accessToken={accessToken}
+          initialStudent={{
+            fullName: selectedStudent.user.fullName,
+            email: selectedStudent.user.email,
+            admissionNumber: selectedStudent.admissionNumber,
+            studentClass: selectedStudent.studentClass,
+            section: selectedStudent.section,
+            schoolName: selectedStudent.school?.name ?? null,
+            status: selectedStudent.status,
+          }}
+          onClose={() => setSelectedStudent(null)}
+        />
       )}
     </div>
   );

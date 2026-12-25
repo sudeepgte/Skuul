@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyState, StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 
 interface SettingsPayload {
   privacy: { profileVisibility: string; projectVisibility: string; achievementVisibility: string };
@@ -21,9 +22,11 @@ interface SettingsPayload {
 export function StudentSettingsView({
   accessToken,
   onNotify,
+  onSignOut,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  onSignOut?: () => void;
 }) {
   const [data, setData] = useState<SettingsPayload | null>(null);
   const [privacy, setPrivacy] = useState({ profileVisibility: 'SCHOOL', projectVisibility: 'SCHOOL', achievementVisibility: 'SCHOOL' });
@@ -160,32 +163,11 @@ export function StudentSettingsView({
         </div>
       </div>
 
-      <div className="sa-panel">
-        <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Active Sessions ({data.sessions.length})</h3>
-        <table className="sa-table">
-          <thead><tr><th>Device</th><th>IP</th><th>Created</th><th>Action</th></tr></thead>
-          <tbody>
-            {data.sessions.map((s) => (
-              <tr key={s.id}>
-                <td>{s.userAgent || 'Browser'}</td>
-                <td className="mono">{s.ipAddress || '-'}</td>
-                <td>{formatDate(s.createdAt)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn btn-secondary sa-btn-sm"
-                    onClick={() =>
-                      void apiRequest(`/student-portal/settings/sessions/${s.id}`, accessToken, { method: 'DELETE' }).then(() => load())
-                    }
-                  >
-                    Revoke
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ActiveSessionsPanel
+        accessToken={accessToken}
+        onNotify={onNotify}
+        onSignedOutEverywhere={onSignOut}
+      />
     </>
   );
 }

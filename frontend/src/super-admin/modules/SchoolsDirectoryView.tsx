@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyPanel, ErrorPanel, LoadingPanel, Pager, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
 import type { NotifyFn, PaginationMeta } from '../types';
+import type { SchoolDetailRecord } from './school-details/school-details.types';
+import { SchoolDetailsWorkspace } from './school-details/SchoolDetailsWorkspace';
 
 interface SchoolRow {
   id: string;
@@ -19,38 +21,6 @@ interface SchoolRow {
   subscriptions: { status: string; plan: { name: string } }[];
 }
 
-interface SchoolDetail {
-  id: string;
-  name: string;
-  code: string;
-  status: string;
-  city: string | null;
-  state: string | null;
-  board: string | null;
-  schoolType: string | null;
-  contactEmail: string | null;
-  contactNumber: string | null;
-  principalName: string | null;
-  website: string | null;
-  description: string | null;
-  admin: { id: string; email: string; fullName: string | null; status: string };
-  teachers: { id: string; status: string; employeeId: string | null; user: { fullName: string | null; email: string } }[];
-  students: { id: string; status: string; studentClass: string | null; section: string | null; user: { fullName: string | null; email: string } }[];
-  parentConsents: { id: string; parentName: string; status: string; consentType: string }[];
-  clubs: { id: string; name: string; category: string; status: string; _count: { memberships: number } }[];
-  events: { id: string; name: string; category: string; status: string; startDate: string }[];
-  competitionEntries: { id: string; status: string; competition: { name: string; status: string } }[];
-  learningActivities: { id: string; title: string; activityType: string; subject: string; status: string }[];
-  subscriptions: { id: string; status: string; startedAt: string; plan: { name: string; code: string } }[];
-  auditLogs: { id: string; actorEmail: string; action: string; summary: string; createdAt: string }[];
-}
-
-const DETAIL_TABS = [
-  'Overview', 'School Information', 'Administrators', 'Teachers', 'Students',
-  'Parents', 'Clubs', 'Events', 'Competitions', 'Learning Activities',
-  'Subscription', 'Activity History',
-] as const;
-
 export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
   const [items, setItems] = useState<SchoolRow[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
@@ -62,8 +32,8 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ name: '', schoolType: 'Private', board: 'CBSE', city: '', state: '', principalName: '', adminFullName: '', adminEmail: '', adminPassword: '' });
 
-  const [detail, setDetail] = useState<SchoolDetail | null>(null);
-  const [detailTab, setDetailTab] = useState<(typeof DETAIL_TABS)[number]>('Overview');
+  const [detail, setDetail] = useState<SchoolDetailRecord | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const [statusTarget, setStatusTarget] = useState<{ id: string; name: string; next: string } | null>(null);
   const [statusReason, setStatusReason] = useState('');
@@ -89,15 +59,17 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
     void load(1);
   }, [load]);
 
-  async function openDetail(id: string) {
+  const fetchDetail = useCallback(async (id: string) => {
     try {
-      const res = await apiRequest<SchoolDetail>(`/super-admin/schools/${id}`, accessToken);
+      setDetailLoading(true);
+      const res = await apiRequest<SchoolDetailRecord>(`/super-admin/schools/${id}`, accessToken);
       setDetail(res);
-      setDetailTab('Overview');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load school details', 'error');
+    } finally {
+      setDetailLoading(false);
     }
-  }
+  }, [accessToken, onNotify]);
 
   async function submitCreate(e: FormEvent) {
     e.preventDefault();
@@ -128,6 +100,28 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
     }
   }
 
+  // Spacious Full-Workspace School Details View (replaces small popup modal)
+  if (detailLoading && !detail) {
+    return <LoadingPanel text="Loading full school workspace…" />;
+  }
+
+  if (detail) {
+    return (
+      <SchoolDetailsWorkspace
+        school={detail}
+        accessToken={accessToken}
+        onBack={() => {
+          setDetail(null);
+          void load(meta.page);
+        }}
+        onReload={async () => {
+          await fetchDetail(detail.id);
+        }}
+        onNotify={onNotify}
+      />
+    );
+  }
+
   if (error) return <ErrorPanel message={error} onRetry={() => void load(1)} />;
 
   return (
@@ -135,7 +129,7 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
       <div className="sap-panel-head">
         <div>
           <h2 className="sap-panel-title">School Management</h2>
-          <div className="sap-panel-sub">Platform-wide onboarding, verification, lifecycle controls, and multi-tab inspection</div>
+          <div className="sap-panel-sub">Platform-wide onboarding, verification, lifecycle controls, and full-workspace school inspection</div>
         </div>
         <button type="button" className="sap-btn sap-btn-primary" onClick={() => setCreateOpen(true)}>+ Add School</button>
       </div>
@@ -175,7 +169,13 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
                 {items.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      <div style={{ fontWeight: 700 }}>{s.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => void fetchDetail(s.id)}
+                        style={{ background: 'none', border: 'none', padding: 0, color: '#FFFFFF', fontWeight: 700, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', fontSize: '0.86rem' }}
+                      >
+                        {s.name}
+                      </button>
                       <div style={{ fontSize: '0.72rem', color: 'var(--sap-muted)' }}>{s.admin.email}</div>
                     </td>
                     <td><code>{s.code}</code></td>
@@ -186,7 +186,7 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
                     <td>{fmtDate(s.createdAt)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button type="button" className="sap-btn sap-btn-secondary sap-btn-sm" onClick={() => void openDetail(s.id)}>View</button>
+                        <button type="button" className="sap-btn sap-btn-primary sap-btn-sm" onClick={() => void fetchDetail(s.id)}>Open Details</button>
                         <select
                           className="sap-select"
                           style={{ height: 30, fontSize: '0.72rem' }}
@@ -232,7 +232,7 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
       )}
 
       {statusTarget && (
-        <SaModal title={`Confirm School Status Change`} onClose={() => setStatusTarget(null)}>
+        <SaModal title="Confirm School Status Change" onClose={() => setStatusTarget(null)}>
           <p style={{ fontSize: '0.88rem', marginTop: 0 }}>
             Change <strong>{statusTarget.name}</strong> to <Pill label={statusTarget.next} />? All changes are audited and never delete school data.
           </p>
@@ -244,68 +244,6 @@ export function SchoolsDirectoryView({ accessToken, onNotify }: { accessToken: s
             <button type="button" className="sap-btn sap-btn-secondary" onClick={() => setStatusTarget(null)}>Cancel</button>
             <button type="button" className="sap-btn sap-btn-primary" onClick={() => void confirmStatus()}>Confirm Change</button>
           </div>
-        </SaModal>
-      )}
-
-      {detail && (
-        <SaModal title={`${detail.name} (${detail.code})`} wide onClose={() => setDetail(null)}>
-          <div className="sap-tabs">
-            {DETAIL_TABS.map((t) => (
-              <button key={t} type="button" className={`sap-tab ${detailTab === t ? 'active' : ''}`} onClick={() => setDetailTab(t)}>{t}</button>
-            ))}
-          </div>
-          {detailTab === 'Overview' && (
-            <div className="sap-grid-3">
-              <div className="sap-metric-card pink"><div className="sap-metric-label">Status</div><div><Pill label={detail.status} /></div></div>
-              <div className="sap-metric-card teal"><div className="sap-metric-label">Teachers</div><div className="sap-metric-value">{detail.teachers.length}</div></div>
-              <div className="sap-metric-card"><div className="sap-metric-label">Students</div><div className="sap-metric-value">{detail.students.length}</div></div>
-              <div className="sap-metric-card"><div className="sap-metric-label">Clubs</div><div className="sap-metric-value">{detail.clubs.length}</div></div>
-              <div className="sap-metric-card"><div className="sap-metric-label">Events</div><div className="sap-metric-value">{detail.events.length}</div></div>
-              <div className="sap-metric-card"><div className="sap-metric-label">Learning Activities</div><div className="sap-metric-value">{detail.learningActivities.length}</div></div>
-            </div>
-          )}
-          {detailTab === 'School Information' && (
-            <div className="sap-grid-2" style={{ fontSize: '0.86rem' }}>
-              <div><strong>Type:</strong> {detail.schoolType ?? '—'}</div>
-              <div><strong>Board:</strong> {detail.board ?? '—'}</div>
-              <div><strong>Principal:</strong> {detail.principalName ?? '—'}</div>
-              <div><strong>Contact Email:</strong> {detail.contactEmail ?? '—'}</div>
-              <div><strong>Contact Number:</strong> {detail.contactNumber ?? '—'}</div>
-              <div><strong>Location:</strong> {[detail.city, detail.state].filter(Boolean).join(', ') || '—'}</div>
-            </div>
-          )}
-          {detailTab === 'Administrators' && (
-            <div><strong>{detail.admin.fullName ?? detail.admin.email}</strong> · {detail.admin.email} · <Pill label={detail.admin.status} /></div>
-          )}
-          {detailTab === 'Teachers' && (
-            <table className="sap-table"><thead><tr><th>Name</th><th>Email</th><th>Emp ID</th><th>Status</th></tr></thead><tbody>{detail.teachers.map((t) => <tr key={t.id}><td>{t.user.fullName ?? '—'}</td><td>{t.user.email}</td><td>{t.employeeId ?? '—'}</td><td><Pill label={t.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Students' && (
-            <table className="sap-table"><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Status</th></tr></thead><tbody>{detail.students.map((s) => <tr key={s.id}><td>{s.user.fullName ?? '—'}</td><td>{s.user.email}</td><td>{s.studentClass ?? '-'}{s.section ? `-${s.section}` : ''}</td><td><Pill label={s.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Parents' && (
-            <table className="sap-table"><thead><tr><th>Guardian</th><th>Consent Type</th><th>Status</th></tr></thead><tbody>{detail.parentConsents.map((p) => <tr key={p.id}><td>{p.parentName}</td><td>{p.consentType}</td><td><Pill label={p.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Clubs' && (
-            <table className="sap-table"><thead><tr><th>Club</th><th>Category</th><th>Members</th><th>Status</th></tr></thead><tbody>{detail.clubs.map((c) => <tr key={c.id}><td>{c.name}</td><td>{c.category}</td><td>{c._count.memberships}</td><td><Pill label={c.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Events' && (
-            <table className="sap-table"><thead><tr><th>Event</th><th>Category</th><th>Date</th><th>Status</th></tr></thead><tbody>{detail.events.map((e) => <tr key={e.id}><td>{e.name}</td><td>{e.category}</td><td>{fmtDate(e.startDate)}</td><td><Pill label={e.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Competitions' && (
-            <table className="sap-table"><thead><tr><th>Competition</th><th>Participation</th></tr></thead><tbody>{detail.competitionEntries.map((c) => <tr key={c.id}><td>{c.competition.name}</td><td><Pill label={c.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Learning Activities' && (
-            <table className="sap-table"><thead><tr><th>Title</th><th>Type</th><th>Subject</th><th>Status</th></tr></thead><tbody>{detail.learningActivities.map((l) => <tr key={l.id}><td>{l.title}</td><td>{l.activityType}</td><td>{l.subject}</td><td><Pill label={l.status} /></td></tr>)}</tbody></table>
-          )}
-          {detailTab === 'Subscription' && (
-            detail.subscriptions.length === 0 ? <EmptyPanel title="No active plan" description="Assign a subscription plan under Subscriptions." /> : (
-              <table className="sap-table"><thead><tr><th>Plan</th><th>Status</th><th>Started</th></tr></thead><tbody>{detail.subscriptions.map((sub) => <tr key={sub.id}><td>{sub.plan.name}</td><td><Pill label={sub.status} /></td><td>{fmtDate(sub.startedAt)}</td></tr>)}</tbody></table>
-            )
-          )}
-          {detailTab === 'Activity History' && (
-            <table className="sap-table"><thead><tr><th>Actor</th><th>Action</th><th>Summary</th><th>Date</th></tr></thead><tbody>{detail.auditLogs.map((a) => <tr key={a.id}><td>{a.actorEmail}</td><td>{a.action}</td><td>{a.summary}</td><td>{fmtDate(a.createdAt)}</td></tr>)}</tbody></table>
-          )}
         </SaModal>
       )}
     </div>

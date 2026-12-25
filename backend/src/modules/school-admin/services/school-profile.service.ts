@@ -6,23 +6,23 @@ import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../storage/storage.service';
 
 export interface UpdateSchoolProfileInput {
-  establishedYear?: number;
-  website?: string;
-  description?: string;
-  contactEmail?: string;
-  contactNumber?: string;
-  alternatePhone?: string;
-  contactPerson?: string;
-  addressLine1?: string;
-  addressLine2?: string;
-  city?: string;
-  state?: string;
-  pinCode?: string;
-  country?: string;
-  principalName?: string;
-  principalEmail?: string;
-  principalPhone?: string;
-  logoFileId?: string;
+  establishedYear?: number | null;
+  website?: string | null;
+  description?: string | null;
+  contactEmail?: string | null;
+  contactNumber?: string | null;
+  alternatePhone?: string | null;
+  contactPerson?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pinCode?: string | null;
+  country?: string | null;
+  principalName?: string | null;
+  principalEmail?: string | null;
+  principalPhone?: string | null;
+  logoFileId?: string | null;
 }
 
 @Injectable()
@@ -78,25 +78,25 @@ export class SchoolProfileService {
   async updateProfile(school: School, actor: AuthenticatedUser, input: UpdateSchoolProfileInput) {
     const data: Prisma.SchoolUpdateInput = {};
     if (input.establishedYear !== undefined) data.establishedYear = input.establishedYear;
-    if (input.website !== undefined) data.website = input.website.trim() || null;
-    if (input.description !== undefined) data.description = input.description.trim() || null;
+    if (input.website !== undefined) data.website = input.website?.trim() || null;
+    if (input.description !== undefined) data.description = input.description?.trim() || null;
     if (input.contactEmail !== undefined)
-      data.contactEmail = input.contactEmail.trim().toLowerCase() || null;
-    if (input.contactNumber !== undefined) data.contactNumber = input.contactNumber.trim() || null;
+      data.contactEmail = input.contactEmail?.trim().toLowerCase() || null;
+    if (input.contactNumber !== undefined) data.contactNumber = input.contactNumber?.trim() || null;
     if (input.alternatePhone !== undefined)
-      data.alternatePhone = input.alternatePhone.trim() || null;
-    if (input.contactPerson !== undefined) data.contactPerson = input.contactPerson.trim() || null;
-    if (input.addressLine1 !== undefined) data.addressLine1 = input.addressLine1.trim() || null;
-    if (input.addressLine2 !== undefined) data.addressLine2 = input.addressLine2.trim() || null;
-    if (input.city !== undefined) data.city = input.city.trim() || null;
-    if (input.state !== undefined) data.state = input.state.trim() || null;
-    if (input.pinCode !== undefined) data.pinCode = input.pinCode.trim() || null;
-    if (input.country !== undefined) data.country = input.country.trim() || null;
-    if (input.principalName !== undefined) data.principalName = input.principalName.trim() || null;
+      data.alternatePhone = input.alternatePhone?.trim() || null;
+    if (input.contactPerson !== undefined) data.contactPerson = input.contactPerson?.trim() || null;
+    if (input.addressLine1 !== undefined) data.addressLine1 = input.addressLine1?.trim() || null;
+    if (input.addressLine2 !== undefined) data.addressLine2 = input.addressLine2?.trim() || null;
+    if (input.city !== undefined) data.city = input.city?.trim() || null;
+    if (input.state !== undefined) data.state = input.state?.trim() || null;
+    if (input.pinCode !== undefined) data.pinCode = input.pinCode?.trim() || null;
+    if (input.country !== undefined) data.country = input.country?.trim() || null;
+    if (input.principalName !== undefined) data.principalName = input.principalName?.trim() || null;
     if (input.principalEmail !== undefined)
-      data.principalEmail = input.principalEmail.trim().toLowerCase() || null;
+      data.principalEmail = input.principalEmail?.trim().toLowerCase() || null;
     if (input.principalPhone !== undefined)
-      data.principalPhone = input.principalPhone.trim() || null;
+      data.principalPhone = input.principalPhone?.trim() || null;
     if (input.logoFileId !== undefined) data.logoFileId = input.logoFileId || null;
 
     // Never allow editing school approval status, name, registrationNumber, board, or schoolType directly.

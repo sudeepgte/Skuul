@@ -192,6 +192,13 @@ export class SuperAdminCoreController {
     });
   }
 
+  @RequireSuperAdminPermission('students', AdminPermissionAction.VIEW)
+  @Get('students/:id')
+  @ApiOperation({ summary: 'Get full safe student profile details for Super Admin inspection' })
+  getStudentDetail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.core.getStudentDetail(id);
+  }
+
   @RequireSuperAdminPermission('teachers', AdminPermissionAction.VIEW)
   @Get('teachers')
   listTeachers(

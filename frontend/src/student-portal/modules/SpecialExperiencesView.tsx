@@ -23,12 +23,14 @@ interface ExperienceItem {
 
 export function SpecialExperiencesView({
   accessToken,
+  initialType = 'CLASSMATE_MYSTERY',
   onNotify,
 }: {
   accessToken: string;
+  initialType?: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
 }) {
-  const [selectedType, setSelectedType] = useState<string>('CLASSMATE_MYSTERY');
+  const [selectedType, setSelectedType] = useState<string>(initialType);
   const [items, setItems] = useState<ExperienceItem[]>([]);
   const [active, setActive] = useState<ExperienceItem | null>(null);
   const [responseText, setResponseText] = useState('');

@@ -1,28 +1,71 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
 import type { StudentRecord, TeacherRecord } from '../types';
+import './clubs-management.css';
+
+const CLUB_CATEGORIES = [
+  'STEM', 'Robotics', 'Science', 'Technology', 'Coding', 'Arts', 'Music',
+  'Dance', 'Sports', 'Literature', 'Environment', 'Entrepreneurship', 'Other',
+];
+
+type WorkspaceTab =
+  | 'OVERVIEW' | 'MEMBERS' | 'REQUESTS' | 'SESSIONS' | 'ACTIVITIES'
+  | 'ANNOUNCEMENTS' | 'ATTENDANCE' | 'REPORTS' | 'SETTINGS';
+
+interface ClubSummary {
+  totalClubs: number;
+  activeClubs: number;
+  inactiveClubs: number;
+  totalMembers: number;
+  pendingRequests: number;
+  upcomingSessions: number;
+}
 
 interface ClubItem {
   id: string;
   name: string;
   category: string;
   description: string | null;
+  logoFileId: string | null;
+  eligibleClasses: string[];
+  eligibleSections: string[];
   maxMembers: number | null;
   meetingSchedule: string | null;
   meetingLocation: string | null;
+  meetingMode: string;
+  meetingDetails: string | null;
   membershipType: 'OPEN' | 'APPROVAL_REQUIRED';
   status: 'ACTIVE' | 'INACTIVE' | 'CLOSED';
+  coordinatorId: string | null;
   coordinator: { id: string; user: { fullName: string | null; email: string } } | null;
+  nextSession: { id: string; title: string; activityDate: string; startTime: string | null } | null;
   _count: { memberships: number; activities: number };
 }
 
-interface MembershipItem {
-  id: string;
-  status: string;
-  club: { id: string; name: string; category: string };
-  student: { id: string; user: { fullName: string | null; email: string } };
-  createdAt: string;
+interface ClubDetail extends ClubItem {
+  memberships: {
+    id: string;
+    status: string;
+    remarks: string | null;
+    createdAt: string;
+    reviewedAt: string | null;
+    student: { id: string; studentClass: string | null; section: string | null; user: { fullName: string | null } };
+  }[];
+  activities: {
+    id: string;
+    title: string;
+    description: string | null;
+    activityDate: string;
+    startTime: string | null;
+    endTime: string | null;
+    location: string | null;
+    meetingMode: string;
+    activityKind: string;
+    capacity: number | null;
+    status: string;
+    attendances: { id: string; studentId: string; status: string }[];
+  }[];
 }
 
 export function ClubsManagementView({
@@ -32,300 +75,591 @@ export function ClubsManagementView({
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
 }) {
-  const [tab, setTab] = useState<'ALL' | 'PENDING_MEMBERS' | 'REPORTS'>('ALL');
   const [clubs, setClubs] = useState<ClubItem[]>([]);
-  const [memberships, setMemberships] = useState<MembershipItem[]>([]);
+  const [summary, setSummary] = useState<ClubSummary>({
+    totalClubs: 0, activeClubs: 0, inactiveClubs: 0, totalMembers: 0, pendingRequests: 0, upcomingSessions: 0,
+  });
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
-  const [selectedClub, setSelectedClub] = useState<ClubItem | null>(null);
-  const [activityTitle, setActivityTitle] = useState('');
-  const [activityDate, setActivityDate] = useState('');
-  const [memberStudentId, setMemberStudentId] = useState('');
-  const [form, setForm] = useState({
-    name: '',
-    category: 'STEM',
-    description: '',
-    coordinatorId: '',
-    maxMembers: '',
-    meetingSchedule: '',
-    meetingLocation: '',
-    membershipType: 'APPROVAL_REQUIRED',
+  const [academicOpts, setAcademicOpts] = useState<{ classes: string[]; sectionsByClass: Record<string, string[]> }>({
+    classes: [], sectionsByClass: {},
   });
 
-  const load = useCallback(async () => {
+  // Filters
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+  const [coordFilter, setCoordFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+
+  // Create modal
+  const [showCreate, setShowCreate] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: '', category: 'Robotics', description: '', logoFileId: '',
+    coordinatorId: '', maxMembers: '', membershipType: 'APPROVAL_REQUIRED' as 'OPEN' | 'APPROVAL_REQUIRED',
+    eligibleClasses: [] as string[], eligibleSections: [] as string[],
+    meetingSchedule: '', meetingLocation: '', meetingMode: 'IN_PERSON', meetingDetails: '',
+    status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
+  });
+
+  // Detail workspace
+  const [activeClubId, setActiveClubId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ClubDetail | null>(null);
+  const [wTab, setWTab] = useState<WorkspaceTab>('OVERVIEW');
+  const [sessionForm, setSessionForm] = useState({
+    title: '', description: '', activityDate: '', startTime: '', endTime: '', location: '', meetingMode: 'IN_PERSON', activityKind: 'SESSION', capacity: '',
+  });
+  const [addStudentId, setAddStudentId] = useState('');
+  const [attendanceActivityId, setAttendanceActivityId] = useState('');
+  const [annForm, setAnnForm] = useState({ title: '', description: '' });
+
+  const loadList = useCallback(async () => {
     try {
-      const [cRes, mRes, tRes, sRes] = await Promise.all([
-        apiRequest<{ clubs: ClubItem[] }>('/school-admin/clubs', accessToken),
-        apiRequest<{ memberships: MembershipItem[] }>('/school-admin/clubs/memberships', accessToken),
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (catFilter) params.set('category', catFilter);
+      if (coordFilter) params.set('coordinatorId', coordFilter);
+      if (statusFilter) params.set('status', statusFilter);
+      if (typeFilter) params.set('membershipType', typeFilter);
+
+      const [cRes, tRes, sRes, aRes] = await Promise.all([
+        apiRequest<{ clubs: ClubItem[]; summary: ClubSummary }>(`/school-admin/clubs?${params.toString()}`, accessToken),
         apiRequest<{ teachers: TeacherRecord[] }>('/teachers?status=APPROVED&limit=100', accessToken),
         apiRequest<{ students: StudentRecord[] }>('/students?status=APPROVED&limit=100', accessToken),
+        apiRequest<{ classes: string[]; sectionsByClass: Record<string, string[]> }>('/school-admin/clubs/academic-options', accessToken),
       ]);
       setClubs(cRes.clubs);
-      setMemberships(mRes.memberships);
+      setSummary(cRes.summary);
       setTeachers(tRes.teachers);
       setStudents(sRes.students);
+      setAcademicOpts(aRes);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load clubs', 'error');
     }
+  }, [accessToken, onNotify, search, catFilter, coordFilter, statusFilter, typeFilter]);
+
+  const loadDetail = useCallback(async (clubId: string) => {
+    try {
+      const res = await apiRequest<ClubDetail>(`/school-admin/clubs/${clubId}`, accessToken);
+      setDetail(res);
+      if (res.activities.length > 0) setAttendanceActivityId((prev) => prev || res.activities[0].id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to load club details', 'error');
+    }
   }, [accessToken, onNotify]);
 
+  useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (activeClubId) {
+      setWTab('OVERVIEW');
+      void loadDetail(activeClubId);
+    } else {
+      setDetail(null);
+    }
+  }, [activeClubId, loadDetail]);
+
+  const availableSections = useMemo(() => {
+    const set = new Set<string>();
+    for (const cls of form.eligibleClasses) {
+      for (const sec of academicOpts.sectionsByClass[cls] ?? []) set.add(sec);
+    }
+    return Array.from(set).sort();
+  }, [form.eligibleClasses, academicOpts]);
+
+  function toggleArr(field: 'eligibleClasses' | 'eligibleSections', val: string) {
+    setForm((prev) => ({
+      ...prev,
+      [field]: prev[field].includes(val) ? prev[field].filter((x) => x !== val) : [...prev[field], val],
+    }));
+  }
+
+  async function uploadCover(file: File | undefined) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp)$/.test(file.type)) {
+      onNotify('Only PNG, JPG, or WEBP images are allowed', 'error');
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('category', 'CLUB_LOGO');
+      const saved = await apiRequest<{ id: string }>('/files/upload', accessToken, { method: 'POST', body: fd });
+      setForm((f) => ({ ...f, logoFileId: saved.id }));
+      setCoverPreview(URL.createObjectURL(file));
+      onNotify('Cover image uploaded', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Image upload failed', 'error');
+    }
+  }
 
   async function createClub(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    if (!form.name.trim() || !form.description.trim()) {
+      onNotify('Club name and description are required', 'error');
+      return;
+    }
+    setSaving(true);
     try {
       await apiRequest('/school-admin/clubs', accessToken, {
         method: 'POST',
         body: JSON.stringify({
-          ...form,
+          name: form.name.trim(),
+          category: form.category,
+          description: form.description.trim(),
           coordinatorId: form.coordinatorId || undefined,
           maxMembers: form.maxMembers ? Number(form.maxMembers) : undefined,
+          membershipType: form.membershipType,
+          eligibleClasses: form.eligibleClasses,
+          eligibleSections: form.eligibleSections,
+          meetingSchedule: form.meetingSchedule.trim() || undefined,
+          meetingLocation: form.meetingLocation.trim() || undefined,
+          meetingMode: form.meetingMode,
+          meetingDetails: form.meetingDetails.trim() || undefined,
+          status: form.status,
+          logoFileId: form.logoFileId || undefined,
         }),
       });
       setShowCreate(false);
+      setCoverPreview(null);
       setForm({
-        name: '',
-        category: 'STEM',
-        description: '',
-        coordinatorId: '',
-        maxMembers: '',
-        meetingSchedule: '',
-        meetingLocation: '',
-        membershipType: 'APPROVAL_REQUIRED',
+        name: '', category: 'Robotics', description: '', logoFileId: '',
+        coordinatorId: '', maxMembers: '', membershipType: 'APPROVAL_REQUIRED',
+        eligibleClasses: [], eligibleSections: [],
+        meetingSchedule: '', meetingLocation: '', meetingMode: 'IN_PERSON', meetingDetails: '', status: 'ACTIVE',
       });
       onNotify('Club created successfully', 'success');
-      await load();
+      await loadList();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to create club', 'error');
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function updateMembership(id: string, status: 'APPROVED' | 'REJECTED' | 'REMOVED') {
+  async function toggleStatus(c: ClubItem) {
+    try {
+      const next = c.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      await apiRequest(`/school-admin/clubs/${c.id}`, accessToken, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: next }),
+      });
+      onNotify(`Club ${next === 'ACTIVE' ? 'activated' : 'deactivated'}`, 'success');
+      await loadList();
+      if (activeClubId === c.id) await loadDetail(c.id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Status update failed', 'error');
+    }
+  }
+
+  async function removeClub(c: ClubItem) {
+    if (!window.confirm(`Delete "${c.name}"? Clubs with attendance records cannot be deleted.`)) return;
+    try {
+      await apiRequest(`/school-admin/clubs/${c.id}`, accessToken, { method: 'DELETE' });
+      onNotify('Club deleted', 'success');
+      if (activeClubId === c.id) setActiveClubId(null);
+      await loadList();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Cannot delete club', 'error');
+    }
+  }
+
+  async function reviewMembership(id: string, status: 'APPROVED' | 'REJECTED' | 'REMOVED') {
     try {
       await apiRequest(`/school-admin/clubs/memberships/${id}`, accessToken, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
       onNotify(`Membership ${status.toLowerCase()}`, 'success');
-      await load();
+      if (activeClubId) await loadDetail(activeClubId);
+      await loadList();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Update failed', 'error');
     }
   }
 
-  async function addActivity(e: FormEvent) {
+  async function createSessionOrActivity(e: FormEvent, kind: 'SESSION' | 'ACTIVITY') {
     e.preventDefault();
-    if (!selectedClub) return;
+    if (!detail) return;
     try {
-      await apiRequest(`/school-admin/clubs/${selectedClub.id}/activities`, accessToken, {
+      await apiRequest(`/school-admin/clubs/${detail.id}/activities`, accessToken, {
         method: 'POST',
-        body: JSON.stringify({ title: activityTitle, activityDate }),
+        body: JSON.stringify({
+          title: sessionForm.title.trim(),
+          description: sessionForm.description.trim() || undefined,
+          activityDate: sessionForm.activityDate,
+          startTime: sessionForm.startTime || undefined,
+          endTime: sessionForm.endTime || undefined,
+          location: sessionForm.location.trim() || undefined,
+          meetingMode: sessionForm.meetingMode,
+          activityKind: kind,
+          capacity: sessionForm.capacity ? Number(sessionForm.capacity) : undefined,
+        }),
       });
-      setActivityTitle('');
-      setActivityDate('');
-      onNotify('Club activity scheduled', 'success');
-      await load();
+      setSessionForm({ title: '', description: '', activityDate: '', startTime: '', endTime: '', location: '', meetingMode: 'IN_PERSON', activityKind: 'SESSION', capacity: '' });
+      onNotify(`${kind === 'SESSION' ? 'Session' : 'Activity'} scheduled`, 'success');
+      await loadDetail(detail.id);
+      await loadList();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to schedule activity', 'error');
+      onNotify(err instanceof Error ? err.message : 'Scheduling failed', 'error');
     }
   }
 
-  async function addMember(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedClub || !memberStudentId) return;
+  async function markAttendance(activityId: string, studentId: string, status: 'PRESENT' | 'ABSENT' | 'EXCUSED') {
     try {
-      await apiRequest(`/school-admin/clubs/${selectedClub.id}/memberships`, accessToken, {
+      await apiRequest(`/school-admin/clubs/activities/${activityId}/attendance`, accessToken, {
         method: 'POST',
-        body: JSON.stringify({ studentId: memberStudentId }),
+        body: JSON.stringify({ entries: [{ studentId, status }] }),
       });
-      setMemberStudentId('');
-      onNotify('Member added to club', 'success');
-      await load();
+      onNotify(`Marked ${status.toLowerCase()}`, 'success');
+      if (activeClubId) await loadDetail(activeClubId);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to add member', 'error');
+      onNotify(err instanceof Error ? err.message : 'Attendance failed', 'error');
     }
   }
 
-  return (
-    <div className="sa-panel">
-      <div className="sa-panel-head">
-        <div className="sa-tabs" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
-          <button type="button" className={`sa-tab ${tab === 'ALL' ? 'active' : ''}`} onClick={() => setTab('ALL')}>
-            Clubs ({clubs.length})
-          </button>
-          <button
-            type="button"
-            className={`sa-tab ${tab === 'PENDING_MEMBERS' ? 'active' : ''}`}
-            onClick={() => setTab('PENDING_MEMBERS')}
-          >
-            Memberships ({memberships.length})
-          </button>
-          <button type="button" className={`sa-tab ${tab === 'REPORTS' ? 'active' : ''}`} onClick={() => setTab('REPORTS')}>
-            Club Reports
-          </button>
+  async function publishAnnouncement(e: FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    try {
+      await apiRequest('/school-admin/announcements', accessToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `[${detail.name}] ${annForm.title.trim()}`,
+          description: annForm.description.trim(),
+          targetAudience: 'STUDENTS',
+          status: 'PUBLISHED',
+        }),
+      });
+      setAnnForm({ title: '', description: '' });
+      onNotify('Club announcement published', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Announcement failed', 'error');
+    }
+  }
+
+  // ---- DEDICATED 9-TAB CLUB DETAILS WORKSPACE ----
+  if (activeClubId && detail) {
+    const approvedMembers = detail.memberships.filter((m) => m.status === 'APPROVED');
+    const pendingReqs = detail.memberships.filter((m) => m.status === 'PENDING');
+    const sessions = detail.activities.filter((a) => a.activityKind !== 'ACTIVITY');
+    const activities = detail.activities.filter((a) => a.activityKind === 'ACTIVITY');
+    const attActivity = detail.activities.find((a) => a.id === attendanceActivityId) ?? detail.activities[0];
+
+    return (
+      <div className="sa-panel cm-sa-wrap">
+        <div className="cm-sa-detail-head">
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div className="cm-sa-avatar" style={{ width: 52, height: 52, fontSize: '1.1rem' }}>
+              {detail.name.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <button type="button" className="btn btn-secondary sa-btn-sm" style={{ marginBottom: 6 }} onClick={() => setActiveClubId(null)}>
+                ← Back to Directory
+              </button>
+              <h2 className="sa-panel-title" style={{ margin: 0 }}>{detail.name}</h2>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                {detail.category} · {detail.membershipType === 'OPEN' ? 'Open Membership' : 'Approval Required'} · {approvedMembers.length}{detail.maxMembers ? `/${detail.maxMembers}` : ''} members
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <StatusBadge status={detail.status} />
+            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void toggleStatus(detail)}>
+              {detail.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+            </button>
+          </div>
         </div>
-        <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setShowCreate(true)}>
-          + Create Club
-        </button>
+
+        <div className="cm-sa-tabs" role="tablist">
+          {(
+            [
+              ['OVERVIEW', 'Overview'],
+              ['MEMBERS', `Members (${approvedMembers.length})`],
+              ['REQUESTS', `Requests (${pendingReqs.length})`],
+              ['SESSIONS', `Sessions (${sessions.length})`],
+              ['ACTIVITIES', `Activities (${activities.length})`],
+              ['ANNOUNCEMENTS', 'Announcements'],
+              ['ATTENDANCE', 'Attendance'],
+              ['REPORTS', 'Reports'],
+              ['SETTINGS', 'Settings'],
+            ] as [WorkspaceTab, string][]
+          ).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={wTab === k} className={`cm-sa-tab ${wTab === k ? 'active' : ''}`} onClick={() => setWTab(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        {wTab === 'OVERVIEW' && (
+          <div className="sa-grid-2">
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">Club Information</h4>
+              <p style={{ margin: 0, fontSize: '0.88rem' }}>{detail.description || 'No description provided.'}</p>
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                <strong>Coordinator:</strong> {detail.coordinator?.user.fullName || detail.coordinator?.user.email || 'Unassigned'}
+              </div>
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                <strong>Eligible Classes:</strong> {detail.eligibleClasses.length ? detail.eligibleClasses.join(', ') : 'All classes'}
+                {detail.eligibleSections.length ? ` (Sections: ${detail.eligibleSections.join(', ')})` : ''}
+              </div>
+            </div>
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">Meeting Details</h4>
+              <div style={{ fontSize: '0.84rem' }}><strong>Mode:</strong> {detail.meetingMode}</div>
+              <div style={{ fontSize: '0.84rem' }}><strong>Schedule:</strong> {detail.meetingSchedule || 'TBA'}</div>
+              <div style={{ fontSize: '0.84rem' }}><strong>Location:</strong> {detail.meetingLocation || 'TBA'}</div>
+              {detail.meetingDetails && <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{detail.meetingDetails}</div>}
+            </div>
+          </div>
+        )}
+
+        {wTab === 'MEMBERS' && (
+          <div className="cm-sa-section">
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (!addStudentId) return;
+              void apiRequest(`/school-admin/clubs/${detail.id}/memberships`, accessToken, {
+                method: 'POST', body: JSON.stringify({ studentId: addStudentId }),
+              }).then(() => { setAddStudentId(''); onNotify('Member enrolled', 'success'); return loadDetail(detail.id); })
+                .catch((err) => onNotify(err instanceof Error ? err.message : 'Failed', 'error'));
+            }} className="cm-sa-filters">
+              <select className="sa-select" style={{ maxWidth: 280 }} value={addStudentId} onChange={(e) => setAddStudentId(e.target.value)}>
+                <option value="">Select approved student to enroll…</option>
+                {students.map((s) => <option key={s.id} value={s.id}>{s.user.fullName || s.user.email} ({s.studentClass ?? '-'})</option>)}
+              </select>
+              <button type="submit" className="btn btn-primary sa-btn-sm">Enroll Student</button>
+            </form>
+            {approvedMembers.length === 0 ? (
+              <EmptyState title="No members yet" description="Approved students will appear here." />
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Class / Section</th><th>Joined</th><th>Action</th></tr></thead>
+                <tbody>
+                  {approvedMembers.map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.student.user.fullName || 'Student'}</td>
+                      <td>{m.student.studentClass || '—'} {m.student.section || ''}</td>
+                      <td>{formatDate(m.createdAt)}</td>
+                      <td><button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'REMOVED')}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {wTab === 'REQUESTS' && (
+          <div className="cm-sa-section">
+            {pendingReqs.length === 0 ? (
+              <EmptyState title="No pending requests" description="Student membership requests awaiting approval appear here." />
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Class</th><th>Requested</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {pendingReqs.map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.student.user.fullName || 'Student'}</td>
+                      <td>{m.student.studentClass || '—'} {m.student.section || ''}</td>
+                      <td>{formatDate(m.createdAt)}</td>
+                      <td>
+                        <div className="sa-actions">
+                          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'APPROVED')}>Approve</button>
+                          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'REJECTED')}>Reject</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {(wTab === 'SESSIONS' || wTab === 'ACTIVITIES') && (
+          <div className="cm-sa-section">
+            <h4 className="cm-sa-section-title">Schedule New {wTab === 'SESSIONS' ? 'Session' : 'Activity'}</h4>
+            <form onSubmit={(e) => void createSessionOrActivity(e, wTab === 'SESSIONS' ? 'SESSION' : 'ACTIVITY')} className="sa-form-grid">
+              <input className="sa-input" required placeholder="Title" value={sessionForm.title} onChange={(e) => setSessionForm((s) => ({ ...s, title: e.target.value }))} />
+              <input className="sa-input" type="date" required value={sessionForm.activityDate} onChange={(e) => setSessionForm((s) => ({ ...s, activityDate: e.target.value }))} />
+              <input className="sa-input" type="time" value={sessionForm.startTime} onChange={(e) => setSessionForm((s) => ({ ...s, startTime: e.target.value }))} />
+              <input className="sa-input" type="time" value={sessionForm.endTime} onChange={(e) => setSessionForm((s) => ({ ...s, endTime: e.target.value }))} />
+              <input className="sa-input" placeholder="Location" value={sessionForm.location} onChange={(e) => setSessionForm((s) => ({ ...s, location: e.target.value }))} />
+              <select className="sa-select" value={sessionForm.meetingMode} onChange={(e) => setSessionForm((s) => ({ ...s, meetingMode: e.target.value }))}>
+                <option value="IN_PERSON">In-person</option><option value="ONLINE">Online</option><option value="HYBRID">Hybrid</option>
+              </select>
+              <button type="submit" className="btn btn-primary sa-btn-sm">Schedule</button>
+            </form>
+            {(wTab === 'SESSIONS' ? sessions : activities).length === 0 ? (
+              <EmptyState title={`No ${wTab.toLowerCase()} yet`} description="Schedule sessions or workshops for club members." />
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Title</th><th>Date</th><th>Time</th><th>Mode / Location</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {(wTab === 'SESSIONS' ? sessions : activities).map((a) => (
+                    <tr key={a.id}>
+                      <td><strong>{a.title}</strong></td>
+                      <td>{formatDate(a.activityDate)}</td>
+                      <td>{a.startTime || '—'} {a.endTime ? `– ${a.endTime}` : ''}</td>
+                      <td>{a.meetingMode} · {a.location || 'TBA'}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                      <td>
+                        {a.status === 'SCHEDULED' && (
+                          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() =>
+                            void apiRequest(`/school-admin/clubs/activities/${a.id}`, accessToken, {
+                              method: 'PATCH', body: JSON.stringify({ status: 'CANCELLED' }),
+                            }).then(() => loadDetail(detail.id))
+                          }>Cancel</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {wTab === 'ANNOUNCEMENTS' && (
+          <form className="cm-sa-section" onSubmit={(e) => void publishAnnouncement(e)}>
+            <h4 className="cm-sa-section-title">Publish Club Announcement</h4>
+            <input className="sa-input" required placeholder="Announcement title" value={annForm.title} onChange={(e) => setAnnForm((a) => ({ ...a, title: e.target.value }))} />
+            <textarea className="sa-textarea" required placeholder="Message to club members…" value={annForm.description} onChange={(e) => setAnnForm((a) => ({ ...a, description: e.target.value }))} />
+            <div><button type="submit" className="btn btn-primary sa-btn-sm">Publish Announcement</button></div>
+          </form>
+        )}
+
+        {wTab === 'ATTENDANCE' && (
+          <div className="cm-sa-section">
+            {detail.activities.length === 0 ? (
+              <EmptyState title="No sessions available" description="Create a session first to record attendance." />
+            ) : (
+              <>
+                <select className="sa-select" style={{ maxWidth: 320 }} value={attActivity?.id ?? ''} onChange={(e) => setAttendanceActivityId(e.target.value)}>
+                  {detail.activities.map((a) => <option key={a.id} value={a.id}>{a.title} ({formatDate(a.activityDate)})</option>)}
+                </select>
+                {attActivity && approvedMembers.length > 0 && (
+                  <table className="sa-table">
+                    <thead><tr><th>Member</th><th>Current</th><th>Mark Attendance</th></tr></thead>
+                    <tbody>
+                      {approvedMembers.map((m) => {
+                        const existing = attActivity.attendances.find((at) => at.studentId === m.student.id);
+                        return (
+                          <tr key={m.id}>
+                            <td>{m.student.user.fullName || 'Student'}</td>
+                            <td>{existing ? <StatusBadge status={existing.status} /> : 'Unmarked'}</td>
+                            <td>
+                              <div className="sa-actions">
+                                <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void markAttendance(attActivity.id, m.student.id, 'PRESENT')}>Present</button>
+                                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void markAttendance(attActivity.id, m.student.id, 'ABSENT')}>Absent</button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {wTab === 'REPORTS' && (
+          <div className="cm-sa-kpis">
+            <div className="cm-sa-kpi teal"><div className="cm-sa-kpi-val">{approvedMembers.length}</div><div className="cm-sa-kpi-lbl">Approved Members</div></div>
+            <div className="cm-sa-kpi orange"><div className="cm-sa-kpi-val">{pendingReqs.length}</div><div className="cm-sa-kpi-lbl">Pending Requests</div></div>
+            <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{sessions.length}</div><div className="cm-sa-kpi-lbl">Total Sessions</div></div>
+            <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{activities.length}</div><div className="cm-sa-kpi-lbl">Activities</div></div>
+          </div>
+        )}
+
+        {wTab === 'SETTINGS' && (
+          <div className="cm-sa-section">
+            <h4 className="cm-sa-section-title">Club Status &amp; Lifecycle</h4>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void toggleStatus(detail)}>
+                {detail.status === 'ACTIVE' ? 'Deactivate Club' : 'Activate Club'}
+              </button>
+              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void removeClub(detail)}>
+                Delete Club
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---- MAIN CLUBS DIRECTORY ----
+  return (
+    <div className="sa-panel cm-sa-wrap">
+      <div className="cm-sa-kpis">
+        <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{summary.totalClubs}</div><div className="cm-sa-kpi-lbl">Total Clubs</div></div>
+        <div className="cm-sa-kpi teal"><div className="cm-sa-kpi-val">{summary.activeClubs}</div><div className="cm-sa-kpi-lbl">Active Clubs</div></div>
+        <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{summary.inactiveClubs}</div><div className="cm-sa-kpi-lbl">Inactive Clubs</div></div>
+        <div className="cm-sa-kpi teal"><div className="cm-sa-kpi-val">{summary.totalMembers}</div><div className="cm-sa-kpi-lbl">Total Members</div></div>
+        <div className="cm-sa-kpi orange"><div className="cm-sa-kpi-val">{summary.pendingRequests}</div><div className="cm-sa-kpi-lbl">Pending Requests</div></div>
+        <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{summary.upcomingSessions}</div><div className="cm-sa-kpi-lbl">Upcoming Sessions</div></div>
       </div>
 
-      {tab === 'ALL' &&
-        (clubs.length === 0 ? (
-          <EmptyState
-            title="No clubs created"
-            description="Create clubs, assign teacher coordinators, and manage student memberships."
-          />
-        ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Club</th>
-                  <th>Coordinator</th>
-                  <th>Members</th>
-                  <th>Activities</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clubs.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.name}</strong>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-                        {c.category} · {c.meetingSchedule ?? 'Schedule TBA'}
-                      </div>
-                    </td>
-                    <td>{c.coordinator?.user.fullName || c.coordinator?.user.email || 'Unassigned'}</td>
-                    <td>
-                      {c._count.memberships}
-                      {c.maxMembers ? ` / ${c.maxMembers}` : ''}
-                    </td>
-                    <td>{c._count.activities}</td>
-                    <td>
-                      <StatusBadge status={c.status} />
-                    </td>
-                    <td>
-                      <div className="sa-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary sa-btn-sm"
-                          onClick={() => setSelectedClub(c)}
-                        >
-                          Manage
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary sa-btn-sm"
-                          onClick={() =>
-                            void apiRequest(`/school-admin/clubs/${c.id}`, accessToken, {
-                              method: 'PATCH',
-                              body: JSON.stringify({
-                                status: c.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-                              }),
-                            }).then(() => load())
-                          }
-                        >
-                          {c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
+      <div className="cm-sa-filters" style={{ justifyContent: 'space-between' }}>
+        <div className="cm-sa-filters" style={{ flex: 1 }}>
+          <input className="sa-input" style={{ maxWidth: 240 }} placeholder="Search club name…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select className="sa-select" style={{ maxWidth: 160 }} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+            <option value="">All Categories</option>
+            {CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select className="sa-select" style={{ maxWidth: 180 }} value={coordFilter} onChange={(e) => setCoordFilter(e.target.value)}>
+            <option value="">All Coordinators</option>
+            {teachers.map((t) => <option key={t.id} value={t.id}>{t.user.fullName || t.user.email}</option>)}
+          </select>
+          <select className="sa-select" style={{ maxWidth: 140 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+          </select>
+          <select className="sa-select" style={{ maxWidth: 170 }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="">All Types</option>
+            <option value="OPEN">Open Membership</option><option value="APPROVAL_REQUIRED">Approval Required</option>
+          </select>
+        </div>
+        <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setShowCreate(true)}>+ Create Club</button>
+      </div>
 
-      {tab === 'PENDING_MEMBERS' &&
-        (memberships.length === 0 ? (
-          <EmptyState title="No memberships" description="Membership requests and enrolled students appear here." />
-        ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Club</th>
-                  <th>Student</th>
-                  <th>Status</th>
-                  <th>Requested</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {memberships.map((m) => (
-                  <tr key={m.id}>
-                    <td>{m.club.name}</td>
-                    <td>{m.student.user.fullName || m.student.user.email}</td>
-                    <td>
-                      <StatusBadge status={m.status} />
-                    </td>
-                    <td>{formatDate(m.createdAt)}</td>
-                    <td>
-                      <div className="sa-actions">
-                        {m.status === 'PENDING' && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-primary sa-btn-sm"
-                              onClick={() => void updateMembership(m.id, 'APPROVED')}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary sa-btn-sm"
-                              onClick={() => void updateMembership(m.id, 'REJECTED')}
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {m.status === 'APPROVED' && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary sa-btn-sm"
-                            onClick={() => void updateMembership(m.id, 'REMOVED')}
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
-
-      {tab === 'REPORTS' && (
+      {clubs.length === 0 ? (
+        <EmptyState title="No clubs found" description="Create clubs, assign approved teachers as coordinators, and connect students." />
+      ) : (
         <div className="sa-table-wrap">
           <table className="sa-table">
             <thead>
-              <tr>
-                <th>Club</th>
-                <th>Category</th>
-                <th>Members</th>
-                <th>Capacity</th>
-                <th>Activities</th>
-                <th>Status</th>
-              </tr>
+              <tr><th>Club</th><th>Coordinator</th><th>Type &amp; Eligibility</th><th>Members</th><th>Next Session</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {clubs.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.name}</td>
-                  <td>{c.category}</td>
-                  <td>{c._count.memberships}</td>
-                  <td>{c.maxMembers ?? 'Unlimited'}</td>
-                  <td>{c._count.activities}</td>
                   <td>
-                    <StatusBadge status={c.status} />
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      <div className="cm-sa-avatar">{c.name.slice(0, 2).toUpperCase()}</div>
+                      <div><strong>{c.name}</strong><div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{c.category}</div></div>
+                    </div>
+                  </td>
+                  <td>{c.coordinator?.user.fullName || c.coordinator?.user.email || 'Unassigned'}</td>
+                  <td style={{ fontSize: '0.78rem' }}>
+                    <div>{c.membershipType === 'OPEN' ? 'Open' : 'Approval Required'}</div>
+                    <div style={{ color: 'var(--muted)' }}>{c.eligibleClasses.length ? c.eligibleClasses.join(', ') : 'All classes'}</div>
+                  </td>
+                  <td>{c._count.memberships}{c.maxMembers ? ` / ${c.maxMembers}` : ' / ∞'}</td>
+                  <td style={{ fontSize: '0.78rem' }}>{c.nextSession ? `${c.nextSession.title} (${formatDate(c.nextSession.activityDate)})` : 'TBA'}</td>
+                  <td><StatusBadge status={c.status} /></td>
+                  <td>
+                    <div className="sa-actions">
+                      <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setActiveClubId(c.id)}>View Club</button>
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void toggleStatus(c)}>{c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button>
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void removeClub(c)}>Delete</button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -335,76 +669,93 @@ export function ClubsManagementView({
       )}
 
       {showCreate && (
-        <Modal title="Create Club" onClose={() => setShowCreate(false)}>
-          <form onSubmit={(e) => void createClub(e)} className="sa-form-grid">
-            <div className="sa-field">
-              <label>Club Name</label>
-              <input className="sa-input" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+        <Modal title="Create New Club" onClose={() => setShowCreate(false)}>
+          <form onSubmit={(e) => void createClub(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">A. Basic Information</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field"><label>Club Name *</label><input className="sa-input" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></div>
+                <div className="sa-field"><label>Category *</label><select className="sa-select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>{CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+              </div>
+              <div className="sa-field"><label>Description *</label><textarea className="sa-textarea" required value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></div>
+              <div className="sa-field">
+                <label>Cover Image (optional, PNG/JPG/WEBP)</label>
+                <input className="sa-input" type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => void uploadCover(e.target.files?.[0])} />
+                {coverPreview && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                    <img src={coverPreview} alt="Cover preview" style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8 }} />
+                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => { setCoverPreview(null); setForm((f) => ({ ...f, logoFileId: '' })); }}>Remove</button>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="sa-field">
-              <label>Category</label>
-              <input className="sa-input" required value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} />
-            </div>
-            <div className="sa-field">
-              <label>Coordinator (Teacher)</label>
-              <select className="sa-select" value={form.coordinatorId} onChange={(e) => setForm((f) => ({ ...f, coordinatorId: e.target.value }))}>
-                <option value="">Unassigned</option>
-                {teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.user.fullName || t.user.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sa-field">
-              <label>Max Members</label>
-              <input className="sa-input" type="number" min={1} value={form.maxMembers} onChange={(e) => setForm((f) => ({ ...f, maxMembers: e.target.value }))} />
-            </div>
-            <div className="sa-field">
-              <label>Meeting Schedule</label>
-              <input className="sa-input" placeholder="e.g. Fridays 3 PM" value={form.meetingSchedule} onChange={(e) => setForm((f) => ({ ...f, meetingSchedule: e.target.value }))} />
-            </div>
-            <div className="sa-field">
-              <label>Membership Type</label>
-              <select className="sa-select" value={form.membershipType} onChange={(e) => setForm((f) => ({ ...f, membershipType: e.target.value }))}>
-                <option value="APPROVAL_REQUIRED">Approval Required</option>
-                <option value="OPEN">Open</option>
-              </select>
-            </div>
-            <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
-              <label>Description</label>
-              <textarea className="sa-textarea" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <button type="submit" className="btn btn-primary sa-btn-sm">
-                Create Club
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
 
-      {selectedClub && (
-        <Modal title={`Manage: ${selectedClub.name}`} onClose={() => setSelectedClub(null)}>
-          <form onSubmit={(e) => void addMember(e)} className="sa-toolbar">
-            <select className="sa-select" value={memberStudentId} onChange={(e) => setMemberStudentId(e.target.value)} required>
-              <option value="">Select Approved Student</option>
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.user.fullName || s.user.email}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="btn btn-primary sa-btn-sm">
-              Add Student
-            </button>
-          </form>
-          <form onSubmit={(e) => void addActivity(e)} className="sa-form-grid">
-            <input className="sa-input" required placeholder="Activity title" value={activityTitle} onChange={(e) => setActivityTitle(e.target.value)} />
-            <input className="sa-input" type="datetime-local" required value={activityDate} onChange={(e) => setActivityDate(e.target.value)} />
-            <button type="submit" className="btn btn-secondary sa-btn-sm">
-              Schedule Activity
-            </button>
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">B. Coordinator &amp; Membership</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field">
+                  <label>Coordinator Teacher *</label>
+                  <select className="sa-select" required value={form.coordinatorId} onChange={(e) => setForm((f) => ({ ...f, coordinatorId: e.target.value }))}>
+                    <option value="">Select approved teacher…</option>
+                    {teachers.map((t) => <option key={t.id} value={t.id}>{t.user.fullName || t.user.email}</option>)}
+                  </select>
+                </div>
+                <div className="sa-field"><label>Max Members (blank = unlimited)</label><input className="sa-input" type="number" min={1} value={form.maxMembers} onChange={(e) => setForm((f) => ({ ...f, maxMembers: e.target.value }))} /></div>
+                <div className="sa-field">
+                  <label>Membership Type *</label>
+                  <select className="sa-select" value={form.membershipType} onChange={(e) => setForm((f) => ({ ...f, membershipType: e.target.value as 'OPEN' | 'APPROVAL_REQUIRED' }))}>
+                    <option value="OPEN">Open Membership</option>
+                    <option value="APPROVAL_REQUIRED">Approval Required</option>
+                  </select>
+                </div>
+              </div>
+              {academicOpts.classes.length > 0 && (
+                <div className="sa-field">
+                  <label>Eligible Classes</label>
+                  <div className="cm-sa-chips">
+                    {academicOpts.classes.map((cls) => (
+                      <button key={cls} type="button" className={`cm-sa-chip ${form.eligibleClasses.includes(cls) ? 'active' : ''}`} onClick={() => toggleArr('eligibleClasses', cls)}>{cls}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {availableSections.length > 0 && (
+                <div className="sa-field">
+                  <label>Eligible Sections (optional)</label>
+                  <div className="cm-sa-chips">
+                    {availableSections.map((sec) => (
+                      <button key={sec} type="button" className={`cm-sa-chip ${form.eligibleSections.includes(sec) ? 'active' : ''}`} onClick={() => toggleArr('eligibleSections', sec)}>{sec}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">C. Meeting Information &amp; Status</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field"><label>Schedule</label><input className="sa-input" placeholder="e.g. Fridays 3:30 PM" value={form.meetingSchedule} onChange={(e) => setForm((f) => ({ ...f, meetingSchedule: e.target.value }))} /></div>
+                <div className="sa-field"><label>Location</label><input className="sa-input" placeholder="e.g. Robotics Lab" value={form.meetingLocation} onChange={(e) => setForm((f) => ({ ...f, meetingLocation: e.target.value }))} /></div>
+                <div className="sa-field">
+                  <label>Meeting Mode</label>
+                  <select className="sa-select" value={form.meetingMode} onChange={(e) => setForm((f) => ({ ...f, meetingMode: e.target.value }))}>
+                    <option value="IN_PERSON">In-person</option><option value="ONLINE">Online</option><option value="HYBRID">Hybrid</option>
+                  </select>
+                </div>
+                <div className="sa-field">
+                  <label>Status</label>
+                  <select className="sa-select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'ACTIVE' | 'INACTIVE' }))}>
+                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
+              </div>
+              <div className="sa-field"><label>Meeting Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setShowCreate(false)}>Cancel</button>
+              <button type="submit" className="btn btn-primary sa-btn-sm" disabled={saving}>{saving ? 'Creating…' : 'Create Club'}</button>
+            </div>
           </form>
         </Modal>
       )}

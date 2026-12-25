@@ -9,6 +9,7 @@ import {
   AccountStatus,
   ConsentStatus,
   ConsentType,
+  InboxMessageCategory,
   ReferenceMatchStatus,
   SchoolStatus,
   StudentStatus,
@@ -16,6 +17,9 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { EmailService } from '../email/email.service';
+import { InboxService } from '../notifications/inbox.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RegisterDto } from './dto/register.dto';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -47,6 +51,9 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly passwordService: PasswordService,
     private readonly tokenService: TokenService,
+    private readonly emailService: EmailService,
+    private readonly notifications: NotificationsService,
+    private readonly inbox: InboxService,
   ) {}
 
   async register(dto: RegisterDto): Promise<{
@@ -103,7 +110,7 @@ export class AuthService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email: normalizedEmail,
@@ -213,6 +220,7 @@ export class AuthService {
             code: teacherSchool.code,
             status: SchoolStatus.APPROVED,
           },
+          _teacherId: createdTeacher.id,
         };
       }
 
@@ -319,6 +327,72 @@ export class AuthService {
 
       return { user };
     });
+
+    // Post-commit teacher registration email, notification & inbox message (outside DB transaction).
+    if (role === UserRole.TEACHER && teacherSchool && result.user) {
+      const teacherRefId =
+        '_teacherId' in result && typeof result._teacherId === 'string'
+          ? result._teacherId
+          : result.user.id;
+      const teacherName = dto.fullName?.trim() || normalizedEmail;
+
+      await Promise.allSettled([
+        this.notifications.create({
+          schoolId: teacherSchool.id,
+          recipientId: result.user.id,
+          type: 'TEACHER_REGISTRATION_SUBMITTED',
+          title: 'Registration Received',
+          message: `Your teacher registration at ${teacherSchool.name} has been received and is awaiting school admin review.`,
+          entityType: 'TeacherProfile',
+          entityId: teacherRefId,
+          actionUrl: '/teacher/inbox',
+        }),
+        this.inbox.create({
+          idempotencyKey: `teacher-reg-inbox:${teacherRefId}`,
+          schoolId: teacherSchool.id,
+          recipientId: result.user.id,
+          senderName: 'Skiilskuul Registration',
+          category: InboxMessageCategory.REGISTRATION,
+          subject: 'Your Skiilskuul Teacher Registration Has Been Received',
+          body: [
+            `Hello ${teacherName},`,
+            '',
+            'Thank you for registering with Skiilskuul.',
+            '',
+            `Your teacher registration has been successfully submitted to ${teacherSchool.name} (${teacherSchool.code}).`,
+            dto.employeeId?.trim() ? `Employee ID: ${dto.employeeId.trim()}` : null,
+            `Reference ID: ${teacherRefId.slice(0, 8).toUpperCase()}`,
+            'Current Status: Pending Review',
+            '',
+            'Your registration is currently awaiting review by the school administration.',
+            'You will receive another email and Inbox message when your application is approved or rejected.',
+            '',
+            'Thank you for joining Skiilskuul.',
+          ]
+            .filter((line): line is string => line !== null)
+            .join('\n'),
+          relatedEntityType: 'TeacherProfile',
+          relatedEntityId: teacherRefId,
+          isImportant: true,
+        }),
+        this.emailService.queueAndSend({
+          idempotencyKey: `teacher-reg-email:${teacherRefId}`,
+          recipientEmail: normalizedEmail,
+          recipientUserId: result.user.id,
+          schoolId: teacherSchool.id,
+          template: 'TEACHER_REGISTERED',
+          payload: {
+            applicantName: teacherName,
+            recipientEmail: normalizedEmail,
+            schoolName: teacherSchool.name,
+            schoolCode: teacherSchool.code,
+            referenceId: teacherRefId.slice(0, 8).toUpperCase(),
+          },
+        }),
+      ]);
+    }
+
+    return result.school ? { user: result.user, school: result.school } : { user: result.user };
   }
 
   async login(email: string, password: string, metadata: SessionMetadata): Promise<LoginResult> {
@@ -551,16 +625,177 @@ export class AuthService {
     });
   }
 
-  async getCurrentUser(userId: string): Promise<AuthenticatedUser> {
+  async getCurrentUser(userId: string): Promise<
+    AuthenticatedUser & {
+      fullName?: string | null;
+      school?: { id: string; name: string; code: string; status: SchoolStatus } | null;
+    }
+  > {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, status: true, role: true },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        status: true,
+        role: true,
+        schools: {
+          take: 1,
+          select: { id: true, name: true, code: true, status: true },
+        },
+        teacherProfile: {
+          select: { school: { select: { id: true, name: true, code: true, status: true } } },
+        },
+        studentProfile: {
+          select: { school: { select: { id: true, name: true, code: true, status: true } } },
+        },
+      },
     });
 
     if (!user || user.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException('Unauthorized');
     }
 
-    return user;
+    const school =
+      user.schools?.[0] ?? user.teacherProfile?.school ?? user.studentProfile?.school ?? null;
+
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      status: user.status,
+      role: user.role,
+      school,
+    };
+  }
+
+  private parseUserAgent(ua: string | null | undefined): {
+    deviceType: string;
+    browser: string;
+    os: string;
+  } {
+    if (!ua) return { deviceType: 'Unknown', browser: 'Unknown Browser', os: 'Unknown OS' };
+    const isMobile = /Mobile|Android|iPhone|iPad/i.test(ua);
+    const deviceType = /iPad|Tablet/i.test(ua) ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop';
+    const browser = /Edg\//i.test(ua)
+      ? 'Microsoft Edge'
+      : /Chrome\//i.test(ua) && !/Chromium/i.test(ua)
+        ? 'Google Chrome'
+        : /Firefox\//i.test(ua)
+          ? 'Mozilla Firefox'
+          : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+            ? 'Safari'
+            : /curl|node|PowerShell/i.test(ua)
+              ? 'API Client'
+              : 'Web Browser';
+    const os = /Windows/i.test(ua)
+      ? 'Windows'
+      : /iPhone|iPad|iOS/i.test(ua)
+        ? 'iOS'
+        : /Android/i.test(ua)
+          ? 'Android'
+          : /Mac OS X|Macintosh/i.test(ua)
+            ? 'macOS'
+            : /Linux/i.test(ua)
+              ? 'Linux'
+              : 'Unknown OS';
+    return { deviceType, browser, os };
+  }
+
+  private maskIp(ip: string | null | undefined): string | null {
+    if (!ip) return null;
+    const clean = ip.replace(/^::ffff:/, '');
+    const parts = clean.split('.');
+    if (parts.length === 4) {
+      return `${parts[0]}.${parts[1]}.${parts[2]}.xxx`;
+    }
+    return clean.length > 12 ? `${clean.slice(0, 12)}…` : clean;
+  }
+
+  async listSessions(userId: string, rawCurrentRefreshToken?: string) {
+    const now = new Date();
+    const currentHash = rawCurrentRefreshToken
+      ? this.tokenService.hashRefreshToken(rawCurrentRefreshToken)
+      : null;
+
+    const allSessions = await this.prisma.refreshSession.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        id: true,
+        familyId: true,
+        tokenHash: true,
+        userAgent: true,
+        ipAddress: true,
+        expiresAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+    });
+
+    const formatted = allSessions.map((s) => {
+      const parsed = this.parseUserAgent(s.userAgent);
+      const isActive = s.revokedAt === null && s.expiresAt > now;
+      const isCurrent = currentHash !== null && s.tokenHash === currentHash;
+      return {
+        id: s.id,
+        deviceType: parsed.deviceType,
+        browser: parsed.browser,
+        os: parsed.os,
+        ipAddress: this.maskIp(s.ipAddress),
+        createdAt: s.createdAt,
+        expiresAt: s.expiresAt,
+        revokedAt: s.revokedAt,
+        status: isActive ? 'ACTIVE' : s.revokedAt ? 'REVOKED' : 'EXPIRED',
+        isCurrent,
+      };
+    });
+
+    return {
+      activeSessions: formatted.filter((s) => s.status === 'ACTIVE'),
+      recentHistory: formatted.slice(0, 15),
+    };
+  }
+
+  async revokeSessionById(userId: string, sessionId: string) {
+    const session = await this.prisma.refreshSession.findFirst({
+      where: { id: sessionId, userId },
+      select: { id: true, familyId: true, revokedAt: true },
+    });
+    if (!session) {
+      throw new UnauthorizedException('Session not found');
+    }
+    if (!session.revokedAt) {
+      await this.prisma.refreshSession.updateMany({
+        where: { familyId: session.familyId, userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return { revoked: true };
+  }
+
+  async revokeOtherSessions(userId: string, rawCurrentRefreshToken?: string) {
+    if (!rawCurrentRefreshToken) {
+      const res = await this.prisma.refreshSession.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return { revokedCount: res.count };
+    }
+    const currentHash = this.tokenService.hashRefreshToken(rawCurrentRefreshToken);
+    const current = await this.prisma.refreshSession.findUnique({
+      where: { tokenHash: currentHash },
+      select: { familyId: true },
+    });
+    const res = await this.prisma.refreshSession.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+        ...(current ? { NOT: { familyId: current.familyId } } : {}),
+      },
+      data: { revokedAt: new Date() },
+    });
+    return { revokedCount: res.count };
   }
 }

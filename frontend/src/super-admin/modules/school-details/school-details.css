@@ -1,0 +1,309 @@
+/* =====================================================================
+   Skiilskuul Super Admin — Spacious School Details Workspace
+   Strictly follows locked palette:
+     Blue Grey #2F4454 | Dark Teal #1C3334 | Dusty Pink #DA7B93
+     Teal #376E6F      | Deep Burgundy #2E151B (selective emphasis)
+   ===================================================================== */
+
+.sd-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  animation: sdFadeIn 200ms ease;
+}
+
+@keyframes sdFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Header Card */
+.sd-header {
+  border-radius: 22px;
+  padding: 20px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(60% 100% at 92% 0%, rgba(218, 123, 147, 0.16) 0%, transparent 58%),
+    linear-gradient(140deg, rgba(47, 68, 84, 0.85) 0%, rgba(28, 51, 52, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 36px -16px rgba(5, 13, 16, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sd-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sd-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 30, 33, 0.55);
+  color: #E2EEF0;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+.sd-back-btn:hover { background: rgba(55, 110, 111, 0.42); border-color: rgba(218, 123, 147, 0.45); color: #FFFFFF; }
+
+.sd-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sd-identity-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sd-emblem {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #E28B9F 0%, #B85C75 100%);
+  color: #FFFFFF;
+  font-size: 1.3rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 24px -8px rgba(218, 123, 147, 0.45);
+}
+
+.sd-title-block { min-width: 0; }
+.sd-school-name {
+  margin: 0;
+  font-size: clamp(1.28rem, 2.2vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #FFFFFF;
+  line-height: 1.15;
+}
+
+.sd-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.sd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(16, 30, 33, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #D7E7EA;
+}
+
+.sd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 8 Interactive Summary Stat Cards */
+.sd-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sd-stat-card {
+  border-radius: 16px;
+  padding: 13px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, rgba(28, 51, 52, 0.78) 0%, rgba(22, 42, 46, 0.88) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: #FFFFFF;
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+.sd-stat-card:hover { transform: translateY(-2px); border-color: rgba(218, 123, 147, 0.5); }
+.sd-stat-card.accent-pink { background: linear-gradient(145deg, rgba(218, 123, 147, 0.24) 0%, rgba(46, 21, 27, 0.55) 100%); border-color: rgba(218, 123, 147, 0.34); }
+.sd-stat-card.accent-teal { background: linear-gradient(145deg, rgba(55, 110, 111, 0.42) 0%, rgba(28, 51, 52, 0.85) 100%); border-color: rgba(142, 212, 204, 0.22); }
+.sd-stat-card.active-stat { border-color: #DA7B93; box-shadow: 0 0 0 2px rgba(218, 123, 147, 0.24); }
+
+.sd-stat-label { font-size: 0.72rem; font-weight: 600; color: #BFD4D7; }
+.sd-stat-val { font-size: 1.4rem; font-weight: 800; line-height: 1.1; margin-top: 2px; color: #FFFFFF; }
+.sd-stat-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #E7F2F3;
+  flex-shrink: 0;
+}
+
+/* 12-Tab Horizontal Scrollable Nav Bar */
+.sd-tabs-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 38, 41, 0.72);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.sd-tabs-bar::-webkit-scrollbar { height: 5px; }
+.sd-tabs-bar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+
+.sd-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #BFD4D7;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+.sd-tab-btn:hover { background: rgba(255, 255, 255, 0.07); color: #FFFFFF; }
+.sd-tab-btn.active {
+  background: linear-gradient(90deg, #D97E95 0%, #CA6D85 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 6px 14px -6px rgba(218, 123, 147, 0.5);
+}
+
+.sd-tab-count {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Info Cards */
+.sd-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sd-info-card {
+  border-radius: 16px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(16, 32, 35, 0.56);
+}
+.sd-info-card-title {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #DA7B93;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.sd-kv-list { display: flex; flex-direction: column; gap: 9px; }
+.sd-kv {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 0.83rem;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.sd-kv:last-child { border-bottom: none; padding-bottom: 0; }
+.sd-kv-k { color: #9DB7BB; font-weight: 600; }
+.sd-kv-v { color: #F4F8F8; font-weight: 500; word-break: break-word; }
+
+/* Progress Stepper on Overview */
+.sd-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.sd-step {
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(16, 32, 35, 0.48);
+  font-size: 0.78rem;
+}
+.sd-step.done { border-color: rgba(142, 212, 204, 0.42); background: rgba(55, 110, 111, 0.34); }
+.sd-step.current { border-color: rgba(218, 123, 147, 0.65); background: rgba(218, 123, 147, 0.18); }
+.sd-step-num { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #9BB5B9; }
+.sd-step-title { font-weight: 700; color: #FFFFFF; margin-top: 2px; }
+
+/* Club Card Grid */
+.sd-club-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.sd-club-card {
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 32, 35, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Responsive */
+@media (max-width: 1180px) {
+  .sd-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sd-club-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sd-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 780px) {
+  .sd-info-grid { grid-template-columns: 1fr; }
+  .sd-club-grid { grid-template-columns: 1fr; }
+  .sd-kv { grid-template-columns: 1fr; gap: 2px; }
+  .sd-header { padding: 16px; }
+}
+
+@media (max-width: 520px) {
+  .sd-stats-grid { grid-template-columns: 1fr; }
+  .sd-progress { grid-template-columns: 1fr; }
+}

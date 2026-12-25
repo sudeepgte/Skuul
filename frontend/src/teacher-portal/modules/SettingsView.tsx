@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
-import { StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { StatusBadge } from '../../school-admin/components/ui';
+import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 
 interface SettingsData {
   profile: {
@@ -24,9 +25,11 @@ interface SettingsData {
 export function SettingsView({
   accessToken,
   onNotify,
+  onSignOut,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  onSignOut?: () => void;
 }) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [fullName, setFullName] = useState('');
@@ -80,16 +83,6 @@ export function SettingsView({
     }
   }
 
-  async function revoke(id: string) {
-    try {
-      await apiRequest(`/teacher-portal/settings/sessions/${id}`, accessToken, { method: 'DELETE' });
-      onNotify('Session revoked', 'success');
-      await load();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to revoke session', 'error');
-    }
-  }
-
   if (!data) return <div className="sa-panel">Loading settings...</div>;
 
   return (
@@ -138,22 +131,11 @@ export function SettingsView({
         <div><button type="submit" className="btn btn-primary sa-btn-sm">Update Password</button></div>
       </form>
 
-      <div className="sa-panel">
-        <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Active Sessions ({data.sessions.length})</h3>
-        <table className="sa-table">
-          <thead><tr><th>Device / Agent</th><th>IP</th><th>Started</th><th>Action</th></tr></thead>
-          <tbody>
-            {data.sessions.map((s) => (
-              <tr key={s.id}>
-                <td>{s.userAgent?.slice(0, 60) || 'Browser'}</td>
-                <td>{s.ipAddress || '—'}</td>
-                <td>{formatDate(s.createdAt)}</td>
-                <td><button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void revoke(s.id)}>Revoke</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ActiveSessionsPanel
+        accessToken={accessToken}
+        onNotify={onNotify}
+        onSignedOutEverywhere={onSignOut}
+      />
     </div>
   );
 }

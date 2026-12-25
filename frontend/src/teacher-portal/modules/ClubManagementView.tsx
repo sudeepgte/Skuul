@@ -117,6 +117,21 @@ export function ClubManagementView({
     }
   }
 
+  async function reviewMembership(membershipId: string, status: 'APPROVED' | 'REJECTED') {
+    if (!selected) return;
+    try {
+      await apiRequest(`/teacher-portal/clubs/${selected.club.id}/memberships/${membershipId}`, accessToken, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      onNotify(`Membership ${status.toLowerCase()}`, 'success');
+      await openClub(selected.club.id);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update membership', 'error');
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="sa-panel">
@@ -194,7 +209,12 @@ export function ClubManagementView({
                       <td>{m.student.studentClass}{m.student.section ? `-${m.student.section}` : ''}</td>
                       <td><StatusBadge status={m.status} /></td>
                       <td>
-                        {latestAct && m.status === 'APPROVED' ? (
+                        {m.status === 'PENDING' ? (
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'APPROVED')}>Approve</button>
+                            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'REJECTED')}>Reject</button>
+                          </div>
+                        ) : latestAct && m.status === 'APPROVED' ? (
                           <div style={{ display: 'flex', gap: 6 }}>
                             <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void markPresent(latestAct.id, m.student.id, 'PRESENT')}>Present</button>
                             <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void markPresent(latestAct.id, m.student.id, 'ABSENT')}>Absent</button>

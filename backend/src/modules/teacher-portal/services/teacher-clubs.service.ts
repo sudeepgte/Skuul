@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { ClubActivityStatus, ClubMembershipStatus } from '@prisma/client';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ClubActivityStatus, ClubMembershipStatus, ClubStatus } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
@@ -214,5 +214,73 @@ export class TeacherClubsService {
     });
 
     return { recordedCount: saved.length, records: saved };
+  }
+
+  async reviewMembership(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    clubId: string,
+    membershipId: string,
+    status: 'APPROVED' | 'REJECTED',
+    remarks?: string,
+  ) {
+    const club = await this.scope.assertClubCoordinator(teacher, clubId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.clubMembership.findFirst({
+        where: { id: membershipId, clubId: club.id, schoolId: teacher.schoolId },
+        include: { student: { select: { userId: true } } },
+      });
+      if (!existing) throw new NotFoundException('Membership request not found for this club');
+
+      if (status === 'APPROVED') {
+        if (club.status !== ClubStatus.ACTIVE) {
+          throw new BadRequestException('Cannot approve membership for an inactive club');
+        }
+        if (club.maxMembers) {
+          const count = await tx.clubMembership.count({
+            where: { clubId: club.id, status: ClubMembershipStatus.APPROVED },
+          });
+          if (count >= club.maxMembers && existing.status !== ClubMembershipStatus.APPROVED) {
+            throw new BadRequestException('Club has reached maximum member capacity');
+          }
+        }
+      }
+
+      const updated = await tx.clubMembership.update({
+        where: { id: membershipId },
+        data: {
+          status: status as ClubMembershipStatus,
+          remarks: remarks?.trim() || null,
+          reviewedById: actor.id,
+          reviewedAt: new Date(),
+        },
+      });
+      return { existing, updated };
+    });
+
+    await this.notifications.create({
+      schoolId: teacher.schoolId,
+      recipientId: result.existing.student.userId,
+      type: `CLUB_MEMBERSHIP_${status}`,
+      title: `Club Membership ${status}: ${club.name}`,
+      message: remarks?.trim()
+        ? `Coordinator remarks: ${remarks.trim()}`
+        : `Your membership request for "${club.name}" has been ${status.toLowerCase()}.`,
+      entityType: 'ClubMembership',
+      entityId: membershipId,
+    });
+
+    await this.audit.log({
+      schoolId: teacher.schoolId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: `TEACHER_CLUB_MEMBERSHIP_${status}`,
+      entityType: 'ClubMembership',
+      entityId: membershipId,
+      summary: `Coordinator set membership status to ${status} for "${club.name}"`,
+    });
+
+    return result.updated;
   }
 }

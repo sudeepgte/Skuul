@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, PaginationBar, StatusBadge, formatDate } from '../components/ui';
+import { TeacherProfileModal } from '../components/TeacherProfileModal';
 import type { BulkImportJob, Pagination, TeacherAssignment, TeacherRecord } from '../types';
 
 type Tab = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ASSIGNMENTS' | 'INVITATIONS' | 'BULK_UPLOAD';
@@ -726,23 +727,15 @@ export function TeacherManagementView({
       )}
 
       {detailTeacher && (
-        <Modal title={`Teacher: ${detailTeacher.user.fullName || detailTeacher.user.email}`} onClose={() => setDetailTeacher(null)}>
-          <div className="sa-grid-2" style={{ fontSize: '0.88rem' }}>
-            <div><strong>Email:</strong> {detailTeacher.user.email}</div>
-            <div><strong>Employee ID:</strong> {detailTeacher.employeeId || '-'}</div>
-            <div><strong>Mobile:</strong> {detailTeacher.mobileNumber || '-'}</div>
-            <div><strong>Department:</strong> {detailTeacher.department || '-'}</div>
-            <div><strong>Subject:</strong> {detailTeacher.subject || '-'}</div>
-            <div><strong>Qualification:</strong> {detailTeacher.qualification || '-'}</div>
-            <div><strong>Designation:</strong> {detailTeacher.designation || '-'}</div>
-            <div><strong>Experience:</strong> {detailTeacher.experience || '-'}</div>
-          </div>
-          {detailTeacher.rejectionReason && (
-            <div className="alert alert-error" style={{ marginTop: 12 }}>
-              Rejection reason: {detailTeacher.rejectionReason}
-            </div>
-          )}
-        </Modal>
+        <TeacherProfileModal
+          teacher={detailTeacher}
+          accessToken={accessToken}
+          onClose={() => setDetailTeacher(null)}
+          onChanged={async () => {
+            await loadTeachers(pagination.page);
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {rejectModal && (

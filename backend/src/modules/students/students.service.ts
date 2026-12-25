@@ -113,15 +113,62 @@ export class StudentsService {
     const student = await this.prisma.studentProfile.findFirst({
       where: { id: studentId, schoolId },
       include: {
-        user: { select: { id: true, email: true, fullName: true, status: true, createdAt: true } },
-        consents: {
+        user: {
           select: {
             id: true,
+            email: true,
+            fullName: true,
+            mobileNumber: true,
+            profilePictureFileId: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            sessions: {
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+              select: { createdAt: true },
+            },
+          },
+        },
+        school: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            registrationNumber: true,
+            board: true,
+            city: true,
+            state: true,
+            status: true,
+          },
+        },
+        consents: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            parentName: true,
+            parentContact: true,
             consentType: true,
             status: true,
             consentVersion: true,
+            consentSource: true,
             submittedAt: true,
             withdrawnAt: true,
+            createdAt: true,
+            updatedAt: true,
+            history: {
+              orderBy: { recordedAt: 'desc' },
+              take: 10,
+              select: {
+                id: true,
+                previousStatus: true,
+                newStatus: true,
+                action: true,
+                actorRole: true,
+                notes: true,
+                recordedAt: true,
+              },
+            },
           },
         },
         clubMemberships: {
@@ -136,7 +183,41 @@ export class StudentsService {
     if (!student) {
       throw new NotFoundException('Student not found in your school');
     }
-    return student;
+
+    const [reviewer, activityHistory] = await Promise.all([
+      student.reviewedById
+        ? this.prisma.user.findUnique({
+            where: { id: student.reviewedById },
+            select: { id: true, fullName: true, email: true, role: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.schoolAuditLog.findMany({
+        where: {
+          schoolId,
+          entityId: student.id,
+          entityType: { in: ['StudentProfile', 'Student'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+        select: {
+          id: true,
+          actorEmail: true,
+          actorRole: true,
+          action: true,
+          summary: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const { sessions, ...safeUser } = student.user;
+    return {
+      ...student,
+      user: safeUser,
+      lastLoginAt: sessions[0]?.createdAt ?? null,
+      reviewer,
+      activityHistory,
+    };
   }
 
   async updateStudentStatus(

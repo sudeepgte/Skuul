@@ -32,6 +32,29 @@ export class StudentActivitiesService {
 
   // ---- Module 6: Communities (School Clubs) ----
 
+  private isStudentClubEligible(
+    student: StudentContext,
+    club: { eligibleClasses: string[]; eligibleSections: string[] },
+  ): boolean {
+    const classOk =
+      club.eligibleClasses.length === 0 ||
+      Boolean(
+        student.studentClass &&
+          club.eligibleClasses.some(
+            (cls) => cls.trim().toLowerCase() === student.studentClass!.trim().toLowerCase(),
+          ),
+      );
+    const sectionOk =
+      club.eligibleSections.length === 0 ||
+      Boolean(
+        student.section &&
+          club.eligibleSections.some(
+            (sec) => sec.trim().toLowerCase() === student.section!.trim().toLowerCase(),
+          ),
+      );
+    return classOk && sectionOk;
+  }
+
   async listCommunities(student: StudentContext) {
     const clubs = await this.prisma.schoolClub.findMany({
       where: { schoolId: student.school.id, status: ClubStatus.ACTIVE },
@@ -50,9 +73,7 @@ export class StudentActivitiesService {
 
     return {
       communities: clubs.map((c) => {
-        const isEligible =
-          c.eligibleClasses.length === 0 ||
-          (student.studentClass ? c.eligibleClasses.includes(student.studentClass) : true);
+        const isEligible = this.isStudentClubEligible(student, c);
         return {
           id: c.id,
           name: c.name,
@@ -60,16 +81,156 @@ export class StudentActivitiesService {
           description: c.description,
           coordinatorName: c.coordinator?.user.fullName || null,
           eligibleClasses: c.eligibleClasses,
+          eligibleSections: c.eligibleSections,
           isEligible,
           memberCount: c._count.memberships,
           maxMembers: c.maxMembers,
           meetingSchedule: c.meetingSchedule,
           meetingLocation: c.meetingLocation,
+          meetingMode: c.meetingMode,
+          meetingDetails: c.meetingDetails,
           membershipType: c.membershipType,
           membershipStatus: c.memberships[0]?.status ?? null,
           upcomingActivities: c.activities,
         };
       }),
+    };
+  }
+
+  async getCommunityDetail(student: StudentContext, clubId: string) {
+    const club = await this.prisma.schoolClub.findFirst({
+      where: { id: clubId, schoolId: student.school.id, status: ClubStatus.ACTIVE },
+      include: {
+        coordinator: {
+          include: { user: { select: { fullName: true } } },
+        },
+        _count: {
+          select: {
+            memberships: { where: { status: ClubMembershipStatus.APPROVED } },
+            activities: true,
+          },
+        },
+        memberships: {
+          where: { status: ClubMembershipStatus.APPROVED },
+          include: {
+            student: {
+              select: {
+                id: true,
+                studentClass: true,
+                section: true,
+                user: { select: { fullName: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 100,
+        },
+        activities: {
+          orderBy: { activityDate: 'desc' },
+          take: 40,
+          include: {
+            attendances: {
+              where: { studentId: student.id },
+              select: { status: true },
+            },
+          },
+        },
+      },
+    });
+    if (!club) throw new NotFoundException('Club not found in your school');
+
+    const [myMembership, announcements, clubAchievements] = await Promise.all([
+      this.prisma.clubMembership.findUnique({
+        where: { clubId_studentId: { clubId, studentId: student.id } },
+        select: { status: true, createdAt: true },
+      }),
+      this.prisma.schoolAnnouncement.findMany({
+        where: {
+          schoolId: student.school.id,
+          status: 'PUBLISHED',
+          targetAudience: { in: ['ALL', 'STUDENTS'] },
+        },
+        orderBy: { publishedAt: 'desc' },
+        take: 12,
+        select: { id: true, title: true, description: true, priority: true, publishedAt: true },
+      }),
+      this.prisma.achievement.findMany({
+        where: {
+          schoolId: student.school.id,
+          category: 'CLUB',
+          status: 'VERIFIED',
+        },
+        orderBy: { achievementDate: 'desc' },
+        take: 15,
+        select: {
+          id: true,
+          title: true,
+          achievementDate: true,
+          student: { select: { user: { select: { fullName: true } } } },
+        },
+      }),
+    ]);
+
+    const isEligible = this.isStudentClubEligible(student, club);
+
+    const attendedCount = club.activities.filter(
+      (a) => a.attendances[0]?.status === 'PRESENT',
+    ).length;
+
+    return {
+      id: club.id,
+      name: club.name,
+      category: club.category,
+      description: club.description,
+      schoolName: student.school.name,
+      coordinator: club.coordinator
+        ? {
+            name: club.coordinator.user.fullName || 'Teacher Coordinator',
+            department: club.coordinator.department,
+            subject: club.coordinator.subject,
+          }
+        : null,
+      eligibleClasses: club.eligibleClasses,
+      eligibleSections: club.eligibleSections,
+      isEligible,
+      memberCount: club._count.memberships,
+      maxMembers: club.maxMembers,
+      meetingSchedule: club.meetingSchedule,
+      meetingLocation: club.meetingLocation,
+      meetingMode: club.meetingMode,
+      meetingDetails: club.meetingDetails,
+      membershipType: club.membershipType,
+      membershipStatus: myMembership?.status ?? null,
+      activities: club.activities.map((a) => ({
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        activityDate: a.activityDate,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        location: a.location,
+        status: a.status,
+        myAttendance: a.attendances[0]?.status ?? null,
+      })),
+      members: club.memberships.map((m) => ({
+        id: m.student.id,
+        fullName: m.student.user.fullName || 'Student',
+        classLabel: m.student.studentClass
+          ? `${m.student.studentClass}${m.student.section ? `-${m.student.section}` : ''}`
+          : null,
+      })),
+      announcements,
+      achievements: clubAchievements.map((ach) => ({
+        id: ach.id,
+        title: ach.title,
+        achievementDate: ach.achievementDate,
+        studentName: ach.student.user.fullName || 'Student',
+      })),
+      myStats: {
+        totalActivities: club._count.activities,
+        attendedCount,
+        achievementsCount: clubAchievements.length,
+      },
     };
   }
 
@@ -82,11 +243,8 @@ export class StudentActivitiesService {
     });
     if (!club) throw new NotFoundException('Club not found in your school');
 
-    if (
-      club.eligibleClasses.length > 0 &&
-      (!student.studentClass || !club.eligibleClasses.includes(student.studentClass))
-    ) {
-      throw new ForbiddenException('Your class is not eligible to join this club');
+    if (!this.isStudentClubEligible(student, club)) {
+      throw new ForbiddenException('Your class or section is not eligible to join this club');
     }
 
     if (club.maxMembers && club._count.memberships >= club.maxMembers) {

@@ -1,6 +1,7 @@
 import {
   AchievementCategory,
   ConversationType,
+  ProjectStatus,
   SpecialExperienceType,
   VisibilityScope,
 } from '@prisma/client';
@@ -35,6 +36,22 @@ export class UpdateStudentInterestsDto {
 
 export class AddStudentSkillDto {
   @IsString() @MinLength(1) @MaxLength(100) name!: string;
+  @IsOptional() @IsString() @MaxLength(60) category?: string;
+  @IsOptional() @IsString() @MaxLength(30) proficiencyLevel?: string;
+  @IsOptional() @IsString() @MaxLength(500) description?: string;
+  @IsOptional() @IsUUID() evidenceFileId?: string;
+}
+
+export class UpdateStudentSkillDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(100) name?: string;
+  @IsOptional() @IsString() @MaxLength(60) category?: string;
+  @IsOptional() @IsString() @MaxLength(30) proficiencyLevel?: string;
+  @IsOptional() @IsString() @MaxLength(500) description?: string;
+  @IsOptional() @IsUUID() evidenceFileId?: string;
+}
+
+export class RequestSkillVerificationDto {
+  @IsOptional() @IsUUID() evidenceFileId?: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
 }
 
@@ -45,6 +62,24 @@ export class CreateStudentProjectDto {
   @IsOptional() @IsArray() @IsString({ each: true }) skillsUsed?: string[];
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) mediaFileIds?: string[];
   @IsOptional() @IsString() @MaxLength(500) externalUrl?: string;
+  @IsOptional() @IsString() @MaxLength(500) githubUrl?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) teamMembers?: string[];
+  @IsOptional() @IsString() completedAt?: string;
+  @IsOptional() @IsEnum(ProjectStatus) status?: ProjectStatus;
+  @IsOptional() @IsEnum(VisibilityScope) visibility?: VisibilityScope;
+}
+
+export class UpdateStudentProjectDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(200) title?: string;
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(80) category?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) skillsUsed?: string[];
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) mediaFileIds?: string[];
+  @IsOptional() @IsString() @MaxLength(500) externalUrl?: string;
+  @IsOptional() @IsString() @MaxLength(500) githubUrl?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) teamMembers?: string[];
+  @IsOptional() @IsString() completedAt?: string;
+  @IsOptional() @IsEnum(ProjectStatus) status?: ProjectStatus;
   @IsOptional() @IsEnum(VisibilityScope) visibility?: VisibilityScope;
 }
 
@@ -52,9 +87,16 @@ export class SubmitStudentAchievementDto {
   @IsString() @MinLength(2) @MaxLength(200) title!: string;
   @IsEnum(AchievementCategory) category!: AchievementCategory;
   @IsString() achievementDate!: string;
+  @IsOptional() @IsString() @MaxLength(200) issuingOrganization?: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @IsOptional() @IsUUID() relatedEventId?: string;
   @IsOptional() @IsUUID() relatedCompetitionId?: string;
+  @IsOptional() @IsUUID() evidenceFileId?: string;
+}
+
+export class ResubmitAchievementDto {
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @IsOptional() @IsString() @MaxLength(200) issuingOrganization?: string;
   @IsOptional() @IsUUID() evidenceFileId?: string;
 }
 

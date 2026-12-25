@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyState, StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { TeacherNavIcon } from '../teacher-icons';
 import type { TeacherDashboardData, TeacherSection } from '../types';
 
 export function DashboardView({
@@ -36,7 +37,7 @@ export function DashboardView({
   }, [load]);
 
   if (loading) {
-    return <div className="sa-panel">Loading live teacher dashboard metrics...</div>;
+    return <div className="sa-panel">Loading live teacher dashboard metrics…</div>;
   }
 
   if (error || !data) {
@@ -50,45 +51,82 @@ export function DashboardView({
     );
   }
 
-  const kpis: { label: string; value: number; target: TeacherSection }[] = [
-    { label: 'Assigned Classes', value: data.metrics.assignedClasses, target: 'classes' },
-    { label: 'Total Students', value: data.metrics.totalStudents, target: 'students' },
-    { label: 'Active Assignments', value: data.metrics.activeAssignments, target: 'assignments' },
-    { label: 'Pending Submissions', value: data.metrics.pendingSubmissions, target: 'assignments' },
-    { label: 'Active Quizzes', value: data.metrics.activeQuizzes, target: 'quizzes' },
-    { label: 'Club Activities', value: data.metrics.clubActivities, target: 'clubs' },
-    { label: 'Pending Achievements', value: data.metrics.pendingAchievements, target: 'achievements' },
+  const kpis: { label: string; value: number; target: TeacherSection; tone: string }[] = [
+    { label: 'Assigned Classes', value: data.metrics.assignedClasses, target: 'classes', tone: 'pink' },
+    { label: 'Total Students', value: data.metrics.totalStudents, target: 'students', tone: 'teal' },
+    { label: 'Active Assignments', value: data.metrics.activeAssignments, target: 'assignments', tone: '' },
+    { label: 'Pending Submissions', value: data.metrics.pendingSubmissions, target: 'assignments', tone: 'burgundy' },
+    { label: 'Active Quizzes', value: data.metrics.activeQuizzes, target: 'quizzes', tone: 'teal' },
+    { label: 'Club Activities', value: data.metrics.clubActivities, target: 'clubs', tone: '' },
+    { label: 'Pending Achievements', value: data.metrics.pendingAchievements, target: 'achievements', tone: 'pink' },
   ];
+
+  const rawParts = (data.teacher.fullName || 'Educator').trim().split(/\s+/);
+  const firstName = /^(dr|mr|mrs|ms|prof)\.?$/i.test(rawParts[0]) && rawParts[1]
+    ? `${rawParts[0]} ${rawParts[1]}`
+    : rawParts[0];
+  const heroPills = Array.from(
+    new Set([data.teacher.schoolName, data.teacher.department, data.teacher.subject].filter(Boolean)),
+  );
 
   return (
     <>
-      <div className="sa-kpi-grid" style={{ marginBottom: 16 }}>
+      <section className="tp-hero">
+        <div>
+          <div className="tp-hero-eyebrow">Welcome Back</div>
+          <h2 className="tp-hero-title">
+            Hello, <span>{firstName}!</span>
+          </h2>
+          <p className="tp-hero-sub">
+            Manage your assigned classes, publish learning activities, and support student growth.
+          </p>
+          <div className="tp-hero-pills">
+            {heroPills.map((pill) => (
+              <span key={pill} className="tp-hero-pill">{pill}</span>
+            ))}
+          </div>
+        </div>
+        <div className="tp-hero-actions">
+          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => onNavigate('assignments')}>
+            + Create Assignment
+          </button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('inbox')}>
+            Open Inbox
+          </button>
+        </div>
+      </section>
+
+      <div className="tp-kpi-row">
         {kpis.map((kpi) => (
           <button
             key={kpi.label}
             type="button"
-            className="sa-kpi-card"
+            className={`tp-kpi-card ${kpi.tone}`}
             onClick={() => onNavigate(kpi.target)}
-            style={{ textAlign: 'left' }}
           >
-            <div className="sa-kpi-label">{kpi.label}</div>
-            <div className="sa-kpi-val">{kpi.value}</div>
+            <div className="tp-kpi-top">
+              <span className="tp-kpi-label">{kpi.label}</span>
+              <span className="tp-kpi-icon">
+                <TeacherNavIcon section={kpi.target} />
+              </span>
+            </div>
+            <div className="tp-kpi-val">{kpi.value}</div>
           </button>
         ))}
       </div>
 
-      <div className="sa-panel" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+      <div className="sa-panel">
+        <div className="sa-panel-head" style={{ marginBottom: 10 }}>
           <h3 className="sa-panel-title">Quick Actions</h3>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => onNavigate('assignments')}>Create Assignment</button>
-            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => onNavigate('quizzes')}>Create Quiz</button>
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('content')}>Upload Content</button>
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('announcements')}>Publish Announcement</button>
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('classes')}>My Classes</button>
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('achievements')}>Review Achievements</button>
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('progress')}>Student Progress</button>
-          </div>
+        </div>
+        <div className="tp-quick-grid">
+          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => onNavigate('assignments')}>Create Assignment</button>
+          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => onNavigate('quizzes')}>Create Quiz</button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('content')}>Upload Content</button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('announcements')}>Publish Announcement</button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('classes')}>My Classes</button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('achievements')}>Review Achievements</button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => onNavigate('progress')}>Student Progress</button>
         </div>
       </div>
 

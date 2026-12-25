@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HomePage } from './pages/HomePage';
+import { PublicPassportPage } from './pages/PublicPassportPage';
 import { RegisterPage, type RegisterRole } from './pages/RegisterPage';
 import { SchoolAdminDashboard } from './pages/SchoolAdminDashboard';
 import { SignInPage } from './pages/SignInPage';
@@ -8,7 +9,7 @@ import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
 import { TeacherDashboard } from './pages/TeacherDashboard';
 import './App.css';
 
-type Page = 'home' | 'signin' | 'register' | 'super-admin' | 'school-admin' | 'teacher' | 'student';
+type Page = 'home' | 'signin' | 'register' | 'public-passport' | 'super-admin' | 'school-admin' | 'teacher' | 'student';
 
 interface AuthSession {
   accessToken: string;
@@ -28,15 +29,32 @@ interface AuthSession {
 
 function getInitialPage(): Page {
   const path = window.location.pathname;
+  if (path.startsWith('/passport/')) return 'public-passport';
   if (path === '/super-admin') return 'super-admin';
+  if (path === '/school-admin') return 'school-admin';
+  if (path === '/teacher') return 'teacher';
+  if (path === '/student') return 'student';
   if (path === '/register') return 'register';
   if (path === '/login') return 'signin';
   return 'home';
 }
 
+function roleToPage(role: string, email: string): Page {
+  if (role === 'SUPER_ADMIN' || email.toLowerCase() === 'superadmin@skillskuul.com') {
+    return 'super-admin';
+  }
+  if (role === 'SCHOOL_ADMIN') return 'school-admin';
+  if (role === 'TEACHER') return 'teacher';
+  return 'student';
+}
+
 function App() {
   const [page, setPage] = useState<Page>(getInitialPage);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [restoring, setRestoring] = useState<boolean>(() => {
+    const p = getInitialPage();
+    return ['super-admin', 'school-admin', 'teacher', 'student'].includes(p);
+  });
   const [registerDropdownOpen, setRegisterDropdownOpen] = useState(false);
   const [selectedRegisterRole, setSelectedRegisterRole] = useState<RegisterRole>('SCHOOL_ADMIN');
 
@@ -44,6 +62,70 @@ function App() {
     const onPopState = () => setPage(getInitialPage());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Silent session restoration across full browser refreshes using HttpOnly refresh cookie
+  useEffect(() => {
+    if (session) {
+      setRestoring(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const refreshRes = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (!refreshRes.ok) {
+          if (!cancelled && ['super-admin', 'school-admin', 'teacher', 'student'].includes(getInitialPage())) {
+            navigate('signin');
+          }
+          return;
+        }
+        const refreshJson = (await refreshRes.json()) as { data?: { accessToken?: string } };
+        const accessToken = refreshJson.data?.accessToken;
+        if (!accessToken) return;
+
+        const meRes = await fetch('/api/v1/auth/me', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          credentials: 'include',
+        });
+        if (!meRes.ok) return;
+        const meJson = (await meRes.json()) as {
+          data?: {
+            id: string;
+            email: string;
+            status: string;
+            role: string;
+            school?: AuthSession['school'];
+          };
+        };
+        if (cancelled || !meJson.data) return;
+        const restored: AuthSession = {
+          accessToken,
+          user: {
+            id: meJson.data.id,
+            email: meJson.data.email,
+            status: meJson.data.status,
+            role: meJson.data.role,
+          },
+          school: meJson.data.school ?? null,
+        };
+        setSession(restored);
+        const current = getInitialPage();
+        if (['super-admin', 'school-admin', 'teacher', 'student'].includes(current)) {
+          setPage(roleToPage(restored.user.role, restored.user.email));
+        }
+      } catch {
+        // leave user on home/login cleanly
+      } finally {
+        if (!cancelled) setRestoring(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function navigate(nextPage: Page) {
@@ -56,11 +138,36 @@ function App() {
       'school-admin': '/school-admin',
       teacher: '/teacher',
       student: '/student',
+      'public-passport': window.location.pathname,
     };
     const targetPath = pathMap[nextPage];
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
+  }
+
+  if (restoring) {
+    return (
+      <div
+        style={{
+          minHeight: '100svh',
+          display: 'grid',
+          placeItems: 'center',
+          background: 'linear-gradient(155deg, #213740 0%, #182C31 100%)',
+          color: '#F4F8F8',
+          fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+          fontSize: '0.92rem',
+          fontWeight: 600,
+        }}
+      >
+        Restoring your secure Skiilskuul session…
+      </div>
+    );
+  }
+
+  if (page === 'public-passport') {
+    const token = window.location.pathname.replace(/^\/passport\//, '').split('/')[0] ?? '';
+    return <PublicPassportPage token={token} onBackHome={() => navigate('home')} />;
   }
 
   if (page === 'home') {
@@ -132,6 +239,20 @@ function App() {
       <StudentDashboard
         accessToken={session.accessToken}
         studentEmail={session.user.email}
+        school={session.school ?? null}
+        onSignOut={() => {
+          setSession(null);
+          navigate('home');
+        }}
+      />
+    );
+  }
+
+  if (page === 'school-admin' && session) {
+    return (
+      <SchoolAdminDashboard
+        accessToken={session.accessToken}
+        adminEmail={session.user.email}
         school={session.school ?? null}
         onSignOut={() => {
           setSession(null);
@@ -256,19 +377,7 @@ function App() {
         </div>
       </header>
 
-      <main className="main-content">
-        {page === 'school-admin' && session && (
-          <SchoolAdminDashboard
-            accessToken={session.accessToken}
-            adminEmail={session.user.email}
-            school={session.school ?? null}
-            onSignOut={() => {
-              setSession(null);
-              navigate('home');
-            }}
-          />
-        )}
-      </main>
+      <main className="main-content" />
 
       <footer className="footer">
         SkillSkuul · Local Development Shell (<span className="mono">localhost:5173</span>)

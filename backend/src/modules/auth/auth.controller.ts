@@ -1,10 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -201,6 +204,49 @@ export class AuthController {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
     return this.authService.getCurrentUser(user.id);
+  }
+
+  @Get('sessions')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List active sessions and recent session history for current user' })
+  async listSessions(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!user) {
+      throw new UnauthorizedException('Unauthorized');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    return this.authService.listSessions(user.id, this.extractRefreshCookie(req));
+  }
+
+  @Delete('sessions/:id')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke an individual session owned by the current user' })
+  async revokeSession(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    if (!user) {
+      throw new UnauthorizedException('Unauthorized');
+    }
+    return this.authService.revokeSessionById(user.id, id);
+  }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke all active sessions except the current device' })
+  async revokeOtherSessions(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Req() req: Request,
+  ) {
+    if (!user) {
+      throw new UnauthorizedException('Unauthorized');
+    }
+    return this.authService.revokeOtherSessions(user.id, this.extractRefreshCookie(req));
   }
 
   private buildCookieOptions(includeMaxAge: boolean): CookieOptions {

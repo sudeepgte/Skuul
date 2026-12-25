@@ -24,6 +24,8 @@ import {
   CreateStudentProjectDto,
   JoinCompetitionTeamDto,
   ParticipateSpecialExperienceDto,
+  RequestSkillVerificationDto,
+  ResubmitAchievementDto,
   SendMessageDto,
   SubmitAssignmentDto,
   SubmitQuizAttemptDto,
@@ -31,7 +33,9 @@ import {
   UpdateSocialPostDto,
   UpdateStudentInterestsDto,
   UpdateStudentProfileDto,
+  UpdateStudentProjectDto,
   UpdateStudentSettingsDto,
+  UpdateStudentSkillDto,
 } from './dto/student-portal.dto';
 import { StudentActivitiesService } from './services/student-activities.service';
 import { StudentHomeService } from './services/student-home.service';
@@ -84,9 +88,33 @@ export class StudentPortalController {
     return this.profileService.setInterests(student, dto.interests);
   }
 
+  @Get('passport')
+  async getTalentPassport(@CurrentStudent() student: StudentContext) {
+    return this.profileService.getTalentPassport(student);
+  }
+
   @Post('profile/skills')
   async addSkill(@CurrentStudent() student: StudentContext, @Body() dto: AddStudentSkillDto) {
     return this.profileService.addSkill(student, dto);
+  }
+
+  @Patch('profile/skills/:id')
+  async updateSkill(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateStudentSkillDto,
+  ) {
+    return this.profileService.updateSkill(student, id, dto);
+  }
+
+  @Post('profile/skills/:id/request-verification')
+  async requestSkillVerification(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestSkillVerificationDto,
+  ) {
+    return this.profileService.requestSkillVerification(student, user, id, dto);
   }
 
   @Delete('profile/skills/:id')
@@ -103,6 +131,15 @@ export class StudentPortalController {
     @Body() dto: CreateStudentProjectDto,
   ) {
     return this.profileService.createProject(student, dto);
+  }
+
+  @Patch('passport/projects/:id')
+  async updateProject(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateStudentProjectDto,
+  ) {
+    return this.profileService.updateProject(student, id, dto);
   }
 
   @Delete('passport/projects/:id')
@@ -122,13 +159,41 @@ export class StudentPortalController {
     return this.profileService.submitAchievement(student, user, dto);
   }
 
+  @Patch('passport/achievements/:id/resubmit')
+  async resubmitAchievement(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResubmitAchievementDto,
+  ) {
+    return this.profileService.resubmitAchievement(student, user, id, dto);
+  }
+
+  @Post('passport/share')
+  async generateShareLink(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.profileService.generateShareLink(student, user);
+  }
+
+  @Delete('passport/share')
+  async revokeShareLink(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.profileService.revokeShareLink(student, user);
+  }
+
   // ---- 3. Social Feed ----
   @Get('feed')
   async getFeed(
     @CurrentStudent() student: StudentContext,
     @Query('scope') scope?: 'FOR_YOU' | 'SCHOOL' | 'FOLLOWING' | 'SAVED',
+    @Query('search') search?: string,
+    @Query('postType') postType?: string,
   ) {
-    return this.socialService.getFeed(student, scope);
+    return this.socialService.getFeed(student, scope, { search, postType });
   }
 
   @Post('feed/posts')
@@ -182,6 +247,23 @@ export class StudentPortalController {
     return this.socialService.addComment(student, id, dto.content, dto.parentId);
   }
 
+  @Patch('feed/comments/:id')
+  async updateComment(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateSocialCommentDto,
+  ) {
+    return this.socialService.updateComment(student, id, dto.content);
+  }
+
+  @Delete('feed/comments/:id')
+  async deleteComment(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.socialService.deleteComment(student, id);
+  }
+
   @Post('social/follow/:userId')
   async toggleFollow(
     @CurrentStudent() student: StudentContext,
@@ -206,9 +288,28 @@ export class StudentPortalController {
   }
 
   // ---- 5. Messages ----
+  @Get('messages/recipients')
+  async listRecipients(
+    @CurrentStudent() student: StudentContext,
+    @Query('search') search?: string,
+  ) {
+    return this.socialService.listEligibleRecipients(student, search);
+  }
+
   @Get('messages/conversations')
-  async listConversations(@CurrentStudent() student: StudentContext) {
-    return this.socialService.listConversations(student);
+  async listConversations(
+    @CurrentStudent() student: StudentContext,
+    @Query('search') search?: string,
+  ) {
+    return this.socialService.listConversations(student, search);
+  }
+
+  @Delete('messages/:messageId')
+  async deleteMessage(
+    @CurrentStudent() student: StudentContext,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+  ) {
+    return this.socialService.deleteMessage(student, messageId);
   }
 
   @Post('messages/conversations')
@@ -248,6 +349,14 @@ export class StudentPortalController {
   @Get('communities')
   async listCommunities(@CurrentStudent() student: StudentContext) {
     return this.activitiesService.listCommunities(student);
+  }
+
+  @Get('communities/:clubId')
+  async getCommunityDetail(
+    @CurrentStudent() student: StudentContext,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+  ) {
+    return this.activitiesService.getCommunityDetail(student, clubId);
   }
 
   @Post('communities/:clubId/join')
@@ -309,6 +418,22 @@ export class StudentPortalController {
     @Body() dto: SubmitQuizAttemptDto,
   ) {
     return this.learningService.submitQuizAttempt(student, activityId, dto.answers);
+  }
+
+  @Post('learning/:activityId/bookmark')
+  async bookmarkLearning(
+    @CurrentStudent() student: StudentContext,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+  ) {
+    return this.learningService.bookmarkActivity(student, activityId);
+  }
+
+  @Delete('learning/:activityId/bookmark')
+  async unbookmarkLearning(
+    @CurrentStudent() student: StudentContext,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+  ) {
+    return this.learningService.unbookmarkActivity(student, activityId);
   }
 
   // ---- 10. Events ----

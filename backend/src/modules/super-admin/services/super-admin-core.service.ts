@@ -17,6 +17,7 @@ import {
 import { randomBytes } from 'crypto';
 import { PasswordService } from '../../auth/password.service';
 import { PrismaService } from '../../database/prisma.service';
+import { EmailService } from '../../email/email.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import {
   CreateSchoolAdminDto,
@@ -35,6 +36,7 @@ export class SuperAdminCoreService {
     private readonly prisma: PrismaService,
     private readonly passwordService: PasswordService,
     private readonly notifications: NotificationsService,
+    private readonly emailService: EmailService,
     private readonly audit: SuperAdminAuditService,
   ) {}
 
@@ -339,41 +341,162 @@ export class SuperAdminCoreService {
   }
 
   async getSchoolDetail(id: string) {
-    const school = await this.prisma.school.findUnique({
-      where: { id },
-      include: {
-        admin: {
-          select: {
-            id: true,
-            email: true,
-            fullName: true,
-            mobileNumber: true,
-            status: true,
-            createdAt: true,
+    const [school, platformLogs] = await Promise.all([
+      this.prisma.school.findUnique({
+        where: { id },
+        include: {
+          admin: {
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              mobileNumber: true,
+              status: true,
+              createdAt: true,
+            },
           },
+          _count: {
+            select: {
+              teachers: true,
+              students: true,
+              parentConsents: true,
+              clubs: true,
+              events: true,
+              competitionEntries: true,
+              learningActivities: true,
+              subscriptions: true,
+              auditLogs: true,
+            },
+          },
+          teachers: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              user: { select: { id: true, fullName: true, email: true, status: true } },
+              assignments: {
+                where: { isActive: true },
+                select: { id: true, className: true, section: true, subject: true },
+              },
+            },
+          },
+          students: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: { user: { select: { id: true, fullName: true, email: true, status: true } } },
+          },
+          clubs: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              coordinator: { include: { user: { select: { fullName: true, email: true } } } },
+              _count: { select: { memberships: true } },
+            },
+          },
+          events: {
+            take: 100,
+            orderBy: { startDate: 'desc' },
+            include: { _count: { select: { registrations: true } } },
+          },
+          competitionEntries: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              competition: {
+                select: {
+                  id: true,
+                  name: true,
+                  category: true,
+                  organiserName: true,
+                  registrationDeadline: true,
+                  competitionDate: true,
+                  status: true,
+                  isResultPublished: true,
+                },
+              },
+              _count: { select: { teams: true } },
+            },
+          },
+          learningActivities: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              teacher: { include: { user: { select: { fullName: true, email: true } } } },
+            },
+          },
+          parentConsents: {
+            take: 100,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              student: {
+                select: {
+                  studentClass: true,
+                  section: true,
+                  user: { select: { fullName: true, email: true } },
+                },
+              },
+            },
+          },
+          subscriptions: {
+            include: {
+              plan: true,
+              transactions: {
+                take: 20,
+                orderBy: { createdAt: 'desc' },
+                select: {
+                  id: true,
+                  transactionRef: true,
+                  amount: true,
+                  currency: true,
+                  status: true,
+                  verifiedByGateway: true,
+                  paidAt: true,
+                  createdAt: true,
+                },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+          },
+          auditLogs: { take: 60, orderBy: { createdAt: 'desc' } },
         },
-        teachers: {
-          take: 50,
-          include: { user: { select: { id: true, fullName: true, email: true, status: true } } },
+      }),
+      this.prisma.platformAuditLog.findMany({
+        where: { entityType: 'School', entityId: id },
+        take: 40,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          actorEmail: true,
+          actorRole: true,
+          action: true,
+          summary: true,
+          createdAt: true,
         },
-        students: {
-          take: 50,
-          include: { user: { select: { id: true, fullName: true, email: true, status: true } } },
-        },
-        clubs: { take: 50, include: { _count: { select: { memberships: true } } } },
-        events: { take: 50, orderBy: { startDate: 'desc' } },
-        competitionEntries: {
-          take: 50,
-          include: { competition: { select: { id: true, name: true, status: true } } },
-        },
-        learningActivities: { take: 50, orderBy: { createdAt: 'desc' } },
-        parentConsents: { take: 50, orderBy: { createdAt: 'desc' } },
-        subscriptions: { include: { plan: true }, orderBy: { createdAt: 'desc' } },
-        auditLogs: { take: 40, orderBy: { createdAt: 'desc' } },
-      },
-    });
+      }),
+    ]);
+
     if (!school) throw new NotFoundException('School not found');
-    return school;
+    const mergedHistory = [
+      ...school.auditLogs.map((a) => ({
+        id: a.id,
+        actorEmail: a.actorEmail,
+        actorRole: a.actorRole,
+        action: a.action,
+        summary: a.summary,
+        createdAt: a.createdAt,
+        source: 'SCHOOL' as const,
+      })),
+      ...platformLogs.map((p) => ({
+        id: p.id,
+        actorEmail: p.actorEmail,
+        actorRole: p.actorRole,
+        action: p.action,
+        summary: p.summary,
+        createdAt: p.createdAt,
+        source: 'PLATFORM' as const,
+      })),
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    return { ...school, activityHistory: mergedHistory };
   }
 
   async createSchool(actor: SuperAdminContext, dto: CreateSchoolDto) {
@@ -473,7 +596,10 @@ export class SuperAdminCoreService {
     status: SchoolStatus,
     reason?: string,
   ) {
-    const existing = await this.prisma.school.findUnique({ where: { id } });
+    const existing = await this.prisma.school.findUnique({
+      where: { id },
+      include: { admin: { select: { email: true, fullName: true } } },
+    });
     if (!existing) throw new NotFoundException('School not found');
     const updated = await this.prisma.school.update({
       where: { id },
@@ -486,17 +612,37 @@ export class SuperAdminCoreService {
       },
     });
 
-    await this.notifications.create({
-      schoolId: id,
-      recipientId: existing.adminId,
-      type: 'SCHOOL_STATUS_UPDATED',
-      title: `School status updated to ${status}`,
-      message: reason?.trim()
-        ? `${existing.name} is now ${status}. Reason: ${reason.trim()}`
-        : `${existing.name} is now ${status}.`,
-      entityType: 'School',
-      entityId: id,
-    });
+    if (existing.status !== status) {
+      await this.notifications.create({
+        schoolId: id,
+        recipientId: existing.adminId,
+        type: 'SCHOOL_STATUS_UPDATED',
+        title: `School status updated to ${status}`,
+        message: reason?.trim()
+          ? `${existing.name} is now ${status}. Reason: ${reason.trim()}`
+          : `${existing.name} is now ${status}.`,
+        entityType: 'School',
+        entityId: id,
+        actionUrl: 'profile',
+      });
+
+      const recipientEmail = existing.admin.email || existing.contactEmail;
+      if (recipientEmail && (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)) {
+        await this.emailService.queueAndSend({
+          idempotencyKey: `school:${id}:status:${status}:${updated.updatedAt.toISOString()}`,
+          recipientEmail,
+          recipientUserId: existing.adminId,
+          schoolId: id,
+          template: status === SchoolStatus.APPROVED ? 'SCHOOL_APPROVED' : 'SCHOOL_REJECTED',
+          payload: {
+            schoolName: existing.name,
+            schoolCode: existing.code,
+            applicantName: existing.admin.fullName ?? undefined,
+            reason: reason?.trim() || undefined,
+          },
+        });
+      }
+    }
 
     await this.audit.log({
       actor,
@@ -740,6 +886,142 @@ export class SuperAdminCoreService {
     return {
       items,
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
+  }
+
+  async getStudentDetail(id: string) {
+    const student = await this.prisma.studentProfile.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        admissionNumber: true,
+        studentId: true,
+        dateOfBirth: true,
+        mobileNumber: true,
+        studentClass: true,
+        section: true,
+        academicYear: true,
+        city: true,
+        username: true,
+        bio: true,
+        parentName: true,
+        parentContact: true,
+        consentAccepted: true,
+        status: true,
+        rejectionReason: true,
+        infoRequestNote: true,
+        isActiveInSchool: true,
+        deactivatedAt: true,
+        reviewedById: true,
+        reviewedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            mobileNumber: true,
+            profilePictureFileId: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            sessions: {
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+              select: { createdAt: true },
+            },
+          },
+        },
+        school: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            registrationNumber: true,
+            board: true,
+            schoolType: true,
+            city: true,
+            state: true,
+            status: true,
+            approvedAt: true,
+          },
+        },
+        consents: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            parentName: true,
+            parentContact: true,
+            consentType: true,
+            status: true,
+            consentVersion: true,
+            consentSource: true,
+            submittedAt: true,
+            withdrawnAt: true,
+            createdAt: true,
+            updatedAt: true,
+            history: {
+              orderBy: { recordedAt: 'desc' },
+              take: 10,
+              select: {
+                id: true,
+                previousStatus: true,
+                newStatus: true,
+                action: true,
+                actorRole: true,
+                notes: true,
+                recordedAt: true,
+              },
+            },
+          },
+        },
+        _count: {
+          select: {
+            achievements: true,
+            learningSubmissions: true,
+            quizAttempts: true,
+            clubMemberships: true,
+            eventRegistrations: true,
+            projects: true,
+          },
+        },
+      },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
+    const [reviewer, auditLogs] = await Promise.all([
+      student.reviewedById
+        ? this.prisma.user.findUnique({
+            where: { id: student.reviewedById },
+            select: { id: true, fullName: true, email: true, role: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.schoolAuditLog.findMany({
+        where: {
+          entityId: student.id,
+          entityType: { in: ['StudentProfile', 'Student'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          actorEmail: true,
+          actorRole: true,
+          action: true,
+          summary: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const { sessions, ...safeUser } = student.user;
+    return {
+      ...student,
+      user: safeUser,
+      lastLoginAt: sessions[0]?.createdAt ?? null,
+      reviewer,
+      registrationHistory: auditLogs,
     };
   }
 

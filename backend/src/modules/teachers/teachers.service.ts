@@ -6,6 +6,7 @@ import {
   BulkImportRowStatus,
   BulkImportStatus,
   FileCategory,
+  InboxMessageCategory,
   InvitationStatus,
   Prisma,
   ReferenceMatchStatus,
@@ -17,6 +18,8 @@ import { AuthenticatedUser } from '../auth/types/auth.types';
 import { AuditService } from '../audit/audit.service';
 import { buildCsvBuffer, parseSpreadsheetBuffer } from '../../common/utils/spreadsheet.util';
 import { PrismaService } from '../database/prisma.service';
+import { EmailService } from '../email/email.service';
+import { InboxService } from '../notifications/inbox.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 import {
@@ -41,6 +44,8 @@ export class TeachersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly inbox: InboxService,
+    private readonly emailService: EmailService,
     private readonly storage: StorageService,
   ) {}
 
@@ -109,18 +114,97 @@ export class TeachersService {
     const teacher = await this.prisma.teacherProfile.findFirst({
       where: { id: teacherId, schoolId },
       include: {
-        user: { select: { id: true, email: true, fullName: true, status: true, createdAt: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            mobileNumber: true,
+            profilePictureFileId: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            sessions: {
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+              select: { createdAt: true },
+            },
+          },
+        },
+        school: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            city: true,
+            state: true,
+            board: true,
+            status: true,
+          },
+        },
         assignments: {
           orderBy: { createdAt: 'desc' },
           include: { academicYear: { select: { id: true, name: true } } },
         },
         coordinatedClubs: { select: { id: true, name: true, category: true, status: true } },
+        matchedReferences: {
+          select: {
+            id: true,
+            employeeId: true,
+            fullName: true,
+            email: true,
+            department: true,
+            matchStatus: true,
+            createdAt: true,
+          },
+        },
+        _count: {
+          select: {
+            learningActivities: true,
+            coordinatedClubs: true,
+            assignments: true,
+          },
+        },
       },
     });
     if (!teacher) {
       throw new NotFoundException('Teacher not found in your school');
     }
-    return teacher;
+
+    const [reviewer, activityHistory] = await Promise.all([
+      teacher.reviewedById
+        ? this.prisma.user.findUnique({
+            where: { id: teacher.reviewedById },
+            select: { id: true, fullName: true, email: true, role: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.schoolAuditLog.findMany({
+        where: {
+          schoolId,
+          entityId: teacher.id,
+          entityType: { in: ['TeacherProfile', 'Teacher'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+        select: {
+          id: true,
+          actorEmail: true,
+          actorRole: true,
+          action: true,
+          summary: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const { sessions, ...safeUser } = teacher.user;
+    return {
+      ...teacher,
+      user: safeUser,
+      lastLoginAt: sessions[0]?.createdAt ?? null,
+      reviewer,
+      activityHistory,
+    };
   }
 
   async updateTeacherStatus(
@@ -217,7 +301,89 @@ export class TeachersService {
       message,
       entityType: 'TeacherProfile',
       entityId: teacherId,
+      actionUrl: '/teacher/inbox',
     });
+
+    const teacherName = teacher.user.fullName?.trim() || teacher.user.email;
+    const reviewedStamp = updated.reviewedAt ? updated.reviewedAt.toISOString() : Date.now();
+    const inboxSubject =
+      dto.status === TeacherStatus.APPROVED
+        ? 'Congratulations! Your Skiilskuul Teacher Account Is Approved'
+        : dto.status === TeacherStatus.REJECTED
+          ? 'Update Regarding Your Skiilskuul Teacher Registration'
+          : `Action Required: Additional Information for ${school.name}`;
+    const inboxBody =
+      dto.status === TeacherStatus.APPROVED
+        ? [
+            `Congratulations ${teacherName}!`,
+            '',
+            `Your teacher registration at ${school.name} has been approved.`,
+            '',
+            'You can now log in to your Skiilskuul Teacher Dashboard and access the features available to your account.',
+            '',
+            'Welcome to Skiilskuul!',
+          ].join('\n')
+        : dto.status === TeacherStatus.REJECTED
+          ? [
+              `Hello ${teacherName},`,
+              '',
+              `Your teacher registration at ${school.name} has been reviewed and was not approved at this time.`,
+              dto.rejectionReason?.trim() ? `\nReason: ${dto.rejectionReason.trim()}` : '',
+              '',
+              'Please contact your school administration if you need clarification.',
+            ].join('\n')
+          : message;
+
+    await Promise.allSettled([
+      this.inbox.create({
+        idempotencyKey: `teacher-status-inbox:${teacherId}:${dto.status}:${reviewedStamp}`,
+        schoolId: school.id,
+        recipientId: teacher.userId,
+        senderId: actor.id,
+        senderName: school.name,
+        senderEmail: actor.email,
+        category: InboxMessageCategory.REGISTRATION,
+        subject: inboxSubject,
+        body: inboxBody,
+        actionLabel: dto.status === TeacherStatus.APPROVED ? 'Open Dashboard' : undefined,
+        actionTarget: dto.status === TeacherStatus.APPROVED ? 'dashboard' : undefined,
+        relatedEntityType: 'TeacherProfile',
+        relatedEntityId: teacherId,
+        isImportant: true,
+      }),
+      ...(dto.status === TeacherStatus.APPROVED
+        ? [
+            this.emailService.queueAndSend({
+              idempotencyKey: `teacher-approved-email:${teacherId}:${reviewedStamp}`,
+              recipientEmail: teacher.user.email,
+              recipientUserId: teacher.userId,
+              schoolId: school.id,
+              template: 'TEACHER_APPROVED',
+              payload: {
+                applicantName: teacherName,
+                schoolName: school.name,
+                schoolCode: school.code,
+              },
+            }),
+          ]
+        : dto.status === TeacherStatus.REJECTED
+          ? [
+              this.emailService.queueAndSend({
+                idempotencyKey: `teacher-rejected-email:${teacherId}:${reviewedStamp}`,
+                recipientEmail: teacher.user.email,
+                recipientUserId: teacher.userId,
+                schoolId: school.id,
+                template: 'TEACHER_REJECTED',
+                payload: {
+                  applicantName: teacherName,
+                  schoolName: school.name,
+                  schoolCode: school.code,
+                  reason: dto.rejectionReason?.trim(),
+                },
+              }),
+            ]
+          : []),
+    ]);
 
     return updated;
   }
@@ -374,6 +540,51 @@ export class TeachersService {
       entityId: created.id,
       summary: `Assigned ${teacher.user.email} to ${dto.className}${dto.section ? '-' + dto.section : ''} (${dto.subject})`,
     });
+
+    const assignmentLabel = `${dto.className.trim()}${dto.section?.trim() ? `-${dto.section.trim()}` : ''} (${dto.subject.trim()})`;
+    const teacherDisplay =
+      created.teacher.user.fullName?.trim() || teacher.user.email;
+
+    await Promise.allSettled([
+      this.notifications.create({
+        schoolId: school.id,
+        recipientId: teacher.userId,
+        type: 'CLASS_ASSIGNED',
+        title: 'New Class & Subject Assigned',
+        message: `You have been assigned to ${assignmentLabel} at ${school.name}.`,
+        entityType: 'TeacherSchoolAssignment',
+        entityId: created.id,
+        actionUrl: '/teacher/classes',
+      }),
+      this.inbox.create({
+        idempotencyKey: `teacher-assign-inbox:${created.id}`,
+        schoolId: school.id,
+        recipientId: teacher.userId,
+        senderId: actor.id,
+        senderName: school.name,
+        senderEmail: actor.email,
+        category: InboxMessageCategory.ASSIGNMENT,
+        subject: `New Class Assignment: ${assignmentLabel}`,
+        body: `Hello ${teacherDisplay},\n\nYou have been assigned to ${assignmentLabel} at ${school.name}.\n\nOpen My Classes in your Teacher Dashboard to view your students and start publishing content.`,
+        actionLabel: 'View My Classes',
+        actionTarget: 'classes',
+        relatedEntityType: 'TeacherSchoolAssignment',
+        relatedEntityId: created.id,
+      }),
+      this.emailService.queueAndSend({
+        idempotencyKey: `teacher-assign-email:${created.id}`,
+        recipientEmail: teacher.user.email,
+        recipientUserId: teacher.userId,
+        schoolId: school.id,
+        template: 'TEACHER_CLASS_ASSIGNED',
+        payload: {
+          applicantName: teacherDisplay,
+          schoolName: school.name,
+          schoolCode: school.code,
+          assignedSummary: assignmentLabel,
+        },
+      }),
+    ]);
 
     return created;
   }

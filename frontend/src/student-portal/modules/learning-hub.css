@@ -1,0 +1,167 @@
+.lh-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lh-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+}
+
+.lh-kpi {
+  background: rgba(23, 53, 55, 0.92);
+  border: 1px solid rgba(53, 86, 88, 0.85);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.lh-kpi.accent {
+  border-color: rgba(218, 123, 147, 0.42);
+  background: linear-gradient(145deg, rgba(218, 123, 147, 0.16), rgba(29, 65, 67, 0.92));
+}
+
+.lh-kpi.warn {
+  border-color: rgba(244, 182, 93, 0.42);
+}
+
+.lh-kpi-val {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #f5f7f6;
+}
+
+.lh-kpi-label {
+  font-size: 0.72rem;
+  color: #b2c6c5;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.lh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(21, 54, 56, 0.85);
+  border: 1px solid rgba(53, 86, 88, 0.85);
+  border-radius: 16px;
+  padding: 6px;
+}
+
+.lh-tab {
+  border: none;
+  background: transparent;
+  color: #b2c6c5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 13px;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: all 180ms ease;
+}
+
+.lh-tab:hover {
+  color: #f5f7f6;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lh-tab.active {
+  background: #da7b93;
+  color: #102b2d;
+}
+
+.lh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.lh-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.lh-card {
+  background: rgba(23, 53, 55, 0.92);
+  border: 1px solid rgba(53, 86, 88, 0.85);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lh-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lh-card-meta {
+  font-size: 0.76rem;
+  color: #b2c6c5;
+}
+
+.lh-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.lh-bookmark-btn {
+  border: 1px solid rgba(178, 198, 197, 0.25);
+  background: transparent;
+  color: #b2c6c5;
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lh-bookmark-btn.saved {
+  border-color: rgba(218, 123, 147, 0.55);
+  background: rgba(218, 123, 147, 0.18);
+  color: #f4a5b9;
+}
+
+.lh-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.lh-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #da7b93, #35c99a);
+}
+
+.lh-quiz-timer {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(218, 123, 147, 0.2);
+  border: 1px solid rgba(218, 123, 147, 0.45);
+  color: #f4a5b9;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.lh-q-card {
+  border: 1px solid rgba(53, 86, 88, 0.9);
+  background: rgba(16, 42, 44, 0.75);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

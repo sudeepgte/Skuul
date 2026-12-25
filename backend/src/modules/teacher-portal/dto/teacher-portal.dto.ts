@@ -381,6 +381,14 @@ export class ReviewAchievementDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1500) remarks?: string;
 }
 
+export class ReviewSkillDto {
+  @ApiProperty({ enum: ['VERIFIED', 'REJECTED', 'RESUBMISSION_REQUIRED'] })
+  @IsIn(['VERIFIED', 'REJECTED', 'RESUBMISSION_REQUIRED'])
+  status!: 'VERIFIED' | 'REJECTED' | 'RESUBMISSION_REQUIRED';
+
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
+}
+
 // ---- Settings ----
 export class UpdateTeacherSettingsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) fullName?: string;

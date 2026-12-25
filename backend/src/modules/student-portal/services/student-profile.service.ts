@@ -1,9 +1,18 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   AchievementCategory,
   AchievementStatus,
   AchievementVerificationAction,
   AchievementVerificationLevel,
+  ProjectStatus,
+  SkillVerificationStatus,
   VisibilityScope,
 } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
@@ -190,19 +199,229 @@ export class StudentProfileService {
     return { interests: unique };
   }
 
+  private sanitizeUrl(url?: string | null): string | null {
+    if (!url || !url.trim()) return null;
+    const trimmed = url.trim();
+    const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const parsed = new URL(withProto);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new BadRequestException('Only http:// and https:// URLs are allowed');
+      }
+      return parsed.toString();
+    } catch {
+      throw new BadRequestException(`Invalid URL: ${trimmed}`);
+    }
+  }
+
+  async getTalentPassport(student: StudentContext) {
+    const [base, submissions, quizAttempts, activeShare] = await Promise.all([
+      this.getMyProfile(student),
+      this.prisma.learningSubmission.findMany({
+        where: { studentId: student.id },
+        orderBy: { updatedAt: 'desc' },
+        take: 15,
+        include: { activity: { select: { id: true, title: true, subject: true, activityType: true } } },
+      }),
+      this.prisma.quizAttempt.findMany({
+        where: { studentId: student.id },
+        orderBy: { startedAt: 'desc' },
+        take: 15,
+        include: { activity: { select: { id: true, title: true, subject: true } } },
+      }),
+      this.prisma.portfolioShare.findFirst({
+        where: { studentId: student.id, isActive: true, revokedAt: null },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const reviewerIds = Array.from(
+      new Set(base.skills.map((s) => s.verifiedById).filter((id): id is string => Boolean(id))),
+    );
+    const reviewers =
+      reviewerIds.length > 0
+        ? await this.prisma.user.findMany({
+            where: { id: { in: reviewerIds } },
+            select: { id: true, fullName: true, role: true },
+          })
+        : [];
+    const reviewerMap = new Map(reviewers.map((r) => [r.id, r]));
+
+    const skills = base.skills.map((s) => ({
+      ...s,
+      verifiedBy: s.verifiedById ? reviewerMap.get(s.verifiedById) ?? null : null,
+    }));
+
+    const milestones = [
+      ...submissions.map((sub) => ({
+        id: `sub-${sub.id}`,
+        kind: sub.activity.activityType === 'ASSIGNMENT' ? 'ASSIGNMENT' : 'LEARNING',
+        title: sub.activity.title,
+        subject: sub.activity.subject,
+        status: sub.status,
+        score: sub.score ?? null,
+        date: sub.updatedAt,
+      })),
+      ...quizAttempts.map((qa) => ({
+        id: `quiz-${qa.id}`,
+        kind: 'QUIZ',
+        title: qa.activity.title,
+        subject: qa.activity.subject,
+        status: qa.status,
+        score: qa.score ?? qa.autoScore ?? null,
+        date: qa.submittedAt ?? qa.startedAt,
+      })),
+    ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const verifiedSkillsCount = skills.filter((s) => s.isVerified || s.status === SkillVerificationStatus.VERIFIED).length;
+    const publishedProjectsCount = base.projects.filter((p) => p.status === ProjectStatus.PUBLISHED).length;
+    const verifiedAchievementsCount = base.achievements.filter((a) => a.status === AchievementStatus.VERIFIED).length;
+
+    const checks = [
+      Boolean(base.user?.fullName),
+      Boolean(base.profile.bio),
+      base.interests.length > 0,
+      skills.length > 0,
+      verifiedSkillsCount > 0,
+      base.projects.length > 0,
+      base.achievements.length > 0,
+      verifiedAchievementsCount > 0,
+    ];
+    const completionPercent = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+
+    return {
+      ...base,
+      skills,
+      milestones,
+      share: activeShare
+        ? { id: activeShare.id, token: activeShare.token, createdAt: activeShare.createdAt, isActive: activeShare.isActive }
+        : null,
+      stats: {
+        completionPercent,
+        totalSkills: skills.length,
+        verifiedSkills: verifiedSkillsCount,
+        pendingSkills: skills.filter((s) => s.status === SkillVerificationStatus.PENDING).length,
+        totalProjects: base.projects.length,
+        publishedProjects: publishedProjectsCount,
+        totalAchievements: base.achievements.length,
+        verifiedAchievements: verifiedAchievementsCount,
+        pendingAchievements: base.achievements.filter((a) => a.status === AchievementStatus.PENDING).length,
+        totalCertificates: base.certificates.length,
+        totalMilestones: milestones.length,
+      },
+    };
+  }
+
   // Self-declared skills are always created with isVerified: false.
-  async addSkill(student: StudentContext, input: { name: string; description?: string }) {
+  async addSkill(
+    student: StudentContext,
+    input: {
+      name: string;
+      category?: string;
+      proficiencyLevel?: string;
+      description?: string;
+      evidenceFileId?: string;
+    },
+  ) {
     const skill = await this.prisma.studentSkill.upsert({
       where: { studentId_name: { studentId: student.id, name: input.name.trim() } },
-      update: { description: input.description?.trim() || null },
+      update: {
+        category: input.category?.trim() || undefined,
+        proficiencyLevel: input.proficiencyLevel?.trim() || undefined,
+        description: input.description?.trim() || null,
+        evidenceFileId: input.evidenceFileId || undefined,
+      },
       create: {
         studentId: student.id,
         name: input.name.trim(),
+        category: input.category?.trim() || 'Other',
+        proficiencyLevel: input.proficiencyLevel?.trim() || 'INTERMEDIATE',
         description: input.description?.trim() || null,
+        evidenceFileId: input.evidenceFileId || null,
+        status: SkillVerificationStatus.SELF_DECLARED,
         isVerified: false,
       },
     });
     return skill;
+  }
+
+  async updateSkill(
+    student: StudentContext,
+    skillId: string,
+    input: {
+      name?: string;
+      category?: string;
+      proficiencyLevel?: string;
+      description?: string;
+      evidenceFileId?: string;
+    },
+  ) {
+    const existing = await this.prisma.studentSkill.findFirst({
+      where: { id: skillId, studentId: student.id },
+    });
+    if (!existing) throw new NotFoundException('Skill not found');
+    if (existing.isVerified || existing.status === SkillVerificationStatus.VERIFIED) {
+      throw new ForbiddenException('Verified skills cannot be modified by the student');
+    }
+    return this.prisma.studentSkill.update({
+      where: { id: skillId },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.category !== undefined ? { category: input.category.trim() } : {}),
+        ...(input.proficiencyLevel !== undefined ? { proficiencyLevel: input.proficiencyLevel.trim() } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.evidenceFileId !== undefined ? { evidenceFileId: input.evidenceFileId || null } : {}),
+      },
+    });
+  }
+
+  async requestSkillVerification(
+    student: StudentContext,
+    actor: AuthenticatedUser,
+    skillId: string,
+    input: { evidenceFileId?: string; description?: string },
+  ) {
+    const existing = await this.prisma.studentSkill.findFirst({
+      where: { id: skillId, studentId: student.id },
+    });
+    if (!existing) throw new NotFoundException('Skill not found');
+    if (existing.isVerified || existing.status === SkillVerificationStatus.VERIFIED) {
+      throw new BadRequestException('This skill is already verified');
+    }
+
+    const updated = await this.prisma.studentSkill.update({
+      where: { id: skillId },
+      data: {
+        status: SkillVerificationStatus.PENDING,
+        isVerified: false,
+        reviewerRemarks: null,
+        ...(input.evidenceFileId !== undefined ? { evidenceFileId: input.evidenceFileId } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() || existing.description } : {}),
+      },
+    });
+
+    await this.notifications.create({
+      schoolId: student.school.id,
+      recipientId: student.school.adminId,
+      type: 'SKILL_VERIFICATION_SUBMITTED',
+      title: 'Skill Verification Requested',
+      message: `${actor.email} requested verification for skill "${updated.name}".`,
+      entityType: 'StudentSkill',
+      entityId: updated.id,
+    });
+
+    await this.audit.log({
+      schoolId: student.school.id,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'STUDENT_SKILL_VERIFICATION_REQUESTED',
+      entityType: 'StudentSkill',
+      entityId: updated.id,
+      summary: `Requested verification for skill "${updated.name}"`,
+    });
+
+    return updated;
   }
 
   async removeSkill(student: StudentContext, skillId: string) {
@@ -210,6 +429,9 @@ export class StudentProfileService {
       where: { id: skillId, studentId: student.id },
     });
     if (!existing) throw new NotFoundException('Skill not found');
+    if (existing.isVerified || existing.status === SkillVerificationStatus.VERIFIED) {
+      throw new ForbiddenException('Verified skills cannot be deleted');
+    }
     await this.prisma.studentSkill.delete({ where: { id: skillId } });
     return { deleted: true };
   }
@@ -223,6 +445,10 @@ export class StudentProfileService {
       skillsUsed?: string[];
       mediaFileIds?: string[];
       externalUrl?: string;
+      githubUrl?: string;
+      teamMembers?: string[];
+      completedAt?: string;
+      status?: ProjectStatus;
       visibility?: VisibilityScope;
     },
   ) {
@@ -233,10 +459,53 @@ export class StudentProfileService {
         title: input.title.trim(),
         description: input.description?.trim() || null,
         category: input.category.trim(),
-        skillsUsed: input.skillsUsed ?? [],
+        skillsUsed: (input.skillsUsed ?? []).map((s) => s.trim()).filter(Boolean),
         mediaFileIds: input.mediaFileIds ?? [],
-        externalUrl: input.externalUrl?.trim() || null,
+        externalUrl: this.sanitizeUrl(input.externalUrl),
+        githubUrl: this.sanitizeUrl(input.githubUrl),
+        teamMembers: (input.teamMembers ?? []).map((t) => t.trim()).filter(Boolean),
+        completedAt: input.completedAt ? new Date(input.completedAt) : null,
+        status: input.status ?? ProjectStatus.PUBLISHED,
         visibility: input.visibility ?? student.projectVisibility,
+      },
+    });
+  }
+
+  async updateProject(
+    student: StudentContext,
+    projectId: string,
+    input: {
+      title?: string;
+      description?: string;
+      category?: string;
+      skillsUsed?: string[];
+      mediaFileIds?: string[];
+      externalUrl?: string;
+      githubUrl?: string;
+      teamMembers?: string[];
+      completedAt?: string;
+      status?: ProjectStatus;
+      visibility?: VisibilityScope;
+    },
+  ) {
+    const existing = await this.prisma.studentProject.findFirst({
+      where: { id: projectId, studentId: student.id },
+    });
+    if (!existing) throw new NotFoundException('Project not found');
+    return this.prisma.studentProject.update({
+      where: { id: projectId },
+      data: {
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.category !== undefined ? { category: input.category.trim() } : {}),
+        ...(input.skillsUsed !== undefined ? { skillsUsed: input.skillsUsed.map((s) => s.trim()).filter(Boolean) } : {}),
+        ...(input.mediaFileIds !== undefined ? { mediaFileIds: input.mediaFileIds } : {}),
+        ...(input.externalUrl !== undefined ? { externalUrl: this.sanitizeUrl(input.externalUrl) } : {}),
+        ...(input.githubUrl !== undefined ? { githubUrl: this.sanitizeUrl(input.githubUrl) } : {}),
+        ...(input.teamMembers !== undefined ? { teamMembers: input.teamMembers.map((t) => t.trim()).filter(Boolean) } : {}),
+        ...(input.completedAt !== undefined ? { completedAt: input.completedAt ? new Date(input.completedAt) : null } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
       },
     });
   }
@@ -258,6 +527,7 @@ export class StudentProfileService {
       title: string;
       category: AchievementCategory;
       achievementDate: string;
+      issuingOrganization?: string;
       description?: string;
       relatedEventId?: string;
       relatedCompetitionId?: string;
@@ -276,6 +546,7 @@ export class StudentProfileService {
         title: input.title.trim(),
         category: input.category,
         achievementDate: new Date(input.achievementDate),
+        issuingOrganization: input.issuingOrganization?.trim() || null,
         description: input.description?.trim() || null,
         relatedEventId: input.relatedEventId || null,
         relatedCompetitionId: input.relatedCompetitionId || null,
@@ -315,5 +586,201 @@ export class StudentProfileService {
     });
 
     return achievement;
+  }
+
+  async resubmitAchievement(
+    student: StudentContext,
+    actor: AuthenticatedUser,
+    achievementId: string,
+    input: { description?: string; issuingOrganization?: string; evidenceFileId?: string },
+  ) {
+    const existing = await this.prisma.achievement.findFirst({
+      where: { id: achievementId, studentId: student.id },
+    });
+    if (!existing) throw new NotFoundException('Achievement not found');
+    if (existing.status === AchievementStatus.VERIFIED) {
+      throw new BadRequestException('Verified achievements cannot be resubmitted');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.achievementVerification.create({
+        data: {
+          achievementId: existing.id,
+          reviewerId: actor.id,
+          action: AchievementVerificationAction.SUBMITTED,
+          remarks: 'Resubmitted by student with updated details/evidence',
+        },
+      });
+      return tx.achievement.update({
+        where: { id: existing.id },
+        data: {
+          status: AchievementStatus.PENDING,
+          ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+          ...(input.issuingOrganization !== undefined
+            ? { issuingOrganization: input.issuingOrganization.trim() || null }
+            : {}),
+          ...(input.evidenceFileId !== undefined ? { evidenceFileId: input.evidenceFileId } : {}),
+        },
+      });
+    });
+
+    await this.notifications.create({
+      schoolId: student.school.id,
+      recipientId: student.school.adminId,
+      type: 'ACHIEVEMENT_SUBMITTED',
+      title: 'Achievement Resubmitted for Review',
+      message: `${actor.email} resubmitted "${updated.title}" with updated evidence.`,
+      entityType: 'Achievement',
+      entityId: updated.id,
+    });
+
+    return updated;
+  }
+
+  async generateShareLink(student: StudentContext, actor: AuthenticatedUser) {
+    if (student.profileVisibility === VisibilityScope.PRIVATE) {
+      throw new BadRequestException(
+        'Set Profile Visibility to Public before generating a shareable portfolio link',
+      );
+    }
+
+    const token = randomBytes(24).toString('base64url');
+    const share = await this.prisma.$transaction(async (tx) => {
+      await tx.portfolioShare.updateMany({
+        where: { studentId: student.id, isActive: true },
+        data: { isActive: false, revokedAt: new Date() },
+      });
+      return tx.portfolioShare.create({
+        data: { studentId: student.id, token, isActive: true },
+      });
+    });
+
+    await this.audit.log({
+      schoolId: student.school.id,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'PORTFOLIO_SHARE_CREATED',
+      entityType: 'PortfolioShare',
+      entityId: share.id,
+      summary: 'Student generated a shareable Talent Passport link',
+    });
+
+    return share;
+  }
+
+  async revokeShareLink(student: StudentContext, actor: AuthenticatedUser) {
+    const result = await this.prisma.portfolioShare.updateMany({
+      where: { studentId: student.id, isActive: true },
+      data: { isActive: false, revokedAt: new Date() },
+    });
+
+    await this.audit.log({
+      schoolId: student.school.id,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'PORTFOLIO_SHARE_REVOKED',
+      entityType: 'PortfolioShare',
+      entityId: student.id,
+      summary: `Student revoked ${result.count} active shareable portfolio link(s)`,
+    });
+
+    return { revoked: true, count: result.count };
+  }
+
+  // Strictly privacy-safe public read-only Talent Passport view.
+  async getPublicPassportByToken(token: string) {
+    if (!token || token.length < 16) {
+      throw new NotFoundException('Shareable Talent Passport not found');
+    }
+
+    const share = await this.prisma.portfolioShare.findFirst({
+      where: { token, isActive: true, revokedAt: null },
+      include: {
+        student: {
+          include: {
+            user: { select: { fullName: true } },
+            school: { select: { name: true, board: true, city: true } },
+            interests: { select: { interest: true }, orderBy: { interest: 'asc' } },
+          },
+        },
+      },
+    });
+
+    if (!share || !share.student || share.student.profileVisibility !== VisibilityScope.PUBLIC) {
+      throw new NotFoundException('This Talent Passport is private, revoked, or does not exist');
+    }
+
+    const st = share.student;
+    const [skills, projects, achievements, certificates] = await Promise.all([
+      this.prisma.studentSkill.findMany({
+        where: {
+          studentId: st.id,
+          OR: [{ isVerified: true }, { status: SkillVerificationStatus.VERIFIED }],
+        },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true, category: true, proficiencyLevel: true, verifiedAt: true },
+      }),
+      this.prisma.studentProject.findMany({
+        where: { studentId: st.id, status: ProjectStatus.PUBLISHED, visibility: VisibilityScope.PUBLIC },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          category: true,
+          description: true,
+          skillsUsed: true,
+          externalUrl: true,
+          githubUrl: true,
+          completedAt: true,
+        },
+      }),
+      this.prisma.achievement.findMany({
+        where: {
+          studentId: st.id,
+          status: AchievementStatus.VERIFIED,
+        },
+        orderBy: { achievementDate: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          category: true,
+          issuingOrganization: true,
+          achievementDate: true,
+          verifiedAt: true,
+        },
+      }),
+      this.prisma.competitionResult.findMany({
+        where: { studentId: st.id, certificateFileId: { not: null } },
+        orderBy: { publishedAt: 'desc' },
+        select: {
+          id: true,
+          rankOrAward: true,
+          publishedAt: true,
+          competition: { select: { name: true, organiserName: true } },
+        },
+      }),
+    ]);
+
+    return {
+      student: {
+        fullName: st.user.fullName || 'Skiilskuul Student',
+        username: st.username,
+        bio: st.bio,
+        city: st.city,
+        studentClass: st.studentClass,
+        section: st.section,
+        academicYear: st.academicYear,
+        school: st.school,
+        interests: st.interests.map((i) => i.interest),
+      },
+      verifiedSkills: skills,
+      projects,
+      verifiedAchievements:
+        st.achievementVisibility === VisibilityScope.PUBLIC ? achievements : [],
+      certificates: st.achievementVisibility === VisibilityScope.PUBLIC ? certificates : [],
+      sharedAt: share.createdAt,
+    };
   }
 }

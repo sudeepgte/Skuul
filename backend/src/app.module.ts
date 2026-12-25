@@ -9,6 +9,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { DatabaseModule } from './modules/database/database.module';
+import { EmailModule } from './modules/email/email.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
@@ -39,6 +40,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     }),
     DatabaseModule,
     AuditModule,
+    EmailModule,
     NotificationsModule,
     StorageModule,
     SchoolContextModule,

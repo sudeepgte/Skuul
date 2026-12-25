@@ -9,6 +9,7 @@ export interface CreateNotificationInput {
   message: string;
   entityType?: string | null;
   entityId?: string | null;
+  actionUrl?: string | null;
 }
 
 @Injectable()
@@ -25,6 +26,7 @@ export class NotificationsService {
         message: input.message,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
+        actionUrl: input.actionUrl ?? null,
       },
     });
   }
@@ -40,6 +42,7 @@ export class NotificationsService {
         message: input.message,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
+        actionUrl: input.actionUrl ?? null,
       })),
     });
   }

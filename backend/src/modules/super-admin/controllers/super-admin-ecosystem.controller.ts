@@ -95,6 +95,12 @@ export class SuperAdminEcosystemController {
     });
   }
 
+  @RequireSuperAdminPermission('social_feed', AdminPermissionAction.VIEW)
+  @Get('social-feed/:id')
+  getSocialPostDetail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ecosystem.getSocialPostDetail(id);
+  }
+
   @RequireSuperAdminPermission('social_feed', AdminPermissionAction.SUSPEND)
   @Patch('social-feed/:id/moderate')
   moderatePost(

@@ -95,9 +95,11 @@ function statusPillClass(status: string): string {
 export function HomeView({
   accessToken,
   onNavigate,
+  onOpenExperience,
 }: {
   accessToken: string;
   onNavigate: (s: StudentSection) => void;
+  onOpenExperience?: (experienceType: string) => void;
 }) {
   const [data, setData] = useState<HomeData | null>(null);
   const [myRank, setMyRank] = useState<number | null>(null);
@@ -445,27 +447,27 @@ export function HomeView({
           </button>
         </div>
         <div className="sp-quick-exp-grid">
-          <button type="button" className="sp-quick-exp-btn mystery" onClick={() => onNavigate('experiences')}>
+          <button type="button" className="sp-quick-exp-btn mystery" onClick={() => onOpenExperience ? onOpenExperience('CLASSMATE_MYSTERY') : onNavigate('experiences')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path d="M16.5 16.5L21 21" strokeLinecap="round" />
             </svg>
             <span>Classmate Mystery</span>
           </button>
-          <button type="button" className="sp-quick-exp-btn future" onClick={() => onNavigate('experiences')}>
+          <button type="button" className="sp-quick-exp-btn future" onClick={() => onOpenExperience ? onOpenExperience('FUTURE_ME_SIMULATOR') : onNavigate('experiences')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M12 2c3.5 2.5 5 6.5 5 11l-5 4-5-4c0-4.5 1.5-8.5 5-11Z" strokeLinejoin="round" />
               <circle cx="12" cy="10" r="1.5" fill="currentColor" />
             </svg>
             <span>Future Me Simulator</span>
           </button>
-          <button type="button" className="sp-quick-exp-btn impossible" onClick={() => onNavigate('experiences')}>
+          <button type="button" className="sp-quick-exp-btn impossible" onClick={() => onOpenExperience ? onOpenExperience('IMPOSSIBLE_CLASSROOM') : onNavigate('experiences')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11.2V16h6v-1.8A6 6 0 0 0 12 3Z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span>Impossible Classroom</span>
           </button>
-          <button type="button" className="sp-quick-exp-btn whatif" onClick={() => onNavigate('experiences')}>
+          <button type="button" className="sp-quick-exp-btn whatif" onClick={() => onOpenExperience ? onOpenExperience('WHAT_IF_ARENA') : onNavigate('experiences')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />

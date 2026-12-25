@@ -52,6 +52,7 @@ export function StudentDashboard({
   onSignOut,
 }: StudentDashboardProps) {
   const [section, setSection] = useState<StudentSection>('home');
+  const [selectedExpType, setSelectedExpType] = useState<string>('CLASSMATE_MYSTERY');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -258,7 +259,16 @@ export function StudentDashboard({
         </header>
 
         <main className="sp-workspace">
-          {section === 'home' && <HomeView accessToken={accessToken} onNavigate={selectSection} />}
+          {section === 'home' && (
+            <HomeView
+              accessToken={accessToken}
+              onNavigate={selectSection}
+              onOpenExperience={(expType) => {
+                setSelectedExpType(expType);
+                selectSection('experiences');
+              }}
+            />
+          )}
           {section === 'profile' && <ProfilePassportView accessToken={accessToken} mode="profile" onNotify={notify} />}
           {section === 'feed' && <SocialFeedView accessToken={accessToken} onNotify={notify} />}
           {section === 'explore' && <ExploreView accessToken={accessToken} onNotify={notify} />}
@@ -269,8 +279,17 @@ export function StudentDashboard({
           {section === 'learning' && <LearningHubView accessToken={accessToken} onNotify={notify} />}
           {section === 'events' && <StudentEventsView accessToken={accessToken} onNotify={notify} />}
           {section === 'leaderboard' && <LeaderboardView accessToken={accessToken} onNotify={notify} />}
-          {section === 'experiences' && <SpecialExperiencesView accessToken={accessToken} onNotify={notify} />}
-          {section === 'settings' && <StudentSettingsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'experiences' && (
+            <SpecialExperiencesView
+              key={selectedExpType}
+              accessToken={accessToken}
+              initialType={selectedExpType}
+              onNotify={notify}
+            />
+          )}
+          {section === 'settings' && (
+            <StudentSettingsView accessToken={accessToken} onNotify={notify} onSignOut={onSignOut} />
+          )}
         </main>
       </div>
 

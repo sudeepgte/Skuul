@@ -1,6 +1,9 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { AccountStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { EmailService } from '../email/email.service';
+import { InboxService } from '../notifications/inbox.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthService } from './auth.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -57,7 +60,18 @@ describe('AuthService', () => {
       getRefreshTokenExpiry: jest.fn(() => new Date(Date.now() + 86_400_000)),
     } as unknown as TokenService;
 
-    service = new AuthService(prismaMock, passwordMock, tokenMock);
+    const emailMock = { queueAndSend: jest.fn().mockResolvedValue(undefined) } as unknown as EmailService;
+    const notificationsMock = { create: jest.fn().mockResolvedValue(undefined) } as unknown as NotificationsService;
+    const inboxMock = { create: jest.fn().mockResolvedValue(undefined) } as unknown as InboxService;
+
+    service = new AuthService(
+      prismaMock,
+      passwordMock,
+      tokenMock,
+      emailMock,
+      notificationsMock,
+      inboxMock,
+    );
   });
 
   it('should authenticate an ACTIVE user and create a hashed refresh session', async () => {

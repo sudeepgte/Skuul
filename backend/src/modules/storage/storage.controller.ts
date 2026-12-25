@@ -34,7 +34,7 @@ export class StorageController {
   @ApiOperation({ summary: 'Upload a private file scoped to the authenticated user school' })
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   async upload(
@@ -46,7 +46,11 @@ export class StorageController {
     const category =
       categoryRaw && validCategories.includes(categoryRaw) ? (categoryRaw as FileCategory) : null;
     if (!category) {
-      throw new BadRequestException('Invalid or missing file category');
+      throw new BadRequestException(
+        categoryRaw
+          ? `Invalid file category "${categoryRaw}". Allowed categories include: ${validCategories.join(', ')}`
+          : `Missing upload category. Allowed categories include: ${validCategories.join(', ')}`,
+      );
     }
 
     let schoolId: string | null = null;
@@ -82,6 +86,23 @@ export class StorageController {
       uploadedById: user.id,
       category,
     });
+  }
+
+  @Get(':id/view')
+  @ApiOperation({ summary: 'Inline view/stream an authorized media file (images/videos)' })
+  async viewInline(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.storageService.readAuthorizedFile(id, user);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${file.originalName.replace(/"/g, '')}"`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(file.buffer);
   }
 
   @Get(':id/download')

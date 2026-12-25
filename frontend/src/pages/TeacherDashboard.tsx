@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import sidebarOrbs from '../assets/student/sidebar-orbs.jpg';
 import { apiRequest } from '../school-admin/api';
-import { Modal, StatusBadge } from '../school-admin/components/ui';
 import '../school-admin/school-admin.css';
 import type { NotificationItem, SchoolSummary } from '../school-admin/types';
 import { AchievementVerificationView } from '../teacher-portal/modules/AchievementVerificationView';
@@ -16,6 +16,11 @@ import { ReportsView } from '../teacher-portal/modules/ReportsView';
 import { SettingsView } from '../teacher-portal/modules/SettingsView';
 import { StudentProfilesView } from '../teacher-portal/modules/StudentProfilesView';
 import { StudentProgressView } from '../teacher-portal/modules/StudentProgressView';
+import { TeacherInboxView } from '../teacher-portal/modules/TeacherInboxView';
+import { TeacherMessagesView } from '../teacher-portal/modules/TeacherMessagesView';
+import '../teacher-portal/modules/teacher-inbox.css';
+import { BellIcon, BrandCapIcon, SignOutIcon, TeacherNavIcon } from '../teacher-portal/teacher-icons';
+import '../teacher-portal/teacher-theme.css';
 import type { TeacherSection } from '../teacher-portal/types';
 
 interface TeacherDashboardProps {
@@ -25,12 +30,13 @@ interface TeacherDashboardProps {
   onSignOut: () => void;
 }
 
-// Exact 13 Teacher Dashboard sidebar modules.
 const TEACHER_NAV: { key: TeacherSection; label: string; subtitle: string }[] = [
   { key: 'dashboard', label: 'Dashboard', subtitle: 'Overview of your assigned classes, submissions, and activities' },
   { key: 'classes', label: 'My Classes', subtitle: 'Classes, sections, subjects, and students assigned by School Admin' },
   { key: 'students', label: 'Student Profiles', subtitle: 'Permitted profiles, interests, projects, and guidance notes' },
   { key: 'announcements', label: 'Announcements', subtitle: 'Classroom announcements delivered to assigned students' },
+  { key: 'messages', label: 'Messages', subtitle: 'Direct and group conversations with students and colleagues' },
+  { key: 'inbox', label: 'Inbox', subtitle: 'Official emails, registration updates, and school notices' },
   { key: 'content', label: 'Learning Content', subtitle: 'Upload and share notes, slides, videos, and study guides' },
   { key: 'assignments', label: 'Assignments', subtitle: 'Create assignments, review submissions, and release marks' },
   { key: 'quizzes', label: 'Quiz Manager', subtitle: 'Build quizzes, monitor attempts, and release results' },
@@ -49,10 +55,13 @@ export function TeacherDashboard({
   onSignOut,
 }: TeacherDashboardProps) {
   const [section, setSection] = useState<TeacherSection>('dashboard');
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [messagesUnread, setMessagesUnread] = useState(0);
+  const [inboxUnread, setInboxUnread] = useState(0);
 
   const notify = useCallback((msg: string, tone: 'success' | 'error') => {
     setToast({ msg, tone });
@@ -74,66 +83,226 @@ export function TeacherDashboard({
     }
   }, [accessToken]);
 
+  const loadMessagesUnread = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ totalUnread: number }>(
+        '/teacher-portal/messages/conversations',
+        accessToken,
+      );
+      setMessagesUnread(res.totalUnread);
+    } catch {
+      // ignore transient error
+    }
+  }, [accessToken]);
+
+  const loadInboxUnread = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ counts: { unread: number } }>(
+        '/teacher-portal/inbox?limit=1',
+        accessToken,
+      );
+      setInboxUnread(res.counts.unread);
+    } catch {
+      // ignore transient error
+    }
+  }, [accessToken]);
+
   useEffect(() => {
     void loadNotifications();
-  }, [loadNotifications]);
+    void loadMessagesUnread();
+    void loadInboxUnread();
+  }, [loadNotifications, loadMessagesUnread, loadInboxUnread]);
 
   const activeMeta = TEACHER_NAV.find((i) => i.key === section) ?? TEACHER_NAV[0];
+  const todayLabel = new Date().toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const teacherInitials = teacherEmail.slice(0, 2).toUpperCase();
+
+  function navigateTo(next: TeacherSection) {
+    setSection(next);
+    setDrawerOpen(false);
+  }
 
   return (
-    <div className="sa-shell">
-      <aside className="sa-sidebar" aria-label="Teacher Dashboard Navigation">
-        <div className="sa-school-head">
-          <div className="sa-school-name">{school?.name ?? 'Teacher Workspace'}</div>
-          <div className="sa-school-meta mono">
-            {school?.code ? `${school.code} · ` : ''}
-            {teacherEmail}
-          </div>
-          <div style={{ marginTop: 6 }}>
-            <StatusBadge status={school?.status ?? 'APPROVED'} />
+    <div className="tp-app">
+      {drawerOpen && (
+        <div
+          className="tp-mobile-backdrop"
+          aria-hidden="true"
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`tp-sidebar ${drawerOpen ? 'open' : ''}`}
+        aria-label="Teacher Dashboard Navigation"
+      >
+        <div className="tp-brand">
+          <div className="tp-brand-left">
+            <div className="tp-brand-mark">
+              <BrandCapIcon />
+            </div>
+            <div>
+              <div className="tp-brand-title">Skiilskuul</div>
+              <div className="tp-brand-sub">Teacher Portal</div>
+            </div>
           </div>
         </div>
 
-        <nav className="sa-nav">
+        <nav className="tp-nav">
           {TEACHER_NAV.map((item) => (
             <button
               key={item.key}
               type="button"
-              className={`sa-nav-btn ${section === item.key ? 'active' : ''}`}
-              onClick={() => setSection(item.key)}
+              className={`tp-nav-btn ${section === item.key ? 'active' : ''}`}
+              onClick={() => navigateTo(item.key)}
             >
+              <TeacherNavIcon section={item.key} />
               <span>{item.label}</span>
+              {item.key === 'messages' && messagesUnread > 0 && (
+                <span className="tp-nav-badge">{messagesUnread}</span>
+              )}
+              {item.key === 'inbox' && inboxUnread > 0 && (
+                <span className="tp-nav-badge">{inboxUnread}</span>
+              )}
             </button>
           ))}
         </nav>
 
-        <button
-          type="button"
-          className="btn btn-secondary sa-btn-sm"
-          style={{ width: '100%', marginTop: 6 }}
-          onClick={onSignOut}
-        >
-          Sign Out
-        </button>
+        <div className="tp-sidebar-orbs" aria-hidden="true">
+          <img src={sidebarOrbs} alt="" />
+        </div>
+
+        <div className="tp-profile-footer">
+          <div className="tp-profile-left">
+            <div className="tp-avatar">{teacherInitials}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="tp-profile-name">{school?.name ?? 'Teacher Workspace'}</div>
+              <div className="tp-profile-meta">{teacherEmail}</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="tp-signout-btn"
+            onClick={onSignOut}
+            aria-label="Sign out"
+            title="Sign Out"
+          >
+            <SignOutIcon />
+          </button>
+        </div>
       </aside>
 
-      <main className="sa-main">
-        <header className="sa-topbar">
-          <div>
-            <h1>{activeMeta.label}</h1>
-            <p>{activeMeta.subtitle}</p>
-          </div>
-          <div className="sa-topbar-actions">
+      <main className="tp-main">
+        <header className="tp-header">
+          <div className="tp-header-left">
             <button
               type="button"
-              className="btn btn-secondary sa-btn-sm"
-              onClick={() => {
-                setNotifOpen(true);
-                void loadNotifications();
-              }}
+              className="tp-hamburger"
+              aria-label="Open navigation menu"
+              onClick={() => setDrawerOpen((prev) => !prev)}
             >
-              Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+              ☰
             </button>
+            <div>
+              <h1>{activeMeta.label}</h1>
+              <p>{activeMeta.subtitle}</p>
+            </div>
+          </div>
+
+          <div className="tp-header-right">
+            <span className="tp-date-pill">{todayLabel}</span>
+
+            <div className="tn-wrap">
+              <button
+                type="button"
+                className="tn-bell-btn"
+                aria-expanded={notifOpen}
+                aria-label="Toggle notifications"
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  void loadNotifications();
+                }}
+              >
+                <BellIcon />
+                <span>Notifications</span>
+                {unreadCount > 0 && <span className="tn-badge">{unreadCount}</span>}
+              </button>
+
+              {notifOpen && (
+                <div className="tn-dropdown" role="menu" aria-label="Notifications dropdown">
+                  <div className="tn-drop-head">
+                    <strong style={{ fontSize: '0.88rem', color: '#fff' }}>
+                      Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
+                    </strong>
+                    <button
+                      type="button"
+                      className="ti-action-btn"
+                      onClick={() =>
+                        void apiRequest('/notifications/read-all', accessToken, {
+                          method: 'PATCH',
+                        }).then(() => loadNotifications())
+                      }
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  <div className="tn-drop-list">
+                    {notifications.length === 0 ? (
+                      <div className="ti-empty" style={{ padding: '24px 16px' }}>
+                        No notifications yet.
+                      </div>
+                    ) : (
+                      notifications.slice(0, 12).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className={`tn-drop-item ${n.isRead ? '' : 'unread'}`}
+                          onClick={() => {
+                            if (!n.isRead) {
+                              void apiRequest(`/notifications/${n.id}/read`, accessToken, {
+                                method: 'PATCH',
+                              }).then(() => loadNotifications());
+                            }
+                            setNotifOpen(false);
+                            if (n.type === 'NEW_MESSAGE') setSection('messages');
+                            else if (n.type.includes('CLASS')) setSection('classes');
+                            else setSection('inbox');
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>{n.title}</span>
+                            {!n.isRead && <span className="ti-unread-dot" style={{ marginTop: 4 }} />}
+                          </div>
+                          <span style={{ fontSize: '0.76rem', color: '#b4cace' }}>{n.message}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="tn-drop-foot">
+                    <button
+                      type="button"
+                      className="ti-action-btn primary"
+                      style={{ width: '100%' }}
+                      onClick={() => {
+                        setNotifOpen(false);
+                        setSection('inbox');
+                      }}
+                    >
+                      View all in Inbox
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="tp-avatar" title={teacherEmail}>
+              {teacherInitials}
+            </div>
           </div>
         </header>
 
@@ -141,23 +310,37 @@ export function TeacherDashboard({
           <div
             className={`alert ${toast.tone === 'success' ? 'alert-success' : 'alert-error'}`}
             role="status"
-            style={{ marginBottom: 14 }}
           >
             {toast.msg}
           </div>
         )}
 
         {section === 'dashboard' && (
-          <DashboardView accessToken={accessToken} onNavigate={setSection} onNotify={notify} />
+          <DashboardView accessToken={accessToken} onNavigate={navigateTo} onNotify={notify} />
         )}
         {section === 'classes' && (
-          <MyClassesView accessToken={accessToken} onNavigate={setSection} onNotify={notify} />
+          <MyClassesView accessToken={accessToken} onNavigate={navigateTo} onNotify={notify} />
         )}
         {section === 'students' && (
           <StudentProfilesView accessToken={accessToken} onNotify={notify} />
         )}
         {section === 'announcements' && (
           <AnnouncementsView accessToken={accessToken} onNotify={notify} />
+        )}
+        {section === 'messages' && (
+          <TeacherMessagesView
+            accessToken={accessToken}
+            onNotify={notify}
+            onUnreadChange={setMessagesUnread}
+          />
+        )}
+        {section === 'inbox' && (
+          <TeacherInboxView
+            accessToken={accessToken}
+            onNavigate={navigateTo}
+            onNotify={notify}
+            onUnreadChange={setInboxUnread}
+          />
         )}
         {section === 'content' && (
           <LearningContentView accessToken={accessToken} onNotify={notify} />
@@ -184,47 +367,9 @@ export function TeacherDashboard({
           <ReportsView accessToken={accessToken} onNotify={notify} />
         )}
         {section === 'settings' && (
-          <SettingsView accessToken={accessToken} onNotify={notify} />
+          <SettingsView accessToken={accessToken} onNotify={notify} onSignOut={onSignOut} />
         )}
       </main>
-
-      {notifOpen && (
-        <Modal title="Notifications" onClose={() => setNotifOpen(false)}>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
-            <button
-              type="button"
-              className="btn btn-secondary sa-btn-sm"
-              onClick={() =>
-                void apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' }).then(() =>
-                  loadNotifications(),
-                )
-              }
-            >
-              Mark all read
-            </button>
-          </div>
-          {notifications.length === 0 ? (
-            <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>No notifications yet.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {notifications.map((n) => (
-                <div
-                  key={n.id}
-                  style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    opacity: n.isRead ? 0.72 : 1,
-                  }}
-                >
-                  <div style={{ fontWeight: 600 }}>{n.title}</div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{n.message}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Modal>
-      )}
     </div>
   );
 }

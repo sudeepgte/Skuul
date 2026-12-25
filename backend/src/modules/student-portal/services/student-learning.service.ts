@@ -33,6 +33,20 @@ export class StudentLearningService {
 
   // ---- Module 9: Learning Hub ----
 
+  private isStudentTargeted(
+    student: StudentContext,
+    activity: { targetClass: string; targetSection: string | null },
+  ): boolean {
+    const classMatch =
+      !student.studentClass ||
+      activity.targetClass.trim().toLowerCase() === student.studentClass.trim().toLowerCase();
+    const sectionMatch =
+      !activity.targetSection ||
+      (Boolean(student.section) &&
+        activity.targetSection.trim().toLowerCase() === student.section!.trim().toLowerCase());
+    return classMatch && sectionMatch;
+  }
+
   async getLearningHub(student: StudentContext) {
     const visibleStatuses: LearningActivityStatus[] = [
       LearningActivityStatus.ACTIVE,
@@ -42,125 +56,222 @@ export class StudentLearningService {
       LearningActivityStatus.RESULTS_RELEASED,
     ];
 
-    const activities = await this.prisma.learningActivity.findMany({
-      where: {
-        schoolId: student.school.id,
-        status: { in: visibleStatuses },
-        ...(student.studentClass
-          ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } }
-          : {}),
-        OR: [
-          { targetSection: null },
-          ...(student.section
-            ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }]
-            : []),
-        ],
-      },
-      orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
-      include: {
-        teacher: { include: { user: { select: { fullName: true, email: true } } } },
-        submissions: { where: { studentId: student.id }, take: 1 },
-        quizQuestions: {
-          orderBy: { sortOrder: 'asc' },
-          select: {
-            id: true,
-            questionText: true,
-            questionType: true,
-            options: true,
-            marks: true,
-            sortOrder: true,
-            // Never expose correctAnswer or explanation unless results are released.
-            correctAnswer: true,
-            explanation: true,
+    const [activities, bookmarks] = await Promise.all([
+      this.prisma.learningActivity.findMany({
+        where: {
+          schoolId: student.school.id,
+          status: { in: visibleStatuses },
+          ...(student.studentClass
+            ? { targetClass: { equals: student.studentClass, mode: 'insensitive' } }
+            : {}),
+          OR: [
+            { targetSection: null },
+            ...(student.section
+              ? [{ targetSection: { equals: student.section, mode: 'insensitive' as const } }]
+              : []),
+          ],
+        },
+        orderBy: [{ deadline: 'asc' }, { createdAt: 'desc' }],
+        include: {
+          teacher: { include: { user: { select: { fullName: true, email: true } } } },
+          submissions: { where: { studentId: student.id }, take: 1 },
+          quizQuestions: {
+            orderBy: { sortOrder: 'asc' },
+            select: {
+              id: true,
+              questionText: true,
+              questionType: true,
+              options: true,
+              marks: true,
+              sortOrder: true,
+              correctAnswer: true,
+              explanation: true,
+            },
+          },
+          quizAttempts: {
+            where: { studentId: student.id },
+            orderBy: { attemptNumber: 'desc' },
           },
         },
-        quizAttempts: {
-          where: { studentId: student.id },
-          orderBy: { attemptNumber: 'desc' },
-        },
-      },
+      }),
+      this.prisma.learningBookmark.findMany({
+        where: { studentId: student.id },
+        select: { activityId: true },
+      }),
+    ]);
+
+    const bookmarkedSet = new Set(bookmarks.map((b) => b.activityId));
+    const now = new Date();
+
+    const mapped = activities.map((a) => {
+      const sub = a.submissions[0] ?? null;
+      const canSeeAnswers = a.resultsReleased;
+      const latestAttempt = a.quizAttempts[0] ?? null;
+      const isPastDeadline = a.deadline < now;
+      return {
+        id: a.id,
+        title: a.title,
+        activityType: a.activityType,
+        subject: a.subject,
+        topic: a.topic,
+        contentType: a.contentType,
+        description: a.description,
+        instructions: a.instructions,
+        materialUrl: a.materialUrl,
+        attachmentFileId: a.attachmentFileId,
+        maxMarks: a.maxMarks,
+        durationMinutes: a.durationMinutes,
+        maxAttempts: a.maxAttempts,
+        lateSubmissionPolicy: a.lateSubmissionPolicy,
+        resultsReleased: a.resultsReleased,
+        isBookmarked: bookmarkedSet.has(a.id),
+        teacherName: a.teacher.user.fullName || a.teacher.user.email,
+        targetClass: a.targetClass,
+        targetSection: a.targetSection,
+        startDate: a.startDate,
+        deadline: a.deadline,
+        status: a.status,
+        isPastDeadline,
+        submission: sub
+          ? {
+              id: sub.id,
+              status: sub.status,
+              submissionText: sub.submissionText,
+              attachmentFileId: sub.attachmentFileId,
+              isLate: sub.isLate,
+              submittedAt: sub.submittedAt,
+              score: sub.feedbackReleased ? sub.score : null,
+              feedback: sub.feedbackReleased ? sub.feedback : null,
+              feedbackReleased: sub.feedbackReleased,
+              evaluatedAt: sub.feedbackReleased ? sub.evaluatedAt : null,
+            }
+          : null,
+        quizQuestions: a.quizQuestions.map((q) => ({
+          id: q.id,
+          questionText: q.questionText,
+          questionType: q.questionType,
+          options: q.options,
+          marks: q.marks,
+          sortOrder: q.sortOrder,
+          ...(canSeeAnswers
+            ? { correctAnswer: q.correctAnswer, explanation: q.explanation }
+            : {}),
+        })),
+        quizAttemptsCount: a.quizAttempts.length,
+        latestQuizAttempt: latestAttempt
+          ? {
+              id: latestAttempt.id,
+              attemptNumber: latestAttempt.attemptNumber,
+              status: latestAttempt.status,
+              isReleased: latestAttempt.isReleased,
+              score: latestAttempt.isReleased ? latestAttempt.score : null,
+              maxPossibleScore: latestAttempt.maxPossibleScore,
+              feedback: latestAttempt.isReleased ? latestAttempt.feedback : null,
+              submittedAt: latestAttempt.submittedAt,
+            }
+          : null,
+      };
     });
 
-    const completed = activities.filter(
-      (a) =>
-        a.submissions[0]?.status === LearningSubmissionStatus.SUBMITTED ||
-        a.submissions[0]?.status === LearningSubmissionStatus.LATE ||
-        a.submissions[0]?.status === LearningSubmissionStatus.GRADED ||
-        a.quizAttempts.length > 0,
+    const materials = mapped.filter((m) => m.activityType === 'MATERIAL');
+    const assignments = mapped.filter(
+      (m) => m.activityType === 'ASSIGNMENT' || m.activityType === 'PROJECT' || m.activityType === 'WORKSHEET',
+    );
+    const quizzes = mapped.filter((m) => m.activityType === 'QUIZ');
+
+    const isDoneSubmission = (s: (typeof mapped)[number]['submission']) =>
+      s?.status === LearningSubmissionStatus.SUBMITTED ||
+      s?.status === LearningSubmissionStatus.LATE ||
+      s?.status === LearningSubmissionStatus.GRADED;
+
+    const completedAssignments = assignments.filter((a) => isDoneSubmission(a.submission)).length;
+    const overdueAssignments = assignments.filter(
+      (a) => a.isPastDeadline && !isDoneSubmission(a.submission),
     ).length;
+    const pendingAssignments = assignments.length - completedAssignments;
+    const completedQuizzes = quizzes.filter((q) => q.quizAttemptsCount > 0).length;
+
+    const releasedQuizPercents = quizzes
+      .map((q) => q.latestQuizAttempt)
+      .filter(
+        (att): att is NonNullable<typeof att> =>
+          Boolean(att?.isReleased && att.score !== null && att.maxPossibleScore && att.maxPossibleScore > 0),
+      )
+      .map((att) => ((att.score ?? 0) / (att.maxPossibleScore ?? 1)) * 100);
+
+    const averageQuizScore =
+      releasedQuizPercents.length > 0
+        ? Math.round(
+            releasedQuizPercents.reduce((sum, v) => sum + v, 0) / releasedQuizPercents.length,
+          )
+        : null;
+
+    const subjectMap = new Map<string, { subject: string; total: number; completed: number }>();
+    for (const item of mapped) {
+      if (item.activityType === 'MATERIAL') continue;
+      const cur = subjectMap.get(item.subject) ?? { subject: item.subject, total: 0, completed: 0 };
+      cur.total += 1;
+      if (isDoneSubmission(item.submission) || item.quizAttemptsCount > 0) {
+        cur.completed += 1;
+      }
+      subjectMap.set(item.subject, cur);
+    }
+
+    const completedTotal = completedAssignments + completedQuizzes;
+    const actionableTotal = assignments.length + quizzes.length;
 
     return {
-      activities: activities.map((a) => {
-        const sub = a.submissions[0] ?? null;
-        const canSeeAnswers = a.resultsReleased;
-        const latestAttempt = a.quizAttempts[0] ?? null;
-        return {
+      activities: mapped,
+      calendar: [...assignments, ...quizzes]
+        .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
+        .map((a) => ({
           id: a.id,
           title: a.title,
           activityType: a.activityType,
           subject: a.subject,
-          topic: a.topic,
-          contentType: a.contentType,
-          description: a.description,
-          instructions: a.instructions,
-          materialUrl: a.materialUrl,
-          attachmentFileId: a.attachmentFileId,
-          maxMarks: a.maxMarks,
-          durationMinutes: a.durationMinutes,
-          maxAttempts: a.maxAttempts,
-          resultsReleased: a.resultsReleased,
-          teacherName: a.teacher.user.fullName || a.teacher.user.email,
-          targetClass: a.targetClass,
-          targetSection: a.targetSection,
-          startDate: a.startDate,
           deadline: a.deadline,
-          status: a.status,
-          isPastDeadline: a.deadline < new Date(),
-          submission: sub
-            ? {
-                id: sub.id,
-                status: sub.status,
-                submissionText: sub.submissionText,
-                attachmentFileId: sub.attachmentFileId,
-                isLate: sub.isLate,
-                submittedAt: sub.submittedAt,
-                score: sub.feedbackReleased ? sub.score : null,
-                feedback: sub.feedbackReleased ? sub.feedback : null,
-                feedbackReleased: sub.feedbackReleased,
-              }
-            : null,
-          quizQuestions: a.quizQuestions.map((q) => ({
-            id: q.id,
-            questionText: q.questionText,
-            questionType: q.questionType,
-            options: q.options,
-            marks: q.marks,
-            sortOrder: q.sortOrder,
-            ...(canSeeAnswers
-              ? { correctAnswer: q.correctAnswer, explanation: q.explanation }
-              : {}),
-          })),
-          quizAttemptsCount: a.quizAttempts.length,
-          latestQuizAttempt: latestAttempt
-            ? {
-                id: latestAttempt.id,
-                attemptNumber: latestAttempt.attemptNumber,
-                status: latestAttempt.status,
-                isReleased: latestAttempt.isReleased,
-                score: latestAttempt.isReleased ? latestAttempt.score : null,
-                maxPossibleScore: latestAttempt.maxPossibleScore,
-                feedback: latestAttempt.isReleased ? latestAttempt.feedback : null,
-                submittedAt: latestAttempt.submittedAt,
-              }
-            : null,
-        };
-      }),
+          isPastDeadline: a.isPastDeadline,
+          status: a.submission?.status ?? (a.quizAttemptsCount > 0 ? 'SUBMITTED' : 'PENDING'),
+        })),
       progress: {
-        total: activities.length,
-        completed,
-        pending: activities.length - completed,
+        total: actionableTotal,
+        completed: completedTotal,
+        pending: Math.max(0, actionableTotal - completedTotal),
+        totalMaterials: materials.length,
+        totalAssignments: assignments.length,
+        completedAssignments,
+        pendingAssignments,
+        overdueAssignments,
+        totalQuizzes: quizzes.length,
+        completedQuizzes,
+        averageQuizScore,
+        bookmarkedCount: mapped.filter((m) => m.isBookmarked).length,
+        subjectProgress: Array.from(subjectMap.values()),
       },
     };
+  }
+
+  async bookmarkActivity(student: StudentContext, activityId: string) {
+    const activity = await this.prisma.learningActivity.findFirst({
+      where: { id: activityId, schoolId: student.school.id },
+      select: { id: true, targetClass: true, targetSection: true },
+    });
+    if (!activity || !this.isStudentTargeted(student, activity)) {
+      throw new NotFoundException('Learning activity not found in your class');
+    }
+    await this.prisma.learningBookmark.upsert({
+      where: { studentId_activityId: { studentId: student.id, activityId } },
+      update: {},
+      create: { studentId: student.id, activityId },
+    });
+    return { bookmarked: true, activityId };
+  }
+
+  async unbookmarkActivity(student: StudentContext, activityId: string) {
+    await this.prisma.learningBookmark.deleteMany({
+      where: { studentId: student.id, activityId },
+    });
+    return { bookmarked: false, activityId };
   }
 
   async submitAssignment(
@@ -177,7 +288,9 @@ export class StudentLearningService {
       },
       include: { teacher: { select: { userId: true } } },
     });
-    if (!activity) throw new NotFoundException('Active learning activity not found');
+    if (!activity || !this.isStudentTargeted(student, activity)) {
+      throw new NotFoundException('Active learning activity not found in your class');
+    }
 
     const isPastDeadline = activity.deadline < new Date();
     if (isPastDeadline && activity.lateSubmissionPolicy === LateSubmissionPolicy.DISALLOWED) {
@@ -260,7 +373,9 @@ export class StudentLearningService {
         quizQuestions: { orderBy: { sortOrder: 'asc' } },
       },
     });
-    if (!activity) throw new NotFoundException('Active quiz not found');
+    if (!activity || !this.isStudentTargeted(student, activity)) {
+      throw new NotFoundException('Active quiz not found in your class');
+    }
     const now = new Date();
     if (activity.startDate > now) {
       throw new BadRequestException('This quiz has not started yet');

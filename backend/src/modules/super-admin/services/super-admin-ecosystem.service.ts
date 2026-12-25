@@ -137,14 +137,197 @@ export class SuperAdminEcosystemService {
       this.prisma.socialPost.count({ where }),
     ]);
     const authorIds = Array.from(new Set(items.map((p) => p.authorId)));
-    const authors = await this.prisma.user.findMany({
-      where: { id: { in: authorIds } },
-      select: { id: true, fullName: true, email: true, role: true },
-    });
+    const allMediaIds = Array.from(new Set(items.flatMap((p) => p.mediaFileIds)));
+    const postIds = items.map((p) => p.id);
+
+    const [authors, files, reportGroups] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: authorIds } },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          studentProfile: { select: { school: { select: { name: true } } } },
+          teacherProfile: { select: { school: { select: { name: true } } } },
+        },
+      }),
+      allMediaIds.length > 0
+        ? this.prisma.storedFile.findMany({
+            where: { id: { in: allMediaIds } },
+            select: {
+              id: true,
+              originalName: true,
+              mimeType: true,
+              sizeBytes: true,
+              category: true,
+            },
+          })
+        : Promise.resolve([]),
+      postIds.length > 0
+        ? this.prisma.contentReport.groupBy({
+            by: ['entityId'],
+            where: { entityType: 'SocialPost', entityId: { in: postIds } },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
     const authorMap = new Map(authors.map((a) => [a.id, a]));
+    const fileMap = new Map(files.map((f) => [f.id, f]));
+    const reportCountMap = new Map(reportGroups.map((r) => [r.entityId, r._count._all]));
+
     return {
-      items: items.map((p) => ({ ...p, author: authorMap.get(p.authorId) ?? null })),
+      items: items.map((p) => {
+        const author = authorMap.get(p.authorId) ?? null;
+        const schoolName =
+          author?.studentProfile?.school?.name ?? author?.teacherProfile?.school?.name ?? null;
+        const media = p.mediaFileIds.map((id, order) => {
+          const f = fileMap.get(id);
+          return f
+            ? {
+                id: f.id,
+                originalName: f.originalName,
+                mimeType: f.mimeType,
+                sizeBytes: f.sizeBytes,
+                category: f.category,
+                mediaType: f.mimeType.startsWith('video/') ? 'VIDEO' : 'IMAGE',
+                order,
+                available: true,
+              }
+            : {
+                id,
+                originalName: 'Unavailable media',
+                mimeType: 'application/octet-stream',
+                sizeBytes: 0,
+                category: 'UNKNOWN',
+                mediaType: 'MISSING',
+                order,
+                available: false,
+              };
+        });
+        return {
+          ...p,
+          author: author
+            ? {
+                id: author.id,
+                fullName: author.fullName,
+                email: author.email,
+                role: author.role,
+                schoolName,
+              }
+            : null,
+          media,
+          reportCount: reportCountMap.get(p.id) ?? 0,
+        };
+      }),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
+  }
+
+  async getSocialPostDetail(postId: string) {
+    const post = await this.prisma.socialPost.findUnique({
+      where: { id: postId },
+      include: { _count: { select: { comments: true, reactions: true, saves: true } } },
+    });
+    if (!post) throw new NotFoundException('Social post not found');
+
+    const [author, files, reports, moderationHistory] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: post.authorId },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          studentProfile: {
+            select: { studentClass: true, section: true, school: { select: { name: true, code: true } } },
+          },
+          teacherProfile: {
+            select: { department: true, subject: true, school: { select: { name: true, code: true } } },
+          },
+        },
+      }),
+      post.mediaFileIds.length > 0
+        ? this.prisma.storedFile.findMany({
+            where: { id: { in: post.mediaFileIds } },
+            select: {
+              id: true,
+              originalName: true,
+              mimeType: true,
+              sizeBytes: true,
+              category: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
+      this.prisma.contentReport.findMany({
+        where: { entityType: 'SocialPost', entityId: postId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, category: true, reason: true, status: true, createdAt: true },
+      }),
+      this.prisma.platformAuditLog.findMany({
+        where: { entityType: 'SocialPost', entityId: postId },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: {
+          id: true,
+          actorEmail: true,
+          action: true,
+          summary: true,
+          reason: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const fileMap = new Map(files.map((f) => [f.id, f]));
+    const media = post.mediaFileIds.map((id, order) => {
+      const f = fileMap.get(id);
+      return f
+        ? {
+            id: f.id,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            category: f.category,
+            mediaType: f.mimeType.startsWith('video/') ? 'VIDEO' : 'IMAGE',
+            order,
+            available: true,
+          }
+        : {
+            id,
+            originalName: 'Unavailable media',
+            mimeType: 'application/octet-stream',
+            sizeBytes: 0,
+            category: 'UNKNOWN',
+            mediaType: 'MISSING',
+            order,
+            available: false,
+          };
+    });
+
+    const hashtags = Array.from(
+      new Set((post.content.match(/#([a-zA-Z0-9_]{2,40})/g) ?? []).map((t) => t.toLowerCase())),
+    );
+    const schoolName =
+      author?.studentProfile?.school?.name ?? author?.teacherProfile?.school?.name ?? null;
+
+    return {
+      ...post,
+      hashtags,
+      author: author
+        ? {
+            id: author.id,
+            fullName: author.fullName,
+            email: author.email,
+            role: author.role,
+            schoolName,
+          }
+        : null,
+      media,
+      reports,
+      moderationHistory,
     };
   }
 
