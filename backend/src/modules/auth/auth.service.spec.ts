@@ -60,8 +60,12 @@ describe('AuthService', () => {
       getRefreshTokenExpiry: jest.fn(() => new Date(Date.now() + 86_400_000)),
     } as unknown as TokenService;
 
-    const emailMock = { queueAndSend: jest.fn().mockResolvedValue(undefined) } as unknown as EmailService;
-    const notificationsMock = { create: jest.fn().mockResolvedValue(undefined) } as unknown as NotificationsService;
+    const emailMock = {
+      queueAndSend: jest.fn().mockResolvedValue(undefined),
+    } as unknown as EmailService;
+    const notificationsMock = {
+      create: jest.fn().mockResolvedValue(undefined),
+    } as unknown as NotificationsService;
     const inboxMock = { create: jest.fn().mockResolvedValue(undefined) } as unknown as InboxService;
 
     service = new AuthService(

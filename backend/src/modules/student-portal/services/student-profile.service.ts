@@ -221,7 +221,9 @@ export class StudentProfileService {
         where: { studentId: student.id },
         orderBy: { updatedAt: 'desc' },
         take: 15,
-        include: { activity: { select: { id: true, title: true, subject: true, activityType: true } } },
+        include: {
+          activity: { select: { id: true, title: true, subject: true, activityType: true } },
+        },
       }),
       this.prisma.quizAttempt.findMany({
         where: { studentId: student.id },
@@ -249,7 +251,7 @@ export class StudentProfileService {
 
     const skills = base.skills.map((s) => ({
       ...s,
-      verifiedBy: s.verifiedById ? reviewerMap.get(s.verifiedById) ?? null : null,
+      verifiedBy: s.verifiedById ? (reviewerMap.get(s.verifiedById) ?? null) : null,
     }));
 
     const milestones = [
@@ -273,9 +275,15 @@ export class StudentProfileService {
       })),
     ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-    const verifiedSkillsCount = skills.filter((s) => s.isVerified || s.status === SkillVerificationStatus.VERIFIED).length;
-    const publishedProjectsCount = base.projects.filter((p) => p.status === ProjectStatus.PUBLISHED).length;
-    const verifiedAchievementsCount = base.achievements.filter((a) => a.status === AchievementStatus.VERIFIED).length;
+    const verifiedSkillsCount = skills.filter(
+      (s) => s.isVerified || s.status === SkillVerificationStatus.VERIFIED,
+    ).length;
+    const publishedProjectsCount = base.projects.filter(
+      (p) => p.status === ProjectStatus.PUBLISHED,
+    ).length;
+    const verifiedAchievementsCount = base.achievements.filter(
+      (a) => a.status === AchievementStatus.VERIFIED,
+    ).length;
 
     const checks = [
       Boolean(base.user?.fullName),
@@ -294,7 +302,12 @@ export class StudentProfileService {
       skills,
       milestones,
       share: activeShare
-        ? { id: activeShare.id, token: activeShare.token, createdAt: activeShare.createdAt, isActive: activeShare.isActive }
+        ? {
+            id: activeShare.id,
+            token: activeShare.token,
+            createdAt: activeShare.createdAt,
+            isActive: activeShare.isActive,
+          }
         : null,
       stats: {
         completionPercent,
@@ -305,7 +318,8 @@ export class StudentProfileService {
         publishedProjects: publishedProjectsCount,
         totalAchievements: base.achievements.length,
         verifiedAchievements: verifiedAchievementsCount,
-        pendingAchievements: base.achievements.filter((a) => a.status === AchievementStatus.PENDING).length,
+        pendingAchievements: base.achievements.filter((a) => a.status === AchievementStatus.PENDING)
+          .length,
         totalCertificates: base.certificates.length,
         totalMilestones: milestones.length,
       },
@@ -368,9 +382,15 @@ export class StudentProfileService {
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.category !== undefined ? { category: input.category.trim() } : {}),
-        ...(input.proficiencyLevel !== undefined ? { proficiencyLevel: input.proficiencyLevel.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
-        ...(input.evidenceFileId !== undefined ? { evidenceFileId: input.evidenceFileId || null } : {}),
+        ...(input.proficiencyLevel !== undefined
+          ? { proficiencyLevel: input.proficiencyLevel.trim() }
+          : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
+        ...(input.evidenceFileId !== undefined
+          ? { evidenceFileId: input.evidenceFileId || null }
+          : {}),
       },
     });
   }
@@ -396,7 +416,9 @@ export class StudentProfileService {
         isVerified: false,
         reviewerRemarks: null,
         ...(input.evidenceFileId !== undefined ? { evidenceFileId: input.evidenceFileId } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || existing.description } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || existing.description }
+          : {}),
       },
     });
 
@@ -496,14 +518,24 @@ export class StudentProfileService {
       where: { id: projectId },
       data: {
         ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
         ...(input.category !== undefined ? { category: input.category.trim() } : {}),
-        ...(input.skillsUsed !== undefined ? { skillsUsed: input.skillsUsed.map((s) => s.trim()).filter(Boolean) } : {}),
+        ...(input.skillsUsed !== undefined
+          ? { skillsUsed: input.skillsUsed.map((s) => s.trim()).filter(Boolean) }
+          : {}),
         ...(input.mediaFileIds !== undefined ? { mediaFileIds: input.mediaFileIds } : {}),
-        ...(input.externalUrl !== undefined ? { externalUrl: this.sanitizeUrl(input.externalUrl) } : {}),
+        ...(input.externalUrl !== undefined
+          ? { externalUrl: this.sanitizeUrl(input.externalUrl) }
+          : {}),
         ...(input.githubUrl !== undefined ? { githubUrl: this.sanitizeUrl(input.githubUrl) } : {}),
-        ...(input.teamMembers !== undefined ? { teamMembers: input.teamMembers.map((t) => t.trim()).filter(Boolean) } : {}),
-        ...(input.completedAt !== undefined ? { completedAt: input.completedAt ? new Date(input.completedAt) : null } : {}),
+        ...(input.teamMembers !== undefined
+          ? { teamMembers: input.teamMembers.map((t) => t.trim()).filter(Boolean) }
+          : {}),
+        ...(input.completedAt !== undefined
+          ? { completedAt: input.completedAt ? new Date(input.completedAt) : null }
+          : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
       },
@@ -615,7 +647,9 @@ export class StudentProfileService {
         where: { id: existing.id },
         data: {
           status: AchievementStatus.PENDING,
-          ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+          ...(input.description !== undefined
+            ? { description: input.description.trim() || null }
+            : {}),
           ...(input.issuingOrganization !== undefined
             ? { issuingOrganization: input.issuingOrganization.trim() || null }
             : {}),
@@ -723,7 +757,11 @@ export class StudentProfileService {
         select: { id: true, name: true, category: true, proficiencyLevel: true, verifiedAt: true },
       }),
       this.prisma.studentProject.findMany({
-        where: { studentId: st.id, status: ProjectStatus.PUBLISHED, visibility: VisibilityScope.PUBLIC },
+        where: {
+          studentId: st.id,
+          status: ProjectStatus.PUBLISHED,
+          visibility: VisibilityScope.PUBLIC,
+        },
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,
@@ -777,8 +815,7 @@ export class StudentProfileService {
       },
       verifiedSkills: skills,
       projects,
-      verifiedAchievements:
-        st.achievementVisibility === VisibilityScope.PUBLIC ? achievements : [],
+      verifiedAchievements: st.achievementVisibility === VisibilityScope.PUBLIC ? achievements : [],
       certificates: st.achievementVisibility === VisibilityScope.PUBLIC ? certificates : [],
       sharedAt: share.createdAt,
     };

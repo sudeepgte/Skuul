@@ -121,9 +121,7 @@ export class TeacherMessagesService {
         });
         const others = participants.filter((p) => !p.isMe);
         const displayTitle =
-          m.conversation.title ||
-          others.map((o) => o.fullName).join(', ') ||
-          m.conversation.type;
+          m.conversation.title || others.map((o) => o.fullName).join(', ') || m.conversation.type;
         const lastMsg = m.conversation.messages[0] ?? null;
         return {
           id: m.conversation.id,

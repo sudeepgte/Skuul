@@ -120,9 +120,11 @@ export class SchoolsService {
       });
 
       const recipientEmail = existing.admin.email || existing.contactEmail;
-      if (recipientEmail && (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)) {
-        const template =
-          status === SchoolStatus.APPROVED ? 'SCHOOL_APPROVED' : 'SCHOOL_REJECTED';
+      if (
+        recipientEmail &&
+        (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)
+      ) {
+        const template = status === SchoolStatus.APPROVED ? 'SCHOOL_APPROVED' : 'SCHOOL_REJECTED';
         await this.emailService.queueAndSend({
           idempotencyKey: `school:${existing.id}:status:${status}:${updated.updatedAt.toISOString()}`,
           recipientEmail,

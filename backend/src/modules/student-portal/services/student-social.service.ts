@@ -126,10 +126,7 @@ export class StudentSocialService {
           status: StudentStatus.APPROVED,
           isActiveInSchool: true,
           NOT: { userId: { in: [student.userId, ...Array.from(followingIds)] } },
-          OR: [
-            { schoolId: student.school.id },
-            { profileVisibility: VisibilityScope.PUBLIC },
-          ],
+          OR: [{ schoolId: student.school.id }, { profileVisibility: VisibilityScope.PUBLIC }],
         },
         take: 6,
         select: {
@@ -212,9 +209,7 @@ export class StudentSocialService {
       posts: posts.map((p) => {
         const author = authorMap.get(p.authorId);
         const schoolName =
-          author?.studentProfile?.school?.name ||
-          author?.teacherProfile?.school?.name ||
-          null;
+          author?.studentProfile?.school?.name || author?.teacherProfile?.school?.name || null;
         return {
           id: p.id,
           authorId: p.authorId,
@@ -881,9 +876,7 @@ export class StudentSocialService {
         });
         const others = participants.filter((p) => !p.isMe);
         const displayTitle =
-          m.conversation.title ||
-          others.map((o) => o.fullName).join(', ') ||
-          m.conversation.type;
+          m.conversation.title || others.map((o) => o.fullName).join(', ') || m.conversation.type;
         const lastMsg = m.conversation.messages[0] ?? null;
         return {
           id: m.conversation.id,

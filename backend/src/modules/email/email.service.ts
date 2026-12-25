@@ -157,7 +157,7 @@ export class EmailService implements OnModuleInit {
         metadata: {
           schoolName: input.payload.schoolName ?? null,
           schoolCode: input.payload.schoolCode ?? null,
-        } as Prisma.InputJsonValue,
+        },
       },
     });
 

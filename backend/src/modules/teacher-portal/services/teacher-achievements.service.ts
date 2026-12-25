@@ -215,7 +215,7 @@ export class TeacherAchievementsService {
     const updated = await this.prisma.studentSkill.update({
       where: { id: skill.id },
       data: {
-        status: dto.status as SkillVerificationStatus,
+        status: dto.status,
         isVerified,
         verifiedById: isVerified ? actor.id : null,
         verifiedAt: isVerified ? new Date() : null,

@@ -153,9 +153,7 @@ export class StudentLearningService {
           options: q.options,
           marks: q.marks,
           sortOrder: q.sortOrder,
-          ...(canSeeAnswers
-            ? { correctAnswer: q.correctAnswer, explanation: q.explanation }
-            : {}),
+          ...(canSeeAnswers ? { correctAnswer: q.correctAnswer, explanation: q.explanation } : {}),
         })),
         quizAttemptsCount: a.quizAttempts.length,
         latestQuizAttempt: latestAttempt
@@ -175,7 +173,10 @@ export class StudentLearningService {
 
     const materials = mapped.filter((m) => m.activityType === 'MATERIAL');
     const assignments = mapped.filter(
-      (m) => m.activityType === 'ASSIGNMENT' || m.activityType === 'PROJECT' || m.activityType === 'WORKSHEET',
+      (m) =>
+        m.activityType === 'ASSIGNMENT' ||
+        m.activityType === 'PROJECT' ||
+        m.activityType === 'WORKSHEET',
     );
     const quizzes = mapped.filter((m) => m.activityType === 'QUIZ');
 
@@ -193,9 +194,10 @@ export class StudentLearningService {
 
     const releasedQuizPercents = quizzes
       .map((q) => q.latestQuizAttempt)
-      .filter(
-        (att): att is NonNullable<typeof att> =>
-          Boolean(att?.isReleased && att.score !== null && att.maxPossibleScore && att.maxPossibleScore > 0),
+      .filter((att): att is NonNullable<typeof att> =>
+        Boolean(
+          att?.isReleased && att.score !== null && att.maxPossibleScore && att.maxPossibleScore > 0,
+        ),
       )
       .map((att) => ((att.score ?? 0) / (att.maxPossibleScore ?? 1)) * 100);
 

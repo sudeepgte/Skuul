@@ -249,7 +249,7 @@ export class TeacherClubsService {
       const updated = await tx.clubMembership.update({
         where: { id: membershipId },
         data: {
-          status: status as ClubMembershipStatus,
+          status: status,
           remarks: remarks?.trim() || null,
           reviewedById: actor.id,
           reviewedAt: new Date(),

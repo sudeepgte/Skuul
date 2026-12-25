@@ -40,17 +40,17 @@ export class StudentActivitiesService {
       club.eligibleClasses.length === 0 ||
       Boolean(
         student.studentClass &&
-          club.eligibleClasses.some(
-            (cls) => cls.trim().toLowerCase() === student.studentClass!.trim().toLowerCase(),
-          ),
+        club.eligibleClasses.some(
+          (cls) => cls.trim().toLowerCase() === student.studentClass!.trim().toLowerCase(),
+        ),
       );
     const sectionOk =
       club.eligibleSections.length === 0 ||
       Boolean(
         student.section &&
-          club.eligibleSections.some(
-            (sec) => sec.trim().toLowerCase() === student.section!.trim().toLowerCase(),
-          ),
+        club.eligibleSections.some(
+          (sec) => sec.trim().toLowerCase() === student.section!.trim().toLowerCase(),
+        ),
       );
     return classOk && sectionOk;
   }

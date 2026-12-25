@@ -542,8 +542,7 @@ export class TeachersService {
     });
 
     const assignmentLabel = `${dto.className.trim()}${dto.section?.trim() ? `-${dto.section.trim()}` : ''} (${dto.subject.trim()})`;
-    const teacherDisplay =
-      created.teacher.user.fullName?.trim() || teacher.user.email;
+    const teacherDisplay = created.teacher.user.fullName?.trim() || teacher.user.email;
 
     await Promise.allSettled([
       this.notifications.create({

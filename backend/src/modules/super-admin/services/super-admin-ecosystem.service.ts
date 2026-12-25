@@ -241,10 +241,18 @@ export class SuperAdminEcosystemService {
           email: true,
           role: true,
           studentProfile: {
-            select: { studentClass: true, section: true, school: { select: { name: true, code: true } } },
+            select: {
+              studentClass: true,
+              section: true,
+              school: { select: { name: true, code: true } },
+            },
           },
           teacherProfile: {
-            select: { department: true, subject: true, school: { select: { name: true, code: true } } },
+            select: {
+              department: true,
+              subject: true,
+              school: { select: { name: true, code: true } },
+            },
           },
         },
       }),

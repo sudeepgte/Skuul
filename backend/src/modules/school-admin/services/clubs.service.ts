@@ -83,7 +83,9 @@ export class ClubsService {
       ...(params.status ? { status: params.status } : {}),
       ...(params.category ? { category: { equals: params.category, mode: 'insensitive' } } : {}),
       ...(params.coordinatorId ? { coordinatorId: params.coordinatorId } : {}),
-      ...(params.membershipType ? { membershipType: params.membershipType as ClubMembershipType } : {}),
+      ...(params.membershipType
+        ? { membershipType: params.membershipType as ClubMembershipType }
+        : {}),
       ...(params.search
         ? {
             OR: [
@@ -108,7 +110,13 @@ export class ClubsService {
               where: { status: ClubActivityStatus.SCHEDULED, activityDate: { gte: now } },
               orderBy: { activityDate: 'asc' },
               take: 1,
-              select: { id: true, title: true, activityDate: true, startTime: true, location: true },
+              select: {
+                id: true,
+                title: true,
+                activityDate: true,
+                startTime: true,
+                location: true,
+              },
             },
             _count: {
               select: {
@@ -292,15 +300,27 @@ export class ClubsService {
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.category !== undefined ? { category: input.category.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
         ...(input.coordinatorId !== undefined ? { coordinatorId: input.coordinatorId } : {}),
         ...(input.eligibleClasses !== undefined ? { eligibleClasses: input.eligibleClasses } : {}),
-        ...(input.eligibleSections !== undefined ? { eligibleSections: input.eligibleSections } : {}),
+        ...(input.eligibleSections !== undefined
+          ? { eligibleSections: input.eligibleSections }
+          : {}),
         ...(input.maxMembers !== undefined ? { maxMembers: input.maxMembers } : {}),
-        ...(input.meetingSchedule !== undefined ? { meetingSchedule: input.meetingSchedule.trim() || null } : {}),
-        ...(input.meetingLocation !== undefined ? { meetingLocation: input.meetingLocation.trim() || null } : {}),
-        ...(input.meetingMode !== undefined ? { meetingMode: input.meetingMode.trim() || 'IN_PERSON' } : {}),
-        ...(input.meetingDetails !== undefined ? { meetingDetails: input.meetingDetails.trim() || null } : {}),
+        ...(input.meetingSchedule !== undefined
+          ? { meetingSchedule: input.meetingSchedule.trim() || null }
+          : {}),
+        ...(input.meetingLocation !== undefined
+          ? { meetingLocation: input.meetingLocation.trim() || null }
+          : {}),
+        ...(input.meetingMode !== undefined
+          ? { meetingMode: input.meetingMode.trim() || 'IN_PERSON' }
+          : {}),
+        ...(input.meetingDetails !== undefined
+          ? { meetingDetails: input.meetingDetails.trim() || null }
+          : {}),
         ...(input.membershipType !== undefined ? { membershipType: input.membershipType } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.logoFileId !== undefined ? { logoFileId: input.logoFileId } : {}),
@@ -418,7 +438,9 @@ export class ClubsService {
         tx.schoolClub.findFirst({
           where: { id: clubId, schoolId: school.id },
           include: {
-            _count: { select: { memberships: { where: { status: ClubMembershipStatus.APPROVED } } } },
+            _count: {
+              select: { memberships: { where: { status: ClubMembershipStatus.APPROVED } } },
+            },
           },
         }),
         tx.studentProfile.findFirst({ where: { id: studentId, schoolId: school.id } }),
@@ -495,7 +517,10 @@ export class ClubsService {
           const approvedCount = await tx.clubMembership.count({
             where: { clubId: existing.clubId, status: ClubMembershipStatus.APPROVED },
           });
-          if (approvedCount >= existing.club.maxMembers && existing.status !== ClubMembershipStatus.APPROVED) {
+          if (
+            approvedCount >= existing.club.maxMembers &&
+            existing.status !== ClubMembershipStatus.APPROVED
+          ) {
             throw new BadRequestException('Club has reached maximum member capacity');
           }
         }
@@ -641,12 +666,16 @@ export class ClubsService {
       where: { id: activityId },
       data: {
         ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-        ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description.trim() || null }
+          : {}),
         ...(input.activityDate !== undefined ? { activityDate: new Date(input.activityDate) } : {}),
         ...(input.startTime !== undefined ? { startTime: input.startTime.trim() || null } : {}),
         ...(input.endTime !== undefined ? { endTime: input.endTime.trim() || null } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() || null } : {}),
-        ...(input.meetingMode !== undefined ? { meetingMode: input.meetingMode.trim() || 'IN_PERSON' } : {}),
+        ...(input.meetingMode !== undefined
+          ? { meetingMode: input.meetingMode.trim() || 'IN_PERSON' }
+          : {}),
         ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
       },

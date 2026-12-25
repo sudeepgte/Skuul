@@ -30,15 +30,13 @@ describe('EmailService & Transactional Templates', () => {
     const store = new Map<string, Record<string, unknown>>();
     const prisma = {
       emailDeliveryLog: {
-        findUnique: jest.fn(
-          ({ where }: { where: { idempotencyKey?: string; id?: string } }) => {
-            if (where.idempotencyKey) return Promise.resolve(store.get(where.idempotencyKey) ?? null);
-            for (const v of store.values()) {
-              if (v['id'] === where.id) return Promise.resolve(v);
-            }
-            return Promise.resolve(null);
-          },
-        ),
+        findUnique: jest.fn(({ where }: { where: { idempotencyKey?: string; id?: string } }) => {
+          if (where.idempotencyKey) return Promise.resolve(store.get(where.idempotencyKey) ?? null);
+          for (const v of store.values()) {
+            if (v['id'] === where.id) return Promise.resolve(v);
+          }
+          return Promise.resolve(null);
+        }),
         create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
           const rec = { id: 'log-1', ...data, status: EmailDeliveryStatus.PENDING, attempts: 0 };
           store.set(String(data['idempotencyKey']), rec);
@@ -96,10 +94,7 @@ describe('EmailService & Transactional Templates', () => {
     };
     const prisma = {
       emailDeliveryLog: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValueOnce(null)
-          .mockResolvedValueOnce(rec),
+        findUnique: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(rec),
         create: jest.fn().mockResolvedValue(rec),
         update: jest
           .fn()

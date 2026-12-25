@@ -20,12 +20,7 @@ export interface CreateInboxMessageInput {
 }
 
 export type InboxFolder =
-  | 'all'
-  | 'unread'
-  | 'registration'
-  | 'announcements'
-  | 'important'
-  | 'archived';
+  'all' | 'unread' | 'registration' | 'announcements' | 'important' | 'archived';
 
 @Injectable()
 export class InboxService {
@@ -62,7 +57,13 @@ export class InboxService {
 
   async listForUser(
     userId: string,
-    params: { folder?: InboxFolder; search?: string; category?: InboxMessageCategory; page?: number; limit?: number },
+    params: {
+      folder?: InboxFolder;
+      search?: string;
+      category?: InboxMessageCategory;
+      page?: number;
+      limit?: number;
+    },
   ) {
     const page = Math.max(1, params.page ?? 1);
     const limit = Math.min(100, Math.max(1, params.limit ?? 30));

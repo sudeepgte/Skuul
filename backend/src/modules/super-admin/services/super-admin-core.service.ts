@@ -627,7 +627,10 @@ export class SuperAdminCoreService {
       });
 
       const recipientEmail = existing.admin.email || existing.contactEmail;
-      if (recipientEmail && (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)) {
+      if (
+        recipientEmail &&
+        (status === SchoolStatus.APPROVED || status === SchoolStatus.REJECTED)
+      ) {
         await this.emailService.queueAndSend({
           idempotencyKey: `school:${id}:status:${status}:${updated.updatedAt.toISOString()}`,
           recipientEmail,
