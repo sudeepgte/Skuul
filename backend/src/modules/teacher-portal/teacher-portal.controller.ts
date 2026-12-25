@@ -1,0 +1,539 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AchievementStatus, AnnouncementStatus, LearningActivityStatus } from '@prisma/client';
+import { Response } from 'express';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../auth/types/auth.types';
+import {
+  ChangeTeacherPasswordDto,
+  CreateAssignmentDto,
+  CreateLearningContentDto,
+  CreateQuizDto,
+  CreateStudentObservationDto,
+  CreateTeacherAnnouncementDto,
+  CreateTeacherClubActivityDto,
+  EvaluateSubmissionDto,
+  QuizQuestionInputDto,
+  RecommendStudentCompetitionDto,
+  RecordClubAttendanceDto,
+  ReviewAchievementDto,
+  ReviewQuizAttemptDto,
+  UpdateAssignmentDto,
+  UpdateLearningContentDto,
+  UpdateQuizDto,
+  UpdateTeacherAnnouncementDto,
+  UpdateTeacherSettingsDto,
+} from './dto/teacher-portal.dto';
+import { TeacherAchievementsService } from './services/teacher-achievements.service';
+import { TeacherAnnouncementsService } from './services/teacher-announcements.service';
+import { TeacherAssignmentsService } from './services/teacher-assignments.service';
+import { TeacherClassesService } from './services/teacher-classes.service';
+import { TeacherClubsService } from './services/teacher-clubs.service';
+import { TeacherCompetitionsService } from './services/teacher-competitions.service';
+import { TeacherDashboardService } from './services/teacher-dashboard.service';
+import { TeacherLearningContentService } from './services/teacher-learning-content.service';
+import { TeacherProgressService } from './services/teacher-progress.service';
+import { TeacherQuizzesService } from './services/teacher-quizzes.service';
+import { TeacherReportType, TeacherReportsService } from './services/teacher-reports.service';
+import { TeacherSettingsService } from './services/teacher-settings.service';
+import { CurrentTeacher, TeacherContext } from './teacher-context.decorators';
+import { TeacherGuard } from './teacher.guard';
+
+@ApiTags('Teacher Portal')
+@ApiBearerAuth()
+@UseGuards(TeacherGuard)
+@Controller('teacher-portal')
+export class TeacherPortalController {
+  constructor(
+    private readonly dashboardService: TeacherDashboardService,
+    private readonly classesService: TeacherClassesService,
+    private readonly announcementsService: TeacherAnnouncementsService,
+    private readonly contentService: TeacherLearningContentService,
+    private readonly assignmentsService: TeacherAssignmentsService,
+    private readonly quizzesService: TeacherQuizzesService,
+    private readonly clubsService: TeacherClubsService,
+    private readonly competitionsService: TeacherCompetitionsService,
+    private readonly progressService: TeacherProgressService,
+    private readonly achievementsService: TeacherAchievementsService,
+    private readonly reportsService: TeacherReportsService,
+    private readonly settingsService: TeacherSettingsService,
+  ) {}
+
+  // ---- 1. Dashboard ----
+  @Get('dashboard')
+  @ApiOperation({ summary: 'Real-time Teacher Dashboard metrics and activity feeds' })
+  async getDashboard(@CurrentTeacher() teacher: TeacherContext) {
+    return this.dashboardService.getDashboard(teacher);
+  }
+
+  // ---- 2. My Classes ----
+  @Get('classes')
+  @ApiOperation({ summary: 'List assigned classes and subjects for the authenticated teacher' })
+  async listClasses(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('className') className?: string,
+    @Query('section') section?: string,
+    @Query('subject') subject?: string,
+  ) {
+    return this.classesService.listMyClasses(teacher, { className, section, subject });
+  }
+
+  @Get('classes/:assignmentId')
+  @ApiOperation({ summary: 'Get class details, assigned student list, and class activities' })
+  async getClassDetails(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
+  ) {
+    return this.classesService.getClassDetails(teacher, assignmentId);
+  }
+
+  // ---- 3. Student Profiles ----
+  @Get('students')
+  @ApiOperation({ summary: 'List students in assigned classes (no parent contact leakage)' })
+  async listStudents(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('studentClass') studentClass?: string,
+    @Query('section') section?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.classesService.listStudents(teacher, {
+      studentClass,
+      section,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get('students/:studentId')
+  @ApiOperation({ summary: 'View permitted profile of an assigned student' })
+  async getStudentProfile(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+  ) {
+    return this.classesService.getStudentProfile(teacher, studentId);
+  }
+
+  @Post('students/:studentId/observations')
+  @ApiOperation({ summary: 'Add a permitted guidance/progress observation for an assigned student' })
+  async addObservation(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Body() dto: CreateStudentObservationDto,
+  ) {
+    return this.classesService.addObservation(teacher, user, studentId, dto);
+  }
+
+  // ---- 4. Announcements ----
+  @Get('announcements')
+  async listAnnouncements(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('status') status?: AnnouncementStatus,
+    @Query('search') search?: string,
+  ) {
+    return this.announcementsService.list(teacher, { status, search });
+  }
+
+  @Post('announcements')
+  async createAnnouncement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateTeacherAnnouncementDto,
+  ) {
+    return this.announcementsService.create(teacher, user, dto);
+  }
+
+  @Patch('announcements/:id')
+  async updateAnnouncement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTeacherAnnouncementDto,
+  ) {
+    return this.announcementsService.update(teacher, user, id, dto);
+  }
+
+  @Post('announcements/:id/publish')
+  async publishAnnouncement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementsService.publish(teacher, user, id);
+  }
+
+  @Post('announcements/:id/archive')
+  async archiveAnnouncement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.announcementsService.archive(teacher, user, id);
+  }
+
+  // ---- 5. Learning Content ----
+  @Get('learning-content')
+  async listContent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('targetClass') targetClass?: string,
+    @Query('subject') subject?: string,
+    @Query('status') status?: LearningActivityStatus,
+    @Query('search') search?: string,
+  ) {
+    return this.contentService.list(teacher, { targetClass, subject, status, search });
+  }
+
+  @Post('learning-content')
+  async createContent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateLearningContentDto,
+  ) {
+    return this.contentService.create(teacher, user, dto);
+  }
+
+  @Patch('learning-content/:id')
+  async updateContent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateLearningContentDto,
+  ) {
+    return this.contentService.update(teacher, user, id, dto);
+  }
+
+  @Delete('learning-content/:id')
+  async deleteContent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.contentService.delete(teacher, user, id);
+  }
+
+  // ---- 6. Assignments ----
+  @Get('assignments')
+  async listAssignments(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('targetClass') targetClass?: string,
+    @Query('subject') subject?: string,
+    @Query('status') status?: LearningActivityStatus,
+    @Query('search') search?: string,
+  ) {
+    return this.assignmentsService.list(teacher, { targetClass, subject, status, search });
+  }
+
+  @Post('assignments')
+  async createAssignment(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateAssignmentDto,
+  ) {
+    return this.assignmentsService.create(teacher, user, dto);
+  }
+
+  @Patch('assignments/:id')
+  async updateAssignment(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAssignmentDto,
+  ) {
+    return this.assignmentsService.update(teacher, user, id, dto);
+  }
+
+  @Get('assignments/:id/submissions')
+  async listSubmissions(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.assignmentsService.listSubmissions(teacher, id);
+  }
+
+  @Post('assignments/:id/submissions/:submissionId/evaluate')
+  async evaluateSubmission(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('submissionId', ParseUUIDPipe) submissionId: string,
+    @Body() dto: EvaluateSubmissionDto,
+  ) {
+    return this.assignmentsService.evaluateSubmission(teacher, user, id, submissionId, dto);
+  }
+
+  @Post('assignments/:id/release-feedback')
+  async releaseFeedback(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.assignmentsService.releaseAllFeedback(teacher, user, id);
+  }
+
+  // ---- 7. Quiz Manager ----
+  @Get('quizzes')
+  async listQuizzes(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('targetClass') targetClass?: string,
+    @Query('subject') subject?: string,
+    @Query('status') status?: LearningActivityStatus,
+    @Query('search') search?: string,
+  ) {
+    return this.quizzesService.list(teacher, { targetClass, subject, status, search });
+  }
+
+  @Get('quizzes/:id')
+  async getQuiz(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.quizzesService.getById(teacher, id);
+  }
+
+  @Post('quizzes')
+  async createQuiz(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateQuizDto,
+  ) {
+    return this.quizzesService.create(teacher, user, dto);
+  }
+
+  @Patch('quizzes/:id')
+  async updateQuiz(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateQuizDto,
+  ) {
+    return this.quizzesService.update(teacher, user, id, dto);
+  }
+
+  @Post('quizzes/:id/questions')
+  async addQuestion(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: QuizQuestionInputDto,
+  ) {
+    return this.quizzesService.addQuestion(teacher, id, dto);
+  }
+
+  @Delete('quizzes/:id/questions/:questionId')
+  async deleteQuestion(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+  ) {
+    return this.quizzesService.deleteQuestion(teacher, id, questionId);
+  }
+
+  @Post('quizzes/:id/attempts/:attemptId/review')
+  async reviewQuizAttempt(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attemptId', ParseUUIDPipe) attemptId: string,
+    @Body() dto: ReviewQuizAttemptDto,
+  ) {
+    return this.quizzesService.reviewAttempt(teacher, user, id, attemptId, dto);
+  }
+
+  @Post('quizzes/:id/release-results')
+  async releaseQuizResults(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.quizzesService.releaseAllResults(teacher, user, id);
+  }
+
+  // ---- 8. Club Management ----
+  @Get('clubs')
+  async listClubs(@CurrentTeacher() teacher: TeacherContext) {
+    return this.clubsService.listAssignedClubs(teacher);
+  }
+
+  @Get('clubs/:clubId')
+  async getClub(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+  ) {
+    return this.clubsService.getClubDetails(teacher, clubId);
+  }
+
+  @Post('clubs/:clubId/activities')
+  async createClubActivity(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Body() dto: CreateTeacherClubActivityDto,
+  ) {
+    return this.clubsService.createActivity(teacher, user, clubId, dto);
+  }
+
+  @Post('clubs/:clubId/activities/:activityId/attendance')
+  async recordClubAttendance(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Body() dto: RecordClubAttendanceDto,
+  ) {
+    return this.clubsService.recordAttendance(teacher, user, clubId, activityId, dto);
+  }
+
+  // ---- 9. Competition Support ----
+  @Get('competitions')
+  async listCompetitions(@CurrentTeacher() teacher: TeacherContext) {
+    return this.competitionsService.listCompetitions(teacher);
+  }
+
+  @Post('competitions/:competitionId/recommend')
+  async recommendStudent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('competitionId', ParseUUIDPipe) competitionId: string,
+    @Body() dto: RecommendStudentCompetitionDto,
+  ) {
+    return this.competitionsService.recommendStudent(teacher, user, competitionId, dto);
+  }
+
+  // ---- 10. Student Progress ----
+  @Get('progress')
+  async getProgress(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('studentClass') studentClass?: string,
+    @Query('section') section?: string,
+    @Query('subject') subject?: string,
+    @Query('academicYear') academicYear?: string,
+    @Query('studentId') studentId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.progressService.getOverview(teacher, {
+      studentClass,
+      section,
+      subject,
+      academicYear,
+      studentId,
+      dateFrom,
+      dateTo,
+    });
+  }
+
+  // ---- 11. Achievement Verification ----
+  @Get('achievements')
+  async listAchievements(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Query('status') status?: AchievementStatus,
+    @Query('category') category?: string,
+  ) {
+    return this.achievementsService.list(teacher, { status, category });
+  }
+
+  @Post('achievements/:id/review')
+  async reviewAchievement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewAchievementDto,
+  ) {
+    return this.achievementsService.review(teacher, user, id, dto);
+  }
+
+  // ---- 12. Reports ----
+  @Get('reports/:type')
+  async getReport(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('type') type: TeacherReportType,
+    @Query('className') className?: string,
+    @Query('section') section?: string,
+    @Query('subject') subject?: string,
+    @Query('academicYear') academicYear?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return this.reportsService.generate(teacher, type, {
+      className,
+      section,
+      subject,
+      academicYear,
+      dateFrom,
+      dateTo,
+    });
+  }
+
+  @Get('reports/:type/export')
+  async exportReport(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('type') type: TeacherReportType,
+    @Query('format') format: 'csv' | 'xlsx' | 'pdf' = 'csv',
+    @Query('className') className: string | undefined,
+    @Query('section') section: string | undefined,
+    @Query('subject') subject: string | undefined,
+    @Query('academicYear') academicYear: string | undefined,
+    @Query('dateFrom') dateFrom: string | undefined,
+    @Query('dateTo') dateTo: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const safeFormat = format === 'xlsx' || format === 'pdf' ? format : 'csv';
+    const result = await this.reportsService.exportReport(teacher, type, safeFormat, {
+      className,
+      section,
+      subject,
+      academicYear,
+      dateFrom,
+      dateTo,
+    });
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    res.send(result.buffer);
+  }
+
+  // ---- 13. Settings ----
+  @Get('settings')
+  async getSettings(@CurrentTeacher() teacher: TeacherContext) {
+    return this.settingsService.getSettings(teacher);
+  }
+
+  @Patch('settings')
+  async updateSettings(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateTeacherSettingsDto,
+  ) {
+    return this.settingsService.updateSettings(teacher, user, dto);
+  }
+
+  @Post('settings/change-password')
+  async changePassword(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangeTeacherPasswordDto,
+  ) {
+    return this.settingsService.changePassword(teacher, user, dto);
+  }
+
+  @Delete('settings/sessions/:sessionId')
+  async revokeSession(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+  ) {
+    return this.settingsService.revokeSession(teacher, sessionId);
+  }
+}

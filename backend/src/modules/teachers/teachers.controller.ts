@@ -1,56 +1,227 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { TeacherStatus, UserRole } from '@prisma/client';
-import { IsEnum } from 'class-validator';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { School, TeacherStatus } from '@prisma/client';
+import { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/types/auth.types';
+import { CurrentSchool } from '../school-context/school-context.decorators';
+import { SchoolAdminGuard } from '../school-context/school-admin.guard';
+import {
+  BulkApproveTeachersDto,
+  BulkTeacherInvitationDto,
+  CreateTeacherInvitationDto,
+  TeacherAssignmentDto,
+  ToggleTeacherActivationDto,
+  UpdateTeacherAssignmentDto,
+  UpdateTeacherStatusDto,
+} from './dto/teachers.dto';
 import { TeachersService } from './teachers.service';
-
-class UpdateTeacherStatusDto {
-  @IsEnum(TeacherStatus)
-  status!: TeacherStatus;
-}
 
 @ApiTags('Teachers')
 @ApiBearerAuth()
+@UseGuards(SchoolAdminGuard)
 @Controller('teachers')
 export class TeachersController {
   constructor(private readonly teachersService: TeachersService) {}
 
-  private assertSchoolAdmin(user: AuthenticatedUser): void {
-    if (user.role !== UserRole.SCHOOL_ADMIN) {
-      throw new ForbiddenException('Only School Admin can manage teachers');
-    }
-  }
-
   @Get()
-  @ApiOperation({ summary: 'List teacher registrations for the logged-in School Admin' })
+  @ApiOperation({ summary: 'List teachers for the authenticated School Admin with search, filters, and pagination' })
   @ApiQuery({ name: 'status', enum: TeacherStatus, required: false })
   async listTeachers(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentSchool() school: School,
     @Query('status') status?: TeacherStatus,
+    @Query('department') department?: string,
+    @Query('subject') subject?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    this.assertSchoolAdmin(user);
-    return this.teachersService.listForSchoolAdmin(user.id, status);
+    return this.teachersService.listForSchool(school.id, {
+      status,
+      department,
+      subject,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get('assignments')
+  @ApiOperation({ summary: 'List teacher class/section/subject assignments for this school' })
+  async listAssignments(
+    @CurrentSchool() school: School,
+    @Query('teacherId') teacherId?: string,
+  ) {
+    return this.teachersService.listAssignments(school.id, teacherId);
+  }
+
+  @Post('assignments')
+  @ApiOperation({ summary: 'Create a teacher assignment' })
+  async createAssignment(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: TeacherAssignmentDto,
+  ) {
+    return this.teachersService.createAssignment(school, user, dto);
+  }
+
+  @Patch('assignments/:assignmentId')
+  @ApiOperation({ summary: 'Update a teacher assignment' })
+  async updateAssignment(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
+    @Body() dto: UpdateTeacherAssignmentDto,
+  ) {
+    return this.teachersService.updateAssignment(school, user, assignmentId, dto);
+  }
+
+  @Delete('assignments/:assignmentId')
+  @ApiOperation({ summary: 'Delete a teacher assignment' })
+  async deleteAssignment(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
+  ) {
+    return this.teachersService.deleteAssignment(school, user, assignmentId);
+  }
+
+  @Get('invitations')
+  @ApiOperation({ summary: 'List teacher invitations for this school' })
+  async listInvitations(@CurrentSchool() school: School) {
+    return this.teachersService.listInvitations(school.id);
+  }
+
+  @Post('invitations')
+  @ApiOperation({ summary: 'Send an individual teacher invitation' })
+  async createInvitation(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateTeacherInvitationDto,
+  ) {
+    return this.teachersService.createInvitation(school, user, dto);
+  }
+
+  @Post('invitations/bulk')
+  @ApiOperation({ summary: 'Send bulk teacher invitations' })
+  async bulkInvite(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkTeacherInvitationDto,
+  ) {
+    return this.teachersService.bulkInvite(school, user, dto.invitations);
+  }
+
+  @Delete('invitations/:id')
+  @ApiOperation({ summary: 'Revoke a teacher invitation' })
+  async revokeInvitation(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.teachersService.revokeInvitation(school, user, id);
+  }
+
+  @Post('bulk-approve')
+  @ApiOperation({ summary: 'Bulk approve pending teacher registrations' })
+  async bulkApprove(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkApproveTeachersDto,
+  ) {
+    return this.teachersService.bulkApprove(school, user, dto.teacherIds);
+  }
+
+  @Get('import/jobs')
+  @ApiOperation({ summary: 'List teacher bulk import jobs' })
+  async listImportJobs(@CurrentSchool() school: School) {
+    return this.teachersService.listImportJobs(school.id);
+  }
+
+  @Get('references')
+  @ApiOperation({ summary: 'List imported teacher reference records and matches' })
+  async listReferences(@CurrentSchool() school: School) {
+    return this.teachersService.listReferences(school.id);
+  }
+
+  @Post('import/preview')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload CSV/XLSX and preview teacher reference import' })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  async previewImport(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.teachersService.previewImport(school, user, file);
+  }
+
+  @Post('import/:jobId/confirm')
+  @ApiOperation({ summary: 'Confirm a previewed teacher bulk import job' })
+  async confirmImport(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+  ) {
+    return this.teachersService.confirmImport(school, user, jobId);
+  }
+
+  @Get('import/:jobId/errors')
+  @ApiOperation({ summary: 'Download CSV error report for a teacher import job' })
+  async downloadErrors(
+    @CurrentSchool() school: School,
+    @Param('jobId', ParseUUIDPipe) jobId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { filename, buffer } = await this.teachersService.getImportErrorCsv(school.id, jobId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get detailed teacher profile' })
+  async getTeacher(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.teachersService.getById(school.id, id);
   }
 
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Approve or reject a teacher registration' })
+  @ApiOperation({ summary: 'Approve, reject (with mandatory reason), or request info for a teacher' })
   async updateStatus(
+    @CurrentSchool() school: School,
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTeacherStatusDto,
   ) {
-    this.assertSchoolAdmin(user);
-    return this.teachersService.updateTeacherStatus(user.id, id, dto.status);
+    return this.teachersService.updateTeacherStatus(school, user, id, dto);
+  }
+
+  @Patch(':id/activation')
+  @ApiOperation({ summary: 'Deactivate or reactivate a teacher association in this school' })
+  async toggleActivation(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ToggleTeacherActivationDto,
+  ) {
+    return this.teachersService.toggleActivation(school, user, id, dto.isActiveInSchool);
   }
 }

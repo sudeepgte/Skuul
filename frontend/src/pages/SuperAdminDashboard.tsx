@@ -1,38 +1,51 @@
 import { useCallback, useEffect, useState } from 'react';
-
-const API_BASE_URL = '/api/v1';
-
-export type SchoolStatus =
-  | 'PENDING_APPROVAL'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'SUSPENDED'
-  | 'INACTIVE';
-
-type SchoolFilter = 'ALL' | SchoolStatus;
-
-interface SchoolItem {
-  id: string;
-  name: string;
-  code: string | null;
-  status: SchoolStatus;
-  createdAt: string;
-  admin: {
-    id: string;
-    email: string;
-    fullName: string | null;
-    status: string;
-  };
-}
-
-interface SchoolsSummary {
-  ALL: number;
-  PENDING_APPROVAL: number;
-  APPROVED: number;
-  REJECTED: number;
-  SUSPENDED: number;
-  INACTIVE: number;
-}
+import { MenuIcon, SearchIcon } from '../landing/icons';
+import { LandingLogoMark } from '../landing/LandingIcons';
+import { apiRequest } from '../school-admin/api';
+import { LogoutIcon } from '../student-portal/student-icons';
+import { Pill, SaModal } from '../super-admin/components/SuperAdminUi';
+import {
+  AnalyticsReportsView,
+  PaymentsView,
+  PlatformSettingsView,
+  RolesPermissionsView,
+  SubscriptionsView,
+} from '../super-admin/modules/BusinessViews';
+import { DashboardOverviewView } from '../super-admin/modules/DashboardOverviewView';
+import {
+  ClubsCommunitiesView,
+  CompetitionsMgmtView,
+  ContentMgmtView,
+  EventsMgmtView,
+  LearningHubOverviewView,
+  SocialFeedModView,
+} from '../super-admin/modules/EcosystemViews';
+import {
+  LeaderboardsMgmtView,
+  NotificationsMgmtView,
+  SpecialExperiencesMgmtView,
+  TalentPassportMgmtView,
+} from '../super-admin/modules/GrowthViews';
+import {
+  ReportsModerationView,
+  SafetySecurityView,
+  SupportMgmtView,
+} from '../super-admin/modules/OpsViews';
+import {
+  ParentsDirectoryView,
+  SchoolAdminsView,
+  StudentsDirectoryView,
+  TeachersDirectoryView,
+  UsersDirectoryView,
+} from '../super-admin/modules/PeopleViews';
+import { SchoolsDirectoryView } from '../super-admin/modules/SchoolsDirectoryView';
+import '../super-admin/super-admin.css';
+import {
+  ALL_NAV_ITEMS,
+  SUPER_ADMIN_NAV_GROUPS,
+  type SuperAdminMe,
+  type SuperAdminSection,
+} from '../super-admin/types';
 
 interface SuperAdminDashboardProps {
   accessToken: string;
@@ -40,218 +53,347 @@ interface SuperAdminDashboardProps {
   onSignOut: () => void;
 }
 
-const FILTER_TABS: { key: SchoolFilter; label: string }[] = [
-  { key: 'ALL', label: 'All Schools' },
-  { key: 'PENDING_APPROVAL', label: 'Pending Approval' },
-  { key: 'APPROVED', label: 'Approved School' },
-  { key: 'REJECTED', label: 'Rejected Schools' },
-  { key: 'SUSPENDED', label: 'Suspended School' },
-  { key: 'INACTIVE', label: 'Inactive Schools' },
-];
+interface GlobalSearchResult {
+  schools: { id: string; name: string; code: string; status: string }[];
+  users: { id: string; email: string; fullName: string | null; role: string; status: string }[];
+  competitions: { id: string; name: string; status: string }[];
+  events: { id: string; name: string; status: string }[];
+  tickets: { id: string; ticketNumber: string; subject: string; status: string }[];
+  transactions: { id: string; transactionRef: string; status: string }[];
+}
 
 export function SuperAdminDashboard({
   accessToken,
   adminEmail,
   onSignOut,
 }: SuperAdminDashboardProps) {
-  const [activeFilter, setActiveFilter] = useState<SchoolFilter>('ALL');
-  const [schools, setSchools] = useState<SchoolItem[]>([]);
-  const [summary, setSummary] = useState<SchoolsSummary>({
-    ALL: 0,
-    PENDING_APPROVAL: 0,
-    APPROVED: 0,
-    REJECTED: 0,
-    SUSPENDED: 0,
-    INACTIVE: 0,
+  const [section, setSection] = useState<SuperAdminSection>('dashboard');
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [navFilter, setNavFilter] = useState('');
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    command: true,
+    directory: true,
+    ecosystem: true,
+    growth: true,
+    safety: true,
+    business: true,
   });
-  const [loading, setLoading] = useState(false);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [me, setMe] = useState<SuperAdminMe | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GlobalSearchResult | null>(null);
 
-  const fetchSchools = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const query = activeFilter === 'ALL' ? '' : `?status=${activeFilter}`;
-      const response = await fetch(`${API_BASE_URL}/schools${query}`, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.success) {
-        setError(payload.error?.message ?? 'Failed to load schools.');
-        return;
-      }
-      setSchools(payload.data.schools);
-      setSummary(payload.data.summary);
-    } catch {
-      setError('Unable to reach the schools API.');
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, activeFilter]);
+  const notify = useCallback((msg: string, tone: 'success' | 'error') => {
+    setToast({ msg, tone });
+    window.setTimeout(() => setToast((curr) => (curr?.msg === msg ? null : curr)), 3500);
+  }, []);
 
   useEffect(() => {
-    void fetchSchools();
-  }, [fetchSchools]);
-
-  async function handleStatusChange(schoolId: string, status: SchoolStatus) {
-    setUpdatingId(schoolId);
-    setError(null);
-    try {
-      const response = await fetch(`${API_BASE_URL}/schools/${schoolId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ status }),
+    let active = true;
+    apiRequest<SuperAdminMe>('/super-admin/me', accessToken)
+      .then((res) => {
+        if (!active) return;
+        setMe(res);
+      })
+      .catch(() => {
+        // Guard enforced server-side on every module endpoint
       });
-      const payload = await response.json();
-      if (!response.ok || !payload.success) {
-        setError(payload.error?.message ?? 'Failed to update school status.');
-        return;
-      }
-      await fetchSchools();
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
+
+  const canAccess = useCallback(
+    (key: SuperAdminSection) => {
+      if (!me) return true; // backend strictly enforces before rendering data
+      if (me.isRoot) return true;
+      return me.allowedModules.includes(key);
+    },
+    [me],
+  );
+
+  const activeItem = ALL_NAV_ITEMS.find((i) => i.key === section) ?? ALL_NAV_ITEMS[0];
+
+  function selectSection(next: SuperAdminSection) {
+    setSection(next);
+    setMobileOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function runGlobalSearch(q: string) {
+    setSearchQuery(q);
+    if (q.trim().length < 2) {
+      setSearchResults(null);
+      return;
+    }
+    try {
+      const res = await apiRequest<GlobalSearchResult>(
+        `/super-admin/search?q=${encodeURIComponent(q.trim())}`,
+        accessToken,
+      );
+      setSearchResults(res);
     } catch {
-      setError('Unable to update school status.');
-    } finally {
-      setUpdatingId(null);
+      // ignore transient error
     }
   }
 
+  const initials = (adminEmail.slice(0, 2) || 'SA').toUpperCase();
+  const normalizedFilter = navFilter.trim().toLowerCase();
+
   return (
-    <div style={{ display: 'flex', minHeight: '72vh', gap: 24, alignItems: 'flex-start' }}>
-      <aside
-        style={{
-          width: 240,
-          flexShrink: 0,
-          background: 'var(--surface, #fff)',
-          border: '1px solid var(--border, #e2e8f0)',
-          borderRadius: 12,
-          padding: 16,
-        }}
-      >
-        <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.7, marginBottom: 8 }}>
-          SUPER ADMIN
-        </div>
-        <div className="mono" style={{ fontSize: 12, marginBottom: 16, wordBreak: 'break-all' }}>
-          {adminEmail}
-        </div>
-        <nav aria-label="Super Admin Sidebar">
+    <div className={`sa-plat ${collapsed ? 'sidebar-collapsed' : ''}`}>
+      <div
+        className={`sap-backdrop ${mobileOpen ? 'open' : ''}`}
+        onClick={() => setMobileOpen(false)}
+        aria-hidden="true"
+      />
+
+      <aside className={`sap-sidebar ${mobileOpen ? 'open' : ''}`} aria-label="Super Admin Navigation">
+        <div className="sap-brand">
+          <div className="sap-brand-left">
+            <LandingLogoMark size={32} />
+            {!collapsed && (
+              <div>
+                <div className="sap-brand-title">Skiilskuul</div>
+                <div className="sap-brand-sub">Super Admin</div>
+              </div>
+            )}
+          </div>
           <button
             type="button"
-            className="btn btn-primary"
-            style={{ width: '100%', justifyContent: 'flex-start' }}
+            className="sap-collapse-btn"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => setCollapsed((c) => !c)}
           >
-            School Management
+            {collapsed ? '›' : '‹'}
           </button>
-        </nav>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ width: '100%', marginTop: 16 }}
-          onClick={onSignOut}
-        >
-          Sign Out
-        </button>
-      </aside>
-
-      <section style={{ flex: 1, minWidth: 0 }}>
-        <h1 style={{ marginTop: 0 }}>School Management</h1>
-        <p className="subtitle" style={{ marginBottom: 16 }}>
-          Review and manage registered schools across all lifecycle states.
-        </p>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
-          {FILTER_TABS.map((tab) => {
-            const isActive = activeFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                className={`btn ${isActive ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setActiveFilter(tab.key)}
-              >
-                {tab.label} ({summary[tab.key]})
-              </button>
-            );
-          })}
         </div>
 
-        {error && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
-            {error}
-          </div>
+        {!collapsed && (
+          <input
+            className="sap-nav-search"
+            placeholder="Filter 26 modules…"
+            value={navFilter}
+            onChange={(e) => setNavFilter(e.target.value)}
+            aria-label="Filter navigation modules"
+          />
         )}
 
-        {loading ? (
-          <p>Loading schools...</p>
-        ) : schools.length === 0 ? (
-          <div
-            style={{
-              padding: 24,
-              border: '1px solid var(--border, #e2e8f0)',
-              borderRadius: 12,
-              textAlign: 'center',
-            }}
-          >
-            No schools found in this category.
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gap: 12 }}>
-            {schools.map((school) => (
-              <div
-                key={school.id}
-                style={{
-                  padding: 16,
-                  border: '1px solid var(--border, #e2e8f0)',
-                  borderRadius: 12,
-                  background: 'var(--surface, #fff)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 16 }}>{school.name}</div>
-                  <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>
-                    Admin: {school.admin.fullName ? `${school.admin.fullName} · ` : ''}
-                    <span className="mono">{school.admin.email}</span>
-                  </div>
-                  <div style={{ fontSize: 12, opacity: 0.65, marginTop: 4 }}>
-                    Status: <span className="mono">{school.status}</span> · Registered{' '}
-                    {new Date(school.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label htmlFor={`status-${school.id}`} style={{ fontSize: 12 }}>
-                    Status:
-                  </label>
-                  <select
-                    id={`status-${school.id}`}
-                    value={school.status}
-                    disabled={updatingId === school.id}
-                    onChange={(e) =>
-                      void handleStatusChange(school.id, e.target.value as SchoolStatus)
-                    }
+        <nav className="sap-nav-scroll">
+          {SUPER_ADMIN_NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter(
+              (item) =>
+                canAccess(item.key) &&
+                (!normalizedFilter || item.label.toLowerCase().includes(normalizedFilter)),
+            );
+            if (visibleItems.length === 0) return null;
+            const isOpen = Boolean(normalizedFilter) || openGroups[group.id] !== false;
+            return (
+              <div key={group.id}>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    className="sap-nav-group-btn"
+                    onClick={() => setOpenGroups((g) => ({ ...g, [group.id]: !isOpen }))}
                   >
-                    <option value="PENDING_APPROVAL">Pending Approval</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
-                    <option value="SUSPENDED">Suspended</option>
-                    <option value="INACTIVE">Inactive</option>
-                  </select>
-                </div>
+                    <span>{group.label}</span>
+                    <span>{isOpen ? '−' : '+'}</span>
+                  </button>
+                )}
+                {(collapsed || isOpen) && (
+                  <div className="sap-nav-items">
+                    {visibleItems.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={`sap-nav-item ${section === item.key ? 'active' : ''}`}
+                        title={collapsed ? item.label : undefined}
+                        onClick={() => selectSection(item.key)}
+                      >
+                        <span className="sap-nav-dot">{item.short}</span>
+                        {!collapsed && <span className="sap-nav-label">{item.label}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
+            );
+          })}
+        </nav>
+
+        <div className="sap-sidebar-footer">
+          <span className="sap-avatar" aria-hidden="true">{initials}</span>
+          {!collapsed && (
+            <div className="sap-footer-meta">
+              <div className="sap-footer-name" title={adminEmail}>{adminEmail}</div>
+              <div className="sap-footer-role">{me?.roleName ?? 'Platform Admin'}</div>
+            </div>
+          )}
+          <button
+            type="button"
+            className="sap-collapse-btn"
+            title="Sign Out"
+            aria-label="Sign Out"
+            onClick={onSignOut}
+          >
+            <LogoutIcon size={16} />
+          </button>
+        </div>
+      </aside>
+
+      <div className="sap-main-col">
+        <header className="sap-topbar">
+          <div className="sap-top-left">
+            <button
+              type="button"
+              className="sap-collapse-btn sap-mobile-menu"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileOpen(true)}
+            >
+              <MenuIcon />
+            </button>
+            <div>
+              <h1 className="sap-page-title">{activeItem.label}</h1>
+              <div className="sap-breadcrumb">Super Admin / {activeItem.description}</div>
+            </div>
           </div>
-        )}
-      </section>
+
+          <div className="sap-top-right">
+            <button
+              type="button"
+              className="sap-search-trigger"
+              onClick={() => {
+                setSearchOpen(true);
+                setSearchQuery('');
+                setSearchResults(null);
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <SearchIcon />
+                <span>Global search…</span>
+              </span>
+              <span style={{ fontSize: '0.68rem', opacity: 0.6 }}>⌘K</span>
+            </button>
+            {me && <Pill label={me.roleName} />}
+          </div>
+        </header>
+
+        <main className="sap-workspace">
+          {section === 'dashboard' && (
+            <DashboardOverviewView accessToken={accessToken} onNavigate={selectSection} canAccess={canAccess} />
+          )}
+          {section === 'schools' && <SchoolsDirectoryView accessToken={accessToken} onNotify={notify} />}
+          {section === 'users' && <UsersDirectoryView accessToken={accessToken} onNotify={notify} />}
+          {section === 'students' && <StudentsDirectoryView accessToken={accessToken} />}
+          {section === 'teachers' && <TeachersDirectoryView accessToken={accessToken} onNotify={notify} />}
+          {section === 'parents' && <ParentsDirectoryView accessToken={accessToken} />}
+          {section === 'school_admins' && <SchoolAdminsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'content' && <ContentMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'social_feed' && <SocialFeedModView accessToken={accessToken} onNotify={notify} />}
+          {section === 'communities' && <ClubsCommunitiesView accessToken={accessToken} onNotify={notify} mode="communities" />}
+          {section === 'clubs' && <ClubsCommunitiesView accessToken={accessToken} onNotify={notify} mode="clubs" />}
+          {section === 'learning_hub' && <LearningHubOverviewView accessToken={accessToken} />}
+          {section === 'competitions' && <CompetitionsMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'events' && <EventsMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} />}
+          {section === 'leaderboards' && <LeaderboardsMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'special_experiences' && <SpecialExperiencesMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'notifications' && <NotificationsMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'reports' && <ReportsModerationView accessToken={accessToken} onNotify={notify} />}
+          {section === 'safety' && <SafetySecurityView accessToken={accessToken} onNotify={notify} />}
+          {section === 'support' && <SupportMgmtView accessToken={accessToken} onNotify={notify} />}
+          {section === 'subscriptions' && <SubscriptionsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'payments' && <PaymentsView accessToken={accessToken} />}
+          {section === 'analytics' && <AnalyticsReportsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'roles' && <RolesPermissionsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'settings' && <PlatformSettingsView accessToken={accessToken} onNotify={notify} />}
+        </main>
+      </div>
+
+      {searchOpen && (
+        <SaModal title="Permission-Aware Global Search" onClose={() => setSearchOpen(false)}>
+          <input
+            autoFocus
+            className="sap-input"
+            style={{ width: '100%', marginBottom: 14 }}
+            placeholder="Search schools, users, competitions, events, tickets, transactions…"
+            value={searchQuery}
+            onChange={(e) => void runGlobalSearch(e.target.value)}
+          />
+          {searchResults ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.84rem' }}>
+              {searchResults.schools.length > 0 && (
+                <div>
+                  <strong style={{ color: '#DA7B93' }}>Schools</strong>
+                  {searchResults.schools.map((s) => (
+                    <div key={s.id} style={{ padding: '6px 0', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{s.name} (<code>{s.code}</code>)</span>
+                      <button type="button" className="sap-btn sap-btn-secondary sap-btn-sm" onClick={() => { setSearchOpen(false); selectSection('schools'); }}>Open</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {searchResults.users.length > 0 && (
+                <div>
+                  <strong style={{ color: '#DA7B93' }}>Users</strong>
+                  {searchResults.users.map((u) => (
+                    <div key={u.id} style={{ padding: '6px 0', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>{u.fullName ?? u.email} ({u.role})</span>
+                      <button type="button" className="sap-btn sap-btn-secondary sap-btn-sm" onClick={() => { setSearchOpen(false); selectSection('users'); }}>Open</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {searchResults.competitions.length > 0 && (
+                <div>
+                  <strong style={{ color: '#DA7B93' }}>Competitions</strong>
+                  {searchResults.competitions.map((c) => <div key={c.id} style={{ padding: '4px 0' }}>{c.name}</div>)}
+                </div>
+              )}
+              {searchResults.tickets.length > 0 && (
+                <div>
+                  <strong style={{ color: '#DA7B93' }}>Support Tickets</strong>
+                  {searchResults.tickets.map((t) => <div key={t.id} style={{ padding: '4px 0' }}>{t.ticketNumber} — {t.subject}</div>)}
+                </div>
+              )}
+              {searchResults.schools.length === 0 &&
+                searchResults.users.length === 0 &&
+                searchResults.competitions.length === 0 &&
+                searchResults.events.length === 0 &&
+                searchResults.tickets.length === 0 &&
+                searchResults.transactions.length === 0 && (
+                  <div style={{ color: 'var(--sap-muted)' }}>No authorized records matched "{searchQuery}".</div>
+                )}
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.82rem', color: 'var(--sap-muted)' }}>Type at least 2 characters to search across permitted modules.</div>
+          )}
+        </SaModal>
+      )}
+
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 18,
+            right: 18,
+            zIndex: 200,
+            padding: '10px 16px',
+            borderRadius: 12,
+            background: toast.tone === 'success' ? '#376E6F' : '#4B232C',
+            border: `1px solid ${toast.tone === 'success' ? 'rgba(142,212,204,0.45)' : 'rgba(218,123,147,0.55)'}`,
+            color: '#FFFFFF',
+            fontWeight: 700,
+            fontSize: '0.84rem',
+            boxShadow: '0 14px 28px -8px rgba(0,0,0,0.55)',
+          }}
+        >
+          {toast.msg}
+        </div>
+      )}
     </div>
   );
 }

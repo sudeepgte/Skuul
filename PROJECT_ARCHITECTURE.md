@@ -421,3 +421,132 @@ Each phase is small, independently testable, and gated on the previous phase.
 3. **In-Memory Rate Limiting:** `@nestjs/throttler` default store doesn't share state across multiple backend replicas → *Mitigated by adopting Redis store before horizontal scaling.*
 4. **Prisma Connection Exhaustion:** Serverless or autoscaled containers can exhaust Postgres connections → *Mitigated by connection limits and pooling (PgBouncer) in production.*
 5. **Authorization Drift:** Checking roles only in the UI leads to IDOR bugs → *Mitigated by deny-by-default backend guards and mandatory service-level ownership checks.*
+
+
+---
+
+## 10. Implemented School Admin Module Architecture (December 2026)
+
+### 10.1 Current Tech Stack (Actual Repository)
+- **Backend**: Node.js 22 (tested locally on v24.14.0), NestJS 11, TypeScript (strict), Prisma ORM 6.19, PostgreSQL 17/18, Argon2id, HS256 JWT + rotating `HttpOnly` refresh cookies, Helmet, Throttler, Swagger (`/api/docs`), `exceljs`, `pdfkit`, `multer`.
+- **Frontend**: React 19, TypeScript, Vite 8 (dev proxy `/api` → `http://localhost:4001`), CSS custom-property design system (`src/school-admin/school-admin.css`).
+
+### 10.2 Multi-Tenant Security & Ownership Model
+- Global `JwtAuthGuard` validates Bearer access token and attaches `req.user`.
+- `SchoolAdminGuard` (`src/modules/school-context/school-admin.guard.ts`) enforces:
+  1. `user.role === UserRole.SCHOOL_ADMIN`.
+  2. Resolves `School` strictly from PostgreSQL (`school.findFirst({ where: { adminId: user.id } })`), **never** trusting any `schoolId` from client input.
+  3. Requires `school.status === SchoolStatus.APPROVED` (unless explicitly decorated with `@AllowUnapprovedSchool()`, used only on `GET /api/v1/school-admin/profile`).
+  4. Attaches trusted `@CurrentSchool()` to request; every service query scopes by `schoolId`.
+- Private uploads (`StoredFile`, `src/modules/storage/`) are saved outside web root (`backend/storage/uploads/`) with UUID filenames, MIME/extension/size checks, and served only through authenticated ownership-checked `GET /api/v1/files/:id/download`.
+
+### 10.3 Database Extensions & Migration
+Migration: `backend/prisma/migrations/20261224180000_add_school_admin_modules/migration.sql`
+- Extended: `User`, `School`, `TeacherProfile`, `StudentProfile`.
+- Added: `StoredFile`, `SchoolProfileChangeRequest`, `AcademicYear`, `TeacherSchoolAssignment`, `SchoolInvitation`, `BulkImportJob`, `BulkImportRow`, `SchoolReferenceTeacher`, `SchoolReferenceStudent`, `SchoolClub`, `ClubMembership`, `ClubActivity`, `ClubAttendance`, `SchoolEvent`, `EventInvitation`, `EventRegistration`, `Competition`, `CompetitionParticipation`, `CompetitionTeam`, `CompetitionTeamMember`, `CompetitionResult`, `SchoolAnnouncement`, `AnnouncementRead`, `Notification`, `LearningActivity`, `LearningSubmission`, `Achievement`, `AchievementVerification`, `ParentConsent`, `ConsentHistory`, `SchoolAdminSettings`, `SchoolAuditLog`.
+
+### 10.4 Cross-Dashboard Integration Contracts
+- **School Admin ↔ Super Admin**: `School.status`, `School.approvedAt`, `School.platformRemarks`, `SchoolProfileChangeRequest` (`GET/PATCH /api/v1/schools/change-requests`).
+- **School Admin ↔ Teacher**: `TeacherProfile`, `TeacherSchoolAssignment` (class/section/subject/academicYear), `SchoolClub.coordinatorId`, `LearningActivity` (read-only monitoring for School Admin; teacher owns questions/keys/grading), `CompetitionParticipation.coordinatorTeacherId`.
+- **School Admin ↔ Student**: `StudentProfile` (identity persists across class/year promotions), `ClubMembership`, `EventRegistration`, `SchoolAnnouncement` (audience-targeted), `Achievement` + `AchievementVerification` (`EXTERNAL_ORGANISER` lock), `ParentConsent` + `ConsentHistory` (read + reminders only for School Admin).
+- **Shared Services**: `AuditService` (`SchoolAuditLog`), `NotificationsService` (`/api/v1/notifications`), `StorageService` (`/api/v1/files`).
+
+### 10.5 The 13 School Admin Modules (Zero Static Data)
+1. **Dashboard** (`/school-admin/dashboard`) — live server-side counts & feeds.
+2. **School Profile** (`/school-admin/profile`) — editable fields, private docs/logo, sensitive change requests, audit history.
+3. **Teacher Management** (`/teachers`) — search/filter/pagination, approve/reject (mandatory reason), request info, bulk approve, assignments, invitations, CSV/XLSX preview + confirm + error CSV + reference matching.
+4. **Student Management** (`/students`) — search/filter/pagination, approve/reject, academic class/section/year update, bulk approve, invitations, CSV/XLSX preview + confirm + error CSV + reference matching.
+5. **Clubs Management** (`/school-admin/clubs`) — CRUD, coordinator, memberships (capacity-checked), activities, attendance, reports.
+6. **Events Management** (`/school-admin/events`) — CRUD, inter-school invitations & responses, registrations, attendance, CSV export.
+7. **Competition Management** (`/school-admin/competitions`) — catalog discovery, participation, teams/members, read-only official results.
+8. **Announcements** (`/school-admin/announcements`) — draft/publish/archive/delete + live targeted notification dispatch.
+9. **Learning Activities** (`/school-admin/learning-activities`) — read-only monitoring + contact teacher notification.
+10. **Achievements** (`/school-admin/achievements`) — evidence upload, school-level verification, external organiser lock, audit trail.
+11. **Reports** (`/school-admin/reports/:type`) — 8 live reports (`students`, `teachers`, `clubs`, `events`, `competitions`, `learning`, `achievements`, `engagement`) + CSV, XLSX, PDF exports.
+12. **Parent & Consent Management** (`/school-admin/consents`) — read-only masked contact, reminders, history, CSV export.
+13. **Settings** (`/school-admin/settings`) — preferences, notification toggles, academic years, account, password change, active sessions, audit logs.
+
+
+---
+
+## 11. Implemented Student Dashboard Architecture (December 2026)
+
+### 11.1 Security & Authorization (`StudentGuard`)
+- `StudentGuard` (`src/modules/student-portal/student.guard.ts`) enforces:
+  1. Authenticated `req.user.role === UserRole.USER`.
+  2. Resolves `StudentProfile` + `School` strictly from PostgreSQL (`userId`).
+  3. Requires `student.status === StudentStatus.APPROVED`, `student.isActiveInSchool === true`, and `school.status === SchoolStatus.APPROVED`.
+  4. Never trusts client-supplied `studentId` or `schoolId`.
+- Registration integration (`auth.service.ts`):
+  - Matches `SchoolReferenceStudent` strictly by `admissionNumber + email` (never name alone).
+  - Creates auditable `ParentConsent` + `ConsentHistory` records (`ACCOUNT_REGISTRATION`, `DATA_PROCESSING`).
+  - Dispatches `NEW_STUDENT_REGISTRATION` notification to the school's `adminId`.
+  - Login returns the student's `school` object so the Student Dashboard immediately has verified school context.
+
+### 11.2 Prisma Migration
+Migration: `backend/prisma/migrations/20261224190000_add_student_dashboard_modules/migration.sql`
+- Extended: `StudentProfile` (bio, city, username, visibility scopes, notification preferences), `LearningActivity`, `LearningSubmission`.
+- Added: `StudentInterest`, `StudentSkill`, `StudentProject`, `SocialPost`, `SocialComment`, `SocialReaction`, `SocialFollow`, `SavedPost`, `ContentReport`, `Conversation`, `ConversationMember`, `Message`, `UserBlock`, `QuizAttempt`, `LeaderboardPointTransaction`, `SpecialExperience`, `SpecialExperienceParticipation`.
+
+### 11.3 All 13 Student Dashboard Modules (`/api/v1/student-portal/*`)
+1. **Home** (`/home`) — live welcome, assignments, events, club activities, competitions, achievements, targeted announcements, recommended clubs, earned points.
+2. **My Profile** (`/profile`) — read-only official school identity; editable personal bio, username, city, interests, self-declared skills (`isVerified: false`).
+3. **Social Feed** (`/feed`) — `FOR_YOU`, `SCHOOL`, `FOLLOWING`, `SAVED`, likes, comments, saves, follows, content reporting, author-only edit/delete.
+4. **Explore** (`/explore`) — privacy-safe discovery of students, schools, clubs, and public/school projects (never exposes phone/email/parent info).
+5. **Messages** (`/messages/*`) — child-safe conversations restricted to approved peers/teachers inside the same school, with blocking.
+6. **Communities** (`/communities`) — integrated with `SchoolClub`, `ClubMembership`, `ClubActivity` with class eligibility and capacity checks.
+7. **Competition Arena** (`/competitions`) — integrated with `Competition`, `CompetitionParticipation`, `CompetitionTeam`, read-only official `CompetitionResult`.
+8. **Talent Passport** (`/passport/*`, `/profile`) — skills, projects, evidence-backed achievements (`PENDING` until authorised verification), official certificates.
+9. **Learning Hub** (`/learning`) — teacher-created activities, assignments, quizzes with backend attempt limits and deadline validation.
+10. **Events** (`/events`) — integrated with `SchoolEvent` and `EventRegistration`, capacity/deadline/duplicate enforcement.
+11. **Leaderboard** (`/leaderboard`) — strictly server-derived from `LeaderboardPointTransaction` (`SCHOOL`, `OVERALL`, `MONTHLY`).
+12. **Special Experiences** (`/experiences`) — all 4 distinct formats (`CLASSMATE_MYSTERY`, `FUTURE_ME_SIMULATOR`, `IMPOSSIBLE_CLASSROOM`, `WHAT_IF_ARENA`) with honest empty states until published.
+13. **Settings** (`/settings`) — privacy scopes, notification toggles, password change, active session revocation, read-only school identity & consent records.
+
+
+
+---
+
+## 12. Implemented Teacher Dashboard Architecture (December 2026)
+
+### 12.1 Security & Authorization (`TeacherGuard` & `TeacherScopeService`)
+- `TeacherGuard` (`backend/src/modules/teacher-portal/teacher.guard.ts`) enforces:
+  1. Authenticated `req.user.role === UserRole.TEACHER`.
+  2. Resolves `TeacherProfile` + `School` strictly from PostgreSQL (`userId`). Never trusts client-supplied `teacherId` or `schoolId`.
+  3. Requires `teacher.status === TeacherStatus.APPROVED`, `teacher.isActiveInSchool === true`, and `school.status === SchoolStatus.APPROVED`.
+- `TeacherScopeService` (`backend/src/modules/teacher-portal/services/teacher-scope.service.ts`) is the single source of truth for:
+  - Resolving active `TeacherSchoolAssignment` rows (`isActive: true`).
+  - Scoping every student list/profile query strictly to approved, active students inside the teacher's assigned classes/sections (omitting `parentName`, `parentContact`, `mobileNumber`, `email`, and `dateOfBirth`).
+  - Verifying `LearningActivity` ownership (`teacherId === teacher.id`) and `SchoolClub` coordinator assignment (`coordinatorId === teacher.id`).
+- `auth.service.ts` integration:
+  - Teacher registration matches `SchoolReferenceTeacher` strictly by `employeeId + email` (never school code alone) and dispatches `NEW_TEACHER_REGISTRATION` notification to the school's `adminId`.
+  - Teacher login verifies `APPROVED` status, `isActiveInSchool === true`, and approved school status, and returns the teacher's verified `school` context.
+- `storage.controller.ts` & `storage.service.ts` integration:
+  - Approved teachers can upload `LEARNING_CONTENT`, `ASSIGNMENT_ATTACHMENT`, `CLUB_ACTIVITY_ATTACHMENT`, and `ANNOUNCEMENT_ATTACHMENT` files.
+  - Authorized downloads verify school scoping, activity ownership (for student submissions), and class/section eligibility (for students downloading teacher resources).
+
+### 12.2 Prisma Schema Extensions & Migration
+Migration: `backend/prisma/migrations/20261225101500_add_teacher_dashboard_modules/migration.sql`
+- Extended enums: `FileCategory`, `LearningActivityType` (`MATERIAL`), `LearningActivityStatus` (`DRAFT`, `PUBLISHED`, `SCHEDULED`, `EVALUATED`, `RESULTS_RELEASED`), `LearningSubmissionStatus` (`LATE`, `RETURNED`).
+- Added enums: `QuizQuestionType`, `QuizResultReleasePolicy`, `LateSubmissionPolicy`, `CompetitionRecommendationStatus`.
+- Extended models: `TeacherProfile` (notification & privacy preferences, `bio`), `ClubActivity` (`startTime`, `endTime`, `targetParticipants`, `attachmentFileIds`), `ClubAttendance` (`recordedById`), `LearningActivity` (content metadata, marks, duration, submission & late policies, randomization, result release settings), `LearningSubmission` (`isLate`, `attemptNumber`, `evaluatedById`, `evaluatedAt`), `QuizAttempt` (`questionOrder`, `autoScore`, `manualScore`, `maxPossibleScore`, `status`, `expiresAt`, `evaluatedById`, `evaluatedAt`).
+- Added models: `LearningSubmissionReview`, `QuizQuestion`, `QuizAttemptReview`, `CompetitionRecommendation`, `TeacherProgressObservation`.
+
+### 12.3 All 13 Teacher Dashboard Modules (`/api/v1/teacher-portal/*`)
+1. **Dashboard** (`/dashboard`) — live PostgreSQL KPIs, assigned classes preview, pending work, upcoming club activities, recent student activity feed.
+2. **My Classes** (`/classes`, `/classes/:assignmentId`) — School Admin assigned classes/sections/subjects, class rosters (privacy-safe), activities, historical assignment count.
+3. **Student Profiles** (`/students`, `/students/:studentId`, `/students/:studentId/observations`) — assigned students only, respects student visibility settings, omits parent contact details, supports guidance observations.
+4. **Announcements** (`/announcements/*`) — shared `SchoolAnnouncement`, restricted strictly to assigned `CLASS`/`SECTION` audiences with deduplicated notification delivery.
+5. **Learning Content** (`/learning-content/*`) — shared `LearningActivity` (`MATERIAL`), supports file upload or URL; syncs live to Student Learning Hub.
+6. **Assignments** (`/assignments/*`) — full lifecycle, submissions list, evaluation with `maxMarks` validation, immutable `LearningSubmissionReview` history, feedback release, return for resubmission.
+7. **Quiz Manager** (`/quizzes/*`) — 5 question types (`MULTIPLE_CHOICE`, `MULTIPLE_SELECT`, `TRUE_FALSE`, `SHORT_ANSWER`, `LONG_ANSWER`), server-side objective auto-scoring (`TeacherQuizzesService.scoreObjectiveAnswers`), subjective review via `QuizAttemptReview`, attempt limits, answer-key protection before release.
+8. **Club Management** (`/clubs/*`) — coordinator-assigned clubs, members, activity scheduling with notifications, `ClubAttendance` recording.
+9. **Competition Support** (`/competitions/*`) — published competitions, read-only official results, student recommendations (`CompetitionRecommendation`) synced to student view.
+10. **Student Progress** (`/progress`) — live calculations documented in API response (`completedAssignments / eligibleAssignments * 100`, `mean(attempt.score / attempt.maxPossibleScore * 100)`).
+11. **Achievement Verification** (`/achievements/*`) — scoped to assigned students, blocks overriding `EXTERNAL_ORGANISER` and self-verification, preserves `AchievementVerification` history.
+12. **Reports** (`/reports/:type`, `/reports/:type/export`) — 8 live server-aggregated reports with CSV, XLSX (`exceljs`), and pure-JS PDF exports.
+13. **Settings** (`/settings/*`) — read-only official association, editable bio/contact/notification/privacy preferences, Argon2id password change, active session revocation.
+
+### 12.4 Test Infrastructure Fix
+- Fixed pre-existing import-order bug in `backend/test/utils/create-test-app.ts`: `resolveSafeTestDatabaseUrl()` and `process.env.DATABASE_URL` override now run **before** importing `AppModule` so `ConfigModule.forRoot()` always binds E2E tests strictly to the isolated `*_test` database (and overrides `ConfigService` explicitly inside the testing module).
+- Replaced ESM-incompatible `pdfkit` import in `TeacherReportsService` with a zero-dependency pure-JS PDF builder matching `school-admin/services/reports.service.ts` so Jest CommonJS E2E runs cleanly.

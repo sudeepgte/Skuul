@@ -1,0 +1,253 @@
+import { randomUUID } from 'crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { extname, join, resolve } from 'path';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { FileCategory, UserRole } from '@prisma/client';
+import { AuthenticatedUser } from '../auth/types/auth.types';
+import { PrismaService } from '../database/prisma.service';
+
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const ALLOWED_EXTENSIONS = new Set([
+  '.csv',
+  '.xlsx',
+  '.pdf',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.txt',
+  '.mp4',
+]);
+const ALLOWED_MIME_TYPES = new Set([
+  'text/csv',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'video/mp4',
+  'text/plain', // browsers occasionally send csv/txt as text/plain
+]);
+
+@Injectable()
+export class StorageService {
+  private readonly uploadRoot: string;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.uploadRoot = resolve(process.cwd(), 'storage', 'uploads');
+    if (!existsSync(this.uploadRoot)) {
+      mkdirSync(this.uploadRoot, { recursive: true });
+    }
+  }
+
+  validateFile(file: Express.Multer.File | undefined, allowedExtensions?: Set<string>): void {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    if (file.size <= 0) {
+      throw new BadRequestException('Uploaded file is empty');
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      throw new BadRequestException('File exceeds maximum allowed size of 10 MB');
+    }
+
+    const ext = extname(file.originalname).toLowerCase();
+    const extSet = allowedExtensions ?? ALLOWED_EXTENSIONS;
+    if (!extSet.has(ext)) {
+      throw new BadRequestException(
+        `Unsupported file extension "${ext}". Allowed: ${Array.from(extSet).join(', ')}`,
+      );
+    }
+
+    if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      throw new BadRequestException(`Unsupported MIME type "${file.mimetype}"`);
+    }
+  }
+
+  async savePrivateFile(params: {
+    file: Express.Multer.File;
+    schoolId: string | null;
+    uploadedById: string;
+    category: FileCategory;
+    allowedExtensions?: Set<string>;
+  }) {
+    this.validateFile(params.file, params.allowedExtensions);
+
+    const ext = extname(params.file.originalname).toLowerCase();
+    const storedName = `${randomUUID()}${ext}`;
+    const folder = params.schoolId ? join(this.uploadRoot, params.schoolId) : this.uploadRoot;
+    if (!existsSync(folder)) {
+      mkdirSync(folder, { recursive: true });
+    }
+
+    const fullPath = join(folder, storedName);
+    writeFileSync(fullPath, params.file.buffer);
+
+    const storageKey = params.schoolId ? `${params.schoolId}/${storedName}` : storedName;
+
+    return this.prisma.storedFile.create({
+      data: {
+        schoolId: params.schoolId,
+        uploadedById: params.uploadedById,
+        category: params.category,
+        originalName: params.file.originalname.slice(0, 255),
+        storedName,
+        mimeType: params.file.mimetype,
+        sizeBytes: params.file.size,
+        storageKey,
+        isPrivate: true,
+      },
+      select: {
+        id: true,
+        schoolId: true,
+        category: true,
+        originalName: true,
+        mimeType: true,
+        sizeBytes: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  async readAuthorizedFile(fileId: string, user: AuthenticatedUser): Promise<{
+    buffer: Buffer;
+    originalName: string;
+    mimeType: string;
+  }> {
+    const record = await this.prisma.storedFile.findUnique({
+      where: { id: fileId },
+    });
+
+    if (!record) {
+      throw new NotFoundException('File not found');
+    }
+
+    if (user.role !== UserRole.SUPER_ADMIN) {
+      if (user.role === UserRole.SCHOOL_ADMIN) {
+        const school = await this.prisma.school.findFirst({
+          where: { adminId: user.id },
+          select: { id: true },
+        });
+        if (!school || (record.schoolId && record.schoolId !== school.id)) {
+          throw new ForbiddenException('Access denied to this file');
+        }
+      } else if (user.role === UserRole.TEACHER) {
+        if (record.uploadedById !== user.id) {
+          const teacher = await this.prisma.teacherProfile.findUnique({
+            where: { userId: user.id },
+            select: { id: true, schoolId: true, status: true, isActiveInSchool: true },
+          });
+          if (
+            !teacher ||
+            teacher.status !== 'APPROVED' ||
+            !teacher.isActiveInSchool ||
+            !record.schoolId ||
+            record.schoolId !== teacher.schoolId
+          ) {
+            throw new ForbiddenException('Access denied to this file');
+          }
+          // Teachers may download submissions for their own activities, achievement evidence, or school attachments.
+          const allowedCategories = new Set<FileCategory>([
+            FileCategory.SUBMISSION_ATTACHMENT,
+            FileCategory.ACHIEVEMENT_EVIDENCE,
+            FileCategory.ANNOUNCEMENT_ATTACHMENT,
+            FileCategory.CLUB_ACTIVITY_ATTACHMENT,
+            FileCategory.LEARNING_CONTENT,
+            FileCategory.ASSIGNMENT_ATTACHMENT,
+            FileCategory.COMPETITION_CERTIFICATE,
+            FileCategory.PROFILE_PICTURE,
+          ]);
+          if (!allowedCategories.has(record.category)) {
+            throw new ForbiddenException('Access denied to this file');
+          }
+          if (record.category === FileCategory.SUBMISSION_ATTACHMENT) {
+            const sub = await this.prisma.learningSubmission.findFirst({
+              where: { attachmentFileId: record.id, activity: { teacherId: teacher.id } },
+              select: { id: true },
+            });
+            if (!sub) {
+              throw new ForbiddenException('Access denied to this student submission');
+            }
+          }
+        }
+      } else if (user.role === UserRole.USER) {
+        if (record.uploadedById !== user.id) {
+          const student = await this.prisma.studentProfile.findUnique({
+            where: { userId: user.id },
+            select: { id: true, schoolId: true, studentClass: true, section: true, status: true },
+          });
+          if (
+            !student ||
+            student.status !== 'APPROVED' ||
+            !record.schoolId ||
+            record.schoolId !== student.schoolId
+          ) {
+            throw new ForbiddenException('Access denied to this file');
+          }
+          const studentReadable = new Set<FileCategory>([
+            FileCategory.LEARNING_CONTENT,
+            FileCategory.ASSIGNMENT_ATTACHMENT,
+            FileCategory.ANNOUNCEMENT_ATTACHMENT,
+            FileCategory.CLUB_ACTIVITY_ATTACHMENT,
+            FileCategory.COMPETITION_CERTIFICATE,
+            FileCategory.PROFILE_PICTURE,
+          ]);
+          if (!studentReadable.has(record.category)) {
+            throw new ForbiddenException('Access denied to this file');
+          }
+          if (
+            record.category === FileCategory.LEARNING_CONTENT ||
+            record.category === FileCategory.ASSIGNMENT_ATTACHMENT
+          ) {
+            const activity = await this.prisma.learningActivity.findFirst({
+              where: {
+                attachmentFileId: record.id,
+                schoolId: student.schoolId,
+                status: { in: ['ACTIVE', 'PUBLISHED', 'CLOSED', 'EVALUATED', 'RESULTS_RELEASED'] },
+                ...(student.studentClass ? { targetClass: student.studentClass } : {}),
+              },
+              select: { id: true, targetSection: true },
+            });
+            if (
+              !activity ||
+              (activity.targetSection &&
+                student.section &&
+                activity.targetSection.toLowerCase() !== student.section.toLowerCase())
+            ) {
+              throw new ForbiddenException('Access denied to this learning resource');
+            }
+          }
+        }
+      } else if (record.uploadedById !== user.id) {
+        throw new ForbiddenException('Access denied to this file');
+      }
+    }
+
+    const fullPath = resolve(this.uploadRoot, record.storageKey);
+    if (!fullPath.startsWith(this.uploadRoot) || !existsSync(fullPath)) {
+      throw new NotFoundException('Stored file content not found');
+    }
+
+    return {
+      buffer: readFileSync(fullPath),
+      originalName: record.originalName,
+      mimeType: record.mimeType,
+    };
+  }
+}

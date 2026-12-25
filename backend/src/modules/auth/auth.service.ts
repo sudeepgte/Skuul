@@ -7,6 +7,9 @@ import {
 } from '@nestjs/common';
 import {
   AccountStatus,
+  ConsentStatus,
+  ConsentType,
+  ReferenceMatchStatus,
   SchoolStatus,
   StudentStatus,
   TeacherStatus,
@@ -150,7 +153,7 @@ export class AuthService {
       }
 
       if (role === UserRole.TEACHER && teacherSchool) {
-        await tx.teacherProfile.create({
+        const createdTeacher = await tx.teacherProfile.create({
           data: {
             userId: user.id,
             schoolId: teacherSchool.id,
@@ -166,6 +169,42 @@ export class AuthService {
           },
         });
 
+        // Match imported school reference strictly by employeeId + email (school code alone never proves employment).
+        const empId = dto.employeeId?.trim().toUpperCase();
+        if (empId) {
+          await tx.schoolReferenceTeacher.updateMany({
+            where: {
+              schoolId: teacherSchool.id,
+              employeeId: empId,
+              email: normalizedEmail,
+              matchedTeacherId: null,
+            },
+            data: {
+              matchedTeacherId: createdTeacher.id,
+              matchStatus: ReferenceMatchStatus.MATCHED,
+            },
+          });
+        }
+
+        // Notify the school's School Admin about the pending teacher registration.
+        const targetSchool = await tx.school.findUnique({
+          where: { id: teacherSchool.id },
+          select: { adminId: true, name: true },
+        });
+        if (targetSchool) {
+          await tx.notification.create({
+            data: {
+              schoolId: teacherSchool.id,
+              recipientId: targetSchool.adminId,
+              type: 'NEW_TEACHER_REGISTRATION',
+              title: 'New Teacher Registration Pending',
+              message: `${dto.fullName?.trim() || normalizedEmail} registered as a teacher at ${targetSchool.name} (Employee ID: ${dto.employeeId?.trim() || 'N/A'}).`,
+              entityType: 'TeacherProfile',
+              entityId: createdTeacher.id,
+            },
+          });
+        }
+
         return {
           user,
           school: {
@@ -178,7 +217,7 @@ export class AuthService {
       }
 
       if (role === UserRole.USER) {
-        await tx.studentProfile.create({
+        const createdStudent = await tx.studentProfile.create({
           data: {
             userId: user.id,
             schoolId: studentSchool?.id ?? null,
@@ -194,6 +233,78 @@ export class AuthService {
             consentAccepted: Boolean(dto.consentAccepted),
           },
         });
+
+        if (studentSchool) {
+          // Match imported school reference strictly by admissionNumber + email (never name alone).
+          const adm = dto.admissionNumber?.trim().toUpperCase();
+          if (adm) {
+            await tx.schoolReferenceStudent.updateMany({
+              where: {
+                schoolId: studentSchool.id,
+                admissionNumber: adm,
+                email: normalizedEmail,
+                matchedStudentId: null,
+              },
+              data: {
+                matchedStudentId: createdStudent.id,
+                matchStatus: ReferenceMatchStatus.MATCHED,
+              },
+            });
+          }
+
+          // Record separate auditable ParentConsent entries for School Admin monitoring.
+          const consentStatus = dto.consentAccepted
+            ? ConsentStatus.GRANTED
+            : ConsentStatus.PENDING;
+          const now = new Date();
+          for (const consentType of [
+            ConsentType.ACCOUNT_REGISTRATION,
+            ConsentType.DATA_PROCESSING,
+          ]) {
+            const consent = await tx.parentConsent.create({
+              data: {
+                schoolId: studentSchool.id,
+                studentId: createdStudent.id,
+                parentName: dto.parentName?.trim() || 'Pending Guardian Verification',
+                parentContact: dto.parentContact?.trim() || null,
+                consentType,
+                status: consentStatus,
+                consentVersion: '1.0',
+                consentSource: 'SELF_REGISTRATION',
+                submittedAt: dto.consentAccepted ? now : null,
+              },
+            });
+            await tx.consentHistory.create({
+              data: {
+                consentId: consent.id,
+                previousStatus: null,
+                newStatus: consentStatus,
+                action: 'REGISTRATION_SUBMITTED',
+                actorRole: UserRole.USER,
+                actorId: user.id,
+                notes: 'Initial consent status captured during student registration',
+              },
+            });
+          }
+
+          const targetSchool = await tx.school.findUnique({
+            where: { id: studentSchool.id },
+            select: { adminId: true, name: true },
+          });
+          if (targetSchool) {
+            await tx.notification.create({
+              data: {
+                schoolId: studentSchool.id,
+                recipientId: targetSchool.adminId,
+                type: 'NEW_STUDENT_REGISTRATION',
+                title: 'New Student Registration Pending',
+                message: `${dto.fullName?.trim() || normalizedEmail} registered for ${targetSchool.name} (Adm: ${dto.admissionNumber?.trim() || 'N/A'}).`,
+                entityType: 'StudentProfile',
+                entityId: createdStudent.id,
+              },
+            });
+          }
+        }
 
         return {
           user,
@@ -231,9 +342,32 @@ export class AuthService {
             status: true,
           },
         },
+        teacherProfile: {
+          select: {
+            status: true,
+            isActiveInSchool: true,
+            school: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                status: true,
+              },
+            },
+          },
+        },
         studentProfile: {
           select: {
             status: true,
+            isActiveInSchool: true,
+            school: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                status: true,
+              },
+            },
           },
         },
       },
@@ -250,9 +384,21 @@ export class AuthService {
     }
 
     if (
+      user.role === UserRole.TEACHER &&
+      (!user.teacherProfile ||
+        user.teacherProfile.status !== TeacherStatus.APPROVED ||
+        !user.teacherProfile.isActiveInSchool ||
+        !user.teacherProfile.school ||
+        user.teacherProfile.school.status !== SchoolStatus.APPROVED)
+    ) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (
       user.role === UserRole.USER &&
       user.studentProfile &&
-      user.studentProfile.status !== StudentStatus.APPROVED
+      (user.studentProfile.status !== StudentStatus.APPROVED ||
+        !user.studentProfile.isActiveInSchool)
     ) {
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -285,7 +431,11 @@ export class AuthService {
       accessToken,
       refreshToken: rawRefreshToken,
       user: authenticatedUser,
-      school: user.schools?.[0] ?? null,
+      school:
+        user.schools?.[0] ??
+        user.teacherProfile?.school ??
+        user.studentProfile?.school ??
+        null,
     };
   }
 

@@ -1,28 +1,321 @@
+import { useCallback, useEffect, useState } from 'react';
+import sidebarOrbsImg from '../assets/student/sidebar-orbs.jpg';
+import { MenuIcon, SearchIcon } from '../landing/icons';
+import { LandingLogoMark } from '../landing/LandingIcons';
+import { apiRequest } from '../school-admin/api';
+import { Modal } from '../school-admin/components/ui';
+import '../school-admin/school-admin.css';
+import type { NotificationItem, SchoolSummary } from '../school-admin/types';
+import { CommunitiesView } from '../student-portal/modules/CommunitiesView';
+import { ExploreView } from '../student-portal/modules/ExploreView';
+import { HomeView, type StudentSection } from '../student-portal/modules/HomeView';
+import { LeaderboardView } from '../student-portal/modules/LeaderboardView';
+import { LearningHubView } from '../student-portal/modules/LearningHubView';
+import { MessagesView } from '../student-portal/modules/MessagesView';
+import { ProfilePassportView } from '../student-portal/modules/ProfilePassportView';
+import { SocialFeedView } from '../student-portal/modules/SocialFeedView';
+import { SpecialExperiencesView } from '../student-portal/modules/SpecialExperiencesView';
+import { StudentCompetitionsView } from '../student-portal/modules/StudentCompetitionsView';
+import { StudentEventsView } from '../student-portal/modules/StudentEventsView';
+import { StudentSettingsView } from '../student-portal/modules/StudentSettingsView';
+import { BellIcon, LogoutIcon, NavIcon } from '../student-portal/student-icons';
+import '../student-portal/student-portal.css';
+import '../student-portal/student-theme.css';
+
 interface StudentDashboardProps {
+  accessToken: string;
   studentEmail: string;
+  school?: SchoolSummary | null;
   onSignOut: () => void;
 }
 
-export function StudentDashboard({ studentEmail, onSignOut }: StudentDashboardProps) {
+const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = [
+  { key: 'home', label: 'Home', subtitle: 'Your learning hub, activities and opportunities' },
+  { key: 'profile', label: 'My Profile', subtitle: 'Your student identity, bio, interests and skills' },
+  { key: 'feed', label: 'Social Feed', subtitle: 'Updates, milestones and peer connections' },
+  { key: 'explore', label: 'Explore', subtitle: 'Discover peers, clubs, schools and projects' },
+  { key: 'messages', label: 'Messages', subtitle: 'Safe school-scoped conversations' },
+  { key: 'communities', label: 'Communities', subtitle: 'Clubs, memberships and upcoming sessions' },
+  { key: 'competitions', label: 'Competition Arena', subtitle: 'Published competitions, teams and results' },
+  { key: 'passport', label: 'Talent Passport', subtitle: 'Verified skills, projects and achievements' },
+  { key: 'learning', label: 'Learning Hub', subtitle: 'Materials, assignments, quizzes and feedback' },
+  { key: 'events', label: 'Events', subtitle: 'School and inter-school events' },
+  { key: 'leaderboard', label: 'Leaderboard', subtitle: 'Auditable school and monthly rankings' },
+  { key: 'experiences', label: 'Special Experiences', subtitle: 'Creative challenges and decision arenas' },
+  { key: 'settings', label: 'Settings', subtitle: 'Privacy, notifications, password and sessions' },
+];
+
+export function StudentDashboard({
+  accessToken,
+  studentEmail,
+  school,
+  onSignOut,
+}: StudentDashboardProps) {
+  const [section, setSection] = useState<StudentSection>('home');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [studentMeta, setStudentMeta] = useState<{ name: string; classLabel: string }>({
+    name: studentEmail.split('@')[0],
+    classLabel: school?.name ?? 'Verified Student',
+  });
+
+  const initials = studentMeta.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || studentEmail.slice(0, 2).toUpperCase();
+
+  const notify = useCallback((msg: string, tone: 'success' | 'error') => {
+    setToast({ msg, tone });
+    window.setTimeout(() => setToast((curr) => (curr?.msg === msg ? null : curr)), 3500);
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ items: NotificationItem[]; unreadCount: number }>(
+        '/notifications?limit=20',
+        accessToken,
+      );
+      setNotifications(res.items);
+      setUnreadCount(res.unreadCount);
+    } catch {
+      // ignore transient error
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{
+      welcome: { name: string; schoolName: string; studentClass: string | null; section: string | null };
+    }>('/student-portal/home', accessToken)
+      .then((res) => {
+        if (!active) return;
+        const cls = res.welcome.studentClass
+          ? `Class ${res.welcome.studentClass}${res.welcome.section ? `-${res.welcome.section}` : ''}`
+          : '';
+        setStudentMeta({
+          name: res.welcome.name,
+          classLabel: [cls, res.welcome.schoolName].filter(Boolean).join(' · '),
+        });
+      })
+      .catch(() => {
+        // fallback silently to initial props
+      });
+    return () => {
+      active = false;
+    };
+  }, [accessToken]);
+
+  const unreadMessageCount = notifications.filter(
+    (n) => !n.isRead && (n.type.toUpperCase().includes('MESSAGE') || n.title.toLowerCase().includes('message')),
+  ).length;
+
+  const active = STUDENT_NAV.find((n) => n.key === section) ?? STUDENT_NAV[0];
+
+  function selectSection(next: StudentSection) {
+    setSection(next);
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   return (
-    <div className="auth-wrapper">
-      <div className="auth-card" style={{ maxWidth: 640, width: '100%' }}>
-        <h1>Student Dashboard</h1>
-        <p className="subtitle">
-          Welcome, <span className="mono">{studentEmail}</span>
-        </p>
-        <div className="alert alert-success" role="status">
-          Your student account is <strong>APPROVED</strong> and active.
+    <div className="sp-app">
+      <div
+        className={`sp-backdrop ${mobileNavOpen ? 'open' : ''}`}
+        onClick={() => setMobileNavOpen(false)}
+        aria-hidden="true"
+      />
+
+      <aside className={`sp-sidebar ${mobileNavOpen ? 'open' : ''}`} aria-label="Student Dashboard Navigation">
+        <div className="sp-sidebar-inner">
+          <div className="sp-brand">
+            <div className="sp-brand-main">
+              <LandingLogoMark size={36} />
+              <div>
+                <div className="sp-brand-title">Skiilskuul</div>
+                <span className="sp-brand-sub">Learn · Connect · Grow</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="sp-mobile-close-btn"
+              aria-label="Close navigation menu"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+
+          <nav className="sp-nav">
+            {STUDENT_NAV.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`sp-nav-item ${section === item.key ? 'active' : ''}`}
+                onClick={() => selectSection(item.key)}
+              >
+                <span className="sp-nav-item-left">
+                  <span className="sp-nav-icon">
+                    <NavIcon name={item.key} size={17} />
+                  </span>
+                  <span>{item.label}</span>
+                </span>
+                {item.key === 'messages' && unreadMessageCount > 0 && (
+                  <span className="sp-nav-badge">{unreadMessageCount}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="sp-sidebar-orbs" aria-hidden="true">
+            <img src={sidebarOrbsImg} alt="" />
+          </div>
+
+          <div className="sp-sidebar-profile">
+            <div className="sp-user-mini">
+              <span className="sp-avatar" aria-hidden="true">{initials}</span>
+              <div className="sp-user-meta">
+                <div className="sp-user-name" title={studentMeta.name}>
+                  {studentMeta.name}
+                </div>
+                <div className="sp-user-sub" title={studentMeta.classLabel}>
+                  {studentMeta.classLabel}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="sp-logout-icon-btn"
+              title="Sign Out"
+              aria-label="Sign Out"
+              onClick={onSignOut}
+            >
+              <LogoutIcon size={18} />
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ width: '100%', marginTop: 12 }}
-          onClick={onSignOut}
-        >
-          Sign Out
-        </button>
+      </aside>
+
+      <div className="sp-content-col">
+        <header className="sp-topbar">
+          <div className="sp-topbar-left">
+            <button
+              type="button"
+              className="sp-top-icon-btn sp-mobile-menu-btn"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <MenuIcon />
+            </button>
+            <div>
+              <h1 className="sp-topbar-title">{active.label}</h1>
+              <div className="sp-topbar-sub">{active.subtitle}</div>
+            </div>
+          </div>
+
+          <div className="sp-topbar-right">
+            <button
+              type="button"
+              className="sp-search-bar"
+              aria-label="Search Skiilskuul"
+              onClick={() => selectSection('explore')}
+            >
+              <SearchIcon />
+              <span>Search anything...</span>
+            </button>
+            <button
+              type="button"
+              className="sp-top-icon-btn"
+              aria-label="Notifications"
+              aria-haspopup="dialog"
+              aria-expanded={notifOpen}
+              title="Notifications"
+              onClick={() => {
+                setNotifOpen(true);
+                void loadNotifications();
+              }}
+            >
+              <BellIcon size={18} />
+              {unreadCount > 0 && <span className="sp-bell-dot" />}
+            </button>
+            <button
+              type="button"
+              className="sp-avatar sp-avatar-btn"
+              title="My Profile"
+              onClick={() => selectSection('profile')}
+            >
+              {initials}
+            </button>
+          </div>
+        </header>
+
+        <main className="sp-workspace">
+          {section === 'home' && <HomeView accessToken={accessToken} onNavigate={selectSection} />}
+          {section === 'profile' && <ProfilePassportView accessToken={accessToken} mode="profile" onNotify={notify} />}
+          {section === 'feed' && <SocialFeedView accessToken={accessToken} onNotify={notify} />}
+          {section === 'explore' && <ExploreView accessToken={accessToken} onNotify={notify} />}
+          {section === 'messages' && <MessagesView accessToken={accessToken} onNotify={notify} />}
+          {section === 'communities' && <CommunitiesView accessToken={accessToken} onNotify={notify} />}
+          {section === 'competitions' && <StudentCompetitionsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'passport' && <ProfilePassportView accessToken={accessToken} mode="passport" onNotify={notify} />}
+          {section === 'learning' && <LearningHubView accessToken={accessToken} onNotify={notify} />}
+          {section === 'events' && <StudentEventsView accessToken={accessToken} onNotify={notify} />}
+          {section === 'leaderboard' && <LeaderboardView accessToken={accessToken} onNotify={notify} />}
+          {section === 'experiences' && <SpecialExperiencesView accessToken={accessToken} onNotify={notify} />}
+          {section === 'settings' && <StudentSettingsView accessToken={accessToken} onNotify={notify} />}
+        </main>
       </div>
+
+      {notifOpen && (
+        <Modal title="Notifications" onClose={() => setNotifOpen(false)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+              {unreadCount} unread notification{unreadCount === 1 ? '' : 's'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary sa-btn-sm"
+              onClick={() =>
+                void apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' }).then(() =>
+                  loadNotifications(),
+                )
+              }
+            >
+              Mark All Read
+            </button>
+          </div>
+          {notifications.length === 0 ? (
+            <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>You are all caught up.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {notifications.map((n) => (
+                <div
+                  key={n.id}
+                  style={{
+                    padding: 12,
+                    borderRadius: 14,
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    background: n.isRead ? 'rgba(255,255,255,0.04)' : 'rgba(218, 123, 147, 0.16)',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#F4F8F8' }}>{n.title}</div>
+                  <div style={{ fontSize: '0.82rem', color: '#C2D4D7', marginTop: 2 }}>{n.message}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {toast && <div className={`sa-toast ${toast.tone}`}>{toast.msg}</div>}
     </div>
   );
 }

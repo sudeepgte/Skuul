@@ -1,0 +1,394 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SpecialExperienceType } from '@prisma/client';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AuthenticatedUser } from '../auth/types/auth.types';
+import {
+  AddStudentSkillDto,
+  ChangeStudentPasswordDto,
+  CreateContentReportDto,
+  CreateConversationDto,
+  CreateSocialCommentDto,
+  CreateSocialPostDto,
+  CreateStudentProjectDto,
+  JoinCompetitionTeamDto,
+  ParticipateSpecialExperienceDto,
+  SendMessageDto,
+  SubmitAssignmentDto,
+  SubmitQuizAttemptDto,
+  SubmitStudentAchievementDto,
+  UpdateSocialPostDto,
+  UpdateStudentInterestsDto,
+  UpdateStudentProfileDto,
+  UpdateStudentSettingsDto,
+} from './dto/student-portal.dto';
+import { StudentActivitiesService } from './services/student-activities.service';
+import { StudentHomeService } from './services/student-home.service';
+import { StudentLearningService } from './services/student-learning.service';
+import { StudentProfileService } from './services/student-profile.service';
+import { StudentSocialService } from './services/student-social.service';
+import { CurrentStudent, StudentContext } from './student-context.decorators';
+import { StudentGuard } from './student.guard';
+
+@ApiTags('Student Portal')
+@ApiBearerAuth()
+@UseGuards(StudentGuard)
+@Controller('student-portal')
+export class StudentPortalController {
+  constructor(
+    private readonly homeService: StudentHomeService,
+    private readonly profileService: StudentProfileService,
+    private readonly socialService: StudentSocialService,
+    private readonly activitiesService: StudentActivitiesService,
+    private readonly learningService: StudentLearningService,
+  ) {}
+
+  // ---- 1. Home ----
+  @Get('home')
+  @ApiOperation({ summary: 'Personalized Student Home data from live PostgreSQL records' })
+  async getHome(@CurrentStudent() student: StudentContext) {
+    return this.homeService.getHome(student);
+  }
+
+  // ---- 2. My Profile & 8. Talent Passport ----
+  @Get('profile')
+  async getProfile(@CurrentStudent() student: StudentContext) {
+    return this.profileService.getMyProfile(student);
+  }
+
+  @Patch('profile')
+  async updateProfile(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateStudentProfileDto,
+  ) {
+    return this.profileService.updateMyProfile(student, user, dto);
+  }
+
+  @Patch('profile/interests')
+  async setInterests(
+    @CurrentStudent() student: StudentContext,
+    @Body() dto: UpdateStudentInterestsDto,
+  ) {
+    return this.profileService.setInterests(student, dto.interests);
+  }
+
+  @Post('profile/skills')
+  async addSkill(@CurrentStudent() student: StudentContext, @Body() dto: AddStudentSkillDto) {
+    return this.profileService.addSkill(student, dto);
+  }
+
+  @Delete('profile/skills/:id')
+  async removeSkill(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.profileService.removeSkill(student, id);
+  }
+
+  @Post('passport/projects')
+  async createProject(
+    @CurrentStudent() student: StudentContext,
+    @Body() dto: CreateStudentProjectDto,
+  ) {
+    return this.profileService.createProject(student, dto);
+  }
+
+  @Delete('passport/projects/:id')
+  async deleteProject(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.profileService.deleteProject(student, id);
+  }
+
+  @Post('passport/achievements')
+  async submitAchievement(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SubmitStudentAchievementDto,
+  ) {
+    return this.profileService.submitAchievement(student, user, dto);
+  }
+
+  // ---- 3. Social Feed ----
+  @Get('feed')
+  async getFeed(
+    @CurrentStudent() student: StudentContext,
+    @Query('scope') scope?: 'FOR_YOU' | 'SCHOOL' | 'FOLLOWING' | 'SAVED',
+  ) {
+    return this.socialService.getFeed(student, scope);
+  }
+
+  @Post('feed/posts')
+  async createPost(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateSocialPostDto,
+  ) {
+    return this.socialService.createPost(student, user, dto);
+  }
+
+  @Patch('feed/posts/:id')
+  async updatePost(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSocialPostDto,
+  ) {
+    return this.socialService.updatePost(student, id, dto);
+  }
+
+  @Delete('feed/posts/:id')
+  async deletePost(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.socialService.deletePost(student, id);
+  }
+
+  @Post('feed/posts/:id/like')
+  async toggleLike(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.socialService.toggleLike(student, id);
+  }
+
+  @Post('feed/posts/:id/save')
+  async toggleSave(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.socialService.toggleSave(student, id);
+  }
+
+  @Post('feed/posts/:id/comments')
+  async addComment(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateSocialCommentDto,
+  ) {
+    return this.socialService.addComment(student, id, dto.content, dto.parentId);
+  }
+
+  @Post('social/follow/:userId')
+  async toggleFollow(
+    @CurrentStudent() student: StudentContext,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.socialService.toggleFollow(student, userId);
+  }
+
+  @Post('reports')
+  async reportContent(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateContentReportDto,
+  ) {
+    return this.socialService.reportContent(student, user, dto);
+  }
+
+  // ---- 4. Explore ----
+  @Get('explore')
+  async explore(@CurrentStudent() student: StudentContext, @Query('search') search?: string) {
+    return this.socialService.explore(student, search);
+  }
+
+  // ---- 5. Messages ----
+  @Get('messages/conversations')
+  async listConversations(@CurrentStudent() student: StudentContext) {
+    return this.socialService.listConversations(student);
+  }
+
+  @Post('messages/conversations')
+  async createConversation(
+    @CurrentStudent() student: StudentContext,
+    @Body() dto: CreateConversationDto,
+  ) {
+    return this.socialService.createConversation(student, dto);
+  }
+
+  @Get('messages/conversations/:id')
+  async getMessages(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.socialService.getMessages(student, id);
+  }
+
+  @Post('messages/conversations/:id')
+  async sendMessage(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SendMessageDto,
+  ) {
+    return this.socialService.sendMessage(student, id, dto.content, dto.attachmentFileId);
+  }
+
+  @Post('messages/block/:userId')
+  async blockUser(
+    @CurrentStudent() student: StudentContext,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.socialService.blockUser(student, userId);
+  }
+
+  // ---- 6. Communities ----
+  @Get('communities')
+  async listCommunities(@CurrentStudent() student: StudentContext) {
+    return this.activitiesService.listCommunities(student);
+  }
+
+  @Post('communities/:clubId/join')
+  async joinCommunity(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+  ) {
+    return this.activitiesService.requestClubMembership(student, user, clubId);
+  }
+
+  @Post('communities/:clubId/leave')
+  async leaveCommunity(
+    @CurrentStudent() student: StudentContext,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+  ) {
+    return this.activitiesService.leaveClub(student, clubId);
+  }
+
+  // ---- 7. Competition Arena ----
+  @Get('competitions')
+  async listCompetitions(@CurrentStudent() student: StudentContext) {
+    return this.activitiesService.listCompetitions(student);
+  }
+
+  @Post('competitions/:id/register')
+  async registerCompetition(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: JoinCompetitionTeamDto,
+  ) {
+    return this.activitiesService.registerCompetition(student, user, id, {
+      teamName: dto.name,
+      description: dto.description,
+    });
+  }
+
+  // ---- 9. Learning Hub ----
+  @Get('learning')
+  async getLearning(@CurrentStudent() student: StudentContext) {
+    return this.learningService.getLearningHub(student);
+  }
+
+  @Post('learning/:activityId/submit')
+  async submitAssignment(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Body() dto: SubmitAssignmentDto,
+  ) {
+    return this.learningService.submitAssignment(student, user, activityId, dto);
+  }
+
+  @Post('learning/:activityId/quiz-attempt')
+  async submitQuizAttempt(
+    @CurrentStudent() student: StudentContext,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+    @Body() dto: SubmitQuizAttemptDto,
+  ) {
+    return this.learningService.submitQuizAttempt(student, activityId, dto.answers);
+  }
+
+  // ---- 10. Events ----
+  @Get('events')
+  async listEvents(@CurrentStudent() student: StudentContext) {
+    return this.activitiesService.listEvents(student);
+  }
+
+  @Post('events/:id/register')
+  async registerEvent(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.activitiesService.registerEvent(student, user, id);
+  }
+
+  @Post('events/:id/withdraw')
+  async withdrawEvent(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.activitiesService.withdrawEvent(student, id);
+  }
+
+  // ---- 11. Leaderboard ----
+  @Get('leaderboard')
+  async getLeaderboard(
+    @CurrentStudent() student: StudentContext,
+    @Query('scope') scope?: 'OVERALL' | 'SCHOOL' | 'MONTHLY',
+  ) {
+    return this.learningService.getLeaderboard(student, scope);
+  }
+
+  // ---- 12. Special Experiences ----
+  @Get('experiences')
+  async listExperiences(
+    @CurrentStudent() student: StudentContext,
+    @Query('type') type?: SpecialExperienceType,
+  ) {
+    return this.learningService.listExperiences(student, type);
+  }
+
+  @Post('experiences/:id/participate')
+  async participateExperience(
+    @CurrentStudent() student: StudentContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ParticipateSpecialExperienceDto,
+  ) {
+    return this.learningService.participateExperience(student, user, id, dto);
+  }
+
+  // ---- 13. Settings ----
+  @Get('settings')
+  async getSettings(@CurrentStudent() student: StudentContext) {
+    return this.learningService.getSettings(student);
+  }
+
+  @Patch('settings')
+  async updateSettings(
+    @CurrentStudent() student: StudentContext,
+    @Body() dto: UpdateStudentSettingsDto,
+  ) {
+    return this.learningService.updateSettings(student, dto);
+  }
+
+  @Post('settings/change-password')
+  async changePassword(
+    @CurrentStudent() student: StudentContext,
+    @Body() dto: ChangeStudentPasswordDto,
+  ) {
+    return this.learningService.changePassword(student, dto.currentPassword, dto.newPassword);
+  }
+
+  @Delete('settings/sessions/:id')
+  async revokeSession(
+    @CurrentStudent() student: StudentContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.learningService.revokeSession(student, id);
+  }
+}

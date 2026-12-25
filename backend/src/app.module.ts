@@ -5,12 +5,20 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HttpLoggingMiddleware } from './common/middleware/http-logging.middleware';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { validateEnvironment } from './config/env.validation';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { DatabaseModule } from './modules/database/database.module';
 import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
+import { SchoolContextModule } from './modules/school-context/school-context.module';
 import { SchoolsModule } from './modules/schools/schools.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { StudentPortalModule } from './modules/student-portal/student-portal.module';
 import { StudentsModule } from './modules/students/students.module';
+import { SuperAdminModule } from './modules/super-admin/super-admin.module';
+import { TeacherPortalModule } from './modules/teacher-portal/teacher-portal.module';
 import { TeachersModule } from './modules/teachers/teachers.module';
 
 @Module({
@@ -30,11 +38,19 @@ import { TeachersModule } from './modules/teachers/teachers.module';
       ],
     }),
     DatabaseModule,
+    AuditModule,
+    NotificationsModule,
+    StorageModule,
+    SchoolContextModule,
     AuthModule,
     HealthModule,
     SchoolsModule,
     StudentsModule,
     TeachersModule,
+    SchoolAdminModule,
+    StudentPortalModule,
+    TeacherPortalModule,
+    SuperAdminModule,
   ],
   providers: [
     {

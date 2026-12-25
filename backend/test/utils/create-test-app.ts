@@ -1,12 +1,20 @@
 import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
+import { resolveSafeTestDatabaseUrl } from './test-db-guard';
+
+// MUST resolve and override DATABASE_URL BEFORE importing AppModule,
+// because ConfigModule.forRoot() reads process.env at decorator evaluation time.
+const BOOTSTRAP_TEST_DB_URL = resolveSafeTestDatabaseUrl();
+process.env['NODE_ENV'] = 'test';
+process.env['DATABASE_URL'] = BOOTSTRAP_TEST_DB_URL;
+
 import { AppModule } from '../../src/app.module';
 import { AllExceptionsFilter } from '../../src/common/filters/all-exceptions.filter';
 import { ResponseTransformInterceptor } from '../../src/common/interceptors/response-transform.interceptor';
-import { resolveSafeTestDatabaseUrl } from './test-db-guard';
 
 export const TEST_CORS_ORIGIN = 'http://localhost:3000';
 export const TEST_JWT_SECRET = 'integration-test-jwt-secret-key-at-least-32-characters-long';
@@ -16,7 +24,7 @@ export interface TestAppContext {
   moduleRef: TestingModule;
 }
 
-let cachedSafeTestDbUrl: string | null = null;
+let cachedSafeTestDbUrl: string | null = BOOTSTRAP_TEST_DB_URL;
 
 export async function createTestApp(overrides?: {
   bodyLimit?: string;
@@ -43,7 +51,26 @@ export async function createTestApp(overrides?: {
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(ConfigService)
+    .useValue(
+      new ConfigService({
+        NODE_ENV: 'test',
+        DATABASE_URL: safeTestDbUrl,
+        JWT_ACCESS_SECRET: process.env['JWT_ACCESS_SECRET'],
+        JWT_ACCESS_EXPIRES_IN: '15m',
+        JWT_ISSUER: 'skillskuul-api',
+        JWT_AUDIENCE: 'skillskuul-client',
+        CORS_ORIGINS: TEST_CORS_ORIGIN,
+        BODY_LIMIT: overrides?.bodyLimit ?? '1mb',
+        THROTTLE_TTL_MS: 60000,
+        THROTTLE_LIMIT: Number(overrides?.throttleLimit ?? '1000'),
+        COOKIE_SAME_SITE: 'lax',
+        COOKIE_SECURE: false,
+        SWAGGER_ENABLED: false,
+      }),
+    )
+    .compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
   const bodyLimit = overrides?.bodyLimit ?? '1mb';
