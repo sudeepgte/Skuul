@@ -160,7 +160,12 @@ export class JudgeService {
 
     return {
       submission: participation,
-      evaluation: evaluation ?? { status: 'NOT_STARTED', scores: [], feedback: null, totalScore: null },
+      evaluation: evaluation ?? {
+        status: 'NOT_STARTED',
+        scores: [],
+        feedback: null,
+        totalScore: null,
+      },
     };
   }
 }
