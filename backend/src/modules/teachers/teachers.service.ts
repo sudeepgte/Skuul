@@ -503,44 +503,50 @@ export class TeachersService {
   }
 
   async getAssignmentOptions(schoolId: string) {
-    const [approvedTeachers, academicYears, studentClasses, existingAssignments, refStudents, platformSubjects] =
-      await Promise.all([
-        this.prisma.teacherProfile.findMany({
-          where: { schoolId, status: TeacherStatus.APPROVED, isActiveInSchool: true },
-          select: {
-            id: true,
-            subject: true,
-            department: true,
-            employeeId: true,
-            user: { select: { fullName: true, email: true } },
-          },
-          orderBy: { user: { fullName: 'asc' } },
-        }),
-        this.prisma.academicYear.findMany({
-          where: { schoolId, isArchived: false },
-          orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
-          select: { id: true, name: true, isCurrent: true },
-        }),
-        this.prisma.studentProfile.findMany({
-          where: { schoolId, studentClass: { not: null } },
-          select: { studentClass: true, section: true },
-          distinct: ['studentClass', 'section'],
-        }),
-        this.prisma.teacherSchoolAssignment.findMany({
-          where: { schoolId },
-          select: { className: true, section: true, subject: true },
-        }),
-        this.prisma.schoolReferenceStudent.findMany({
-          where: { schoolId, studentClass: { not: null } },
-          select: { studentClass: true, section: true },
-          distinct: ['studentClass', 'section'],
-        }),
-        this.prisma.learningSubject.findMany({
-          where: { isActive: true },
-          select: { name: true },
-          orderBy: { name: 'asc' },
-        }),
-      ]);
+    const [
+      approvedTeachers,
+      academicYears,
+      studentClasses,
+      existingAssignments,
+      refStudents,
+      platformSubjects,
+    ] = await Promise.all([
+      this.prisma.teacherProfile.findMany({
+        where: { schoolId, status: TeacherStatus.APPROVED, isActiveInSchool: true },
+        select: {
+          id: true,
+          subject: true,
+          department: true,
+          employeeId: true,
+          user: { select: { fullName: true, email: true } },
+        },
+        orderBy: { user: { fullName: 'asc' } },
+      }),
+      this.prisma.academicYear.findMany({
+        where: { schoolId, isArchived: false },
+        orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
+        select: { id: true, name: true, isCurrent: true },
+      }),
+      this.prisma.studentProfile.findMany({
+        where: { schoolId, studentClass: { not: null } },
+        select: { studentClass: true, section: true },
+        distinct: ['studentClass', 'section'],
+      }),
+      this.prisma.teacherSchoolAssignment.findMany({
+        where: { schoolId },
+        select: { className: true, section: true, subject: true },
+      }),
+      this.prisma.schoolReferenceStudent.findMany({
+        where: { schoolId, studentClass: { not: null } },
+        select: { studentClass: true, section: true },
+        distinct: ['studentClass', 'section'],
+      }),
+      this.prisma.learningSubject.findMany({
+        where: { isActive: true },
+        select: { name: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
 
     const sectionsByClass: Record<string, Set<string>> = {};
     const addClassSection = (cls: string | null | undefined, sec: string | null | undefined) => {
@@ -728,7 +734,9 @@ export class TeachersService {
       }),
     ]);
 
-    return createdList.length === 1 ? primary : { assignments: createdList, count: createdList.length };
+    return createdList.length === 1
+      ? primary
+      : { assignments: createdList, count: createdList.length };
   }
 
   async deactivateAssignment(school: School, actor: AuthenticatedUser, assignmentId: string) {

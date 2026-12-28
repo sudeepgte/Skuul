@@ -138,7 +138,13 @@ export class UpdateLearningResourceDto {
 }
 
 export class ReviewLearningResourceDto {
-  @ApiProperty({ enum: [ContentReviewAction.APPROVED, ContentReviewAction.REJECTED, ContentReviewAction.INFO_REQUESTED] })
+  @ApiProperty({
+    enum: [
+      ContentReviewAction.APPROVED,
+      ContentReviewAction.REJECTED,
+      ContentReviewAction.INFO_REQUESTED,
+    ],
+  })
   @IsEnum(ContentReviewAction)
   action!: ContentReviewAction;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) remarks?: string;

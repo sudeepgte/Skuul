@@ -105,10 +105,7 @@ export class StorageService {
       if (ext === '.pdf' && b.subarray(0, 4).toString('ascii') !== '%PDF') {
         throw new BadRequestException('Invalid PDF file signature');
       }
-      if (
-        ext === '.png' &&
-        !(b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)
-      ) {
+      if (ext === '.png' && !(b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)) {
         throw new BadRequestException('Invalid PNG file signature');
       }
       if (

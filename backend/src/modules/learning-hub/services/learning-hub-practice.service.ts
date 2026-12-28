@@ -338,8 +338,7 @@ export class LearningHubPracticeService {
       quiz.questions,
       dto.answers,
     );
-    const percentage =
-      maxPossibleScore > 0 ? Math.round((autoScore / maxPossibleScore) * 100) : 0;
+    const percentage = maxPossibleScore > 0 ? Math.round((autoScore / maxPossibleScore) * 100) : 0;
     const passed = percentage >= quiz.passPercent;
 
     const updated = await this.prisma.practiceQuizAttempt.update({

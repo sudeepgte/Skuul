@@ -671,7 +671,9 @@ export class TeacherPortalController {
   }
 
   @Post('profile/update-request')
-  @ApiOperation({ summary: 'Request School Admin approval to update official teacher profile information' })
+  @ApiOperation({
+    summary: 'Request School Admin approval to update official teacher profile information',
+  })
   async requestOfficialProfileUpdate(
     @CurrentTeacher() teacher: TeacherContext,
     @CurrentUser() user: AuthenticatedUser,

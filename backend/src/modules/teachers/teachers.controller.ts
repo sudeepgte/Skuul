@@ -71,7 +71,9 @@ export class TeachersController {
   }
 
   @Get('assignments/options')
-  @ApiOperation({ summary: 'Get school-scoped approved teachers, classes, sections, subjects, and academic years' })
+  @ApiOperation({
+    summary: 'Get school-scoped approved teachers, classes, sections, subjects, and academic years',
+  })
   async getAssignmentOptions(@CurrentSchool() school: School) {
     return this.teachersService.getAssignmentOptions(school.id);
   }

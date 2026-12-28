@@ -177,10 +177,7 @@ export class LearningHubAdminController {
 
   @RequireSuperAdminPermission('learning_hub', AdminPermissionAction.EDIT)
   @Post('courses/:id/modules')
-  addCourseModule(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: CreateCourseModuleDto,
-  ) {
+  addCourseModule(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateCourseModuleDto) {
     return this.catalog.addCourseModule(id, dto);
   }
 
@@ -224,10 +221,7 @@ export class LearningHubAdminController {
 
   @RequireSuperAdminPermission('learning_hub', AdminPermissionAction.EDIT)
   @Post('practice-quizzes/:id/questions')
-  addPracticeQuestion(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: PracticeQuestionDto,
-  ) {
+  addPracticeQuestion(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PracticeQuestionDto) {
     return this.practice.addQuestion(id, dto);
   }
 

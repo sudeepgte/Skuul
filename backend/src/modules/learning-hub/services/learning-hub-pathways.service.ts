@@ -81,11 +81,7 @@ export class LearningHubPathwaysService {
     return created;
   }
 
-  async updatePathwayStatus(
-    actor: SuperAdminContext,
-    id: string,
-    status: LearningResourceStatus,
-  ) {
+  async updatePathwayStatus(actor: SuperAdminContext, id: string, status: LearningResourceStatus) {
     const existing = await this.prisma.learningPathway.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Skill pathway not found');
     const updated = await this.prisma.learningPathway.update({

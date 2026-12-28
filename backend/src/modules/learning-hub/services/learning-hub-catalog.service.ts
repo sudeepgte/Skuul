@@ -267,21 +267,13 @@ export class LearningHubCatalogService {
       );
     }
 
-    if (
-      dto.resourceType === LearningResourceType.AUDIO &&
-      !dto.attachmentFileId &&
-      !externalUrl
-    ) {
+    if (dto.resourceType === LearningResourceType.AUDIO && !dto.attachmentFileId && !externalUrl) {
       throw new BadRequestException(
         'Audio resources require an uploaded audio file or a valid external audio URL',
       );
     }
 
-    if (
-      dto.resourceType === LearningResourceType.IMAGE &&
-      !dto.attachmentFileId &&
-      !externalUrl
-    ) {
+    if (dto.resourceType === LearningResourceType.IMAGE && !dto.attachmentFileId && !externalUrl) {
       throw new BadRequestException(
         'Image resources require an uploaded image file or a valid image URL',
       );
@@ -507,7 +499,9 @@ export class LearningHubCatalogService {
                   ? LearningResourceType.AUDIO
                   : typeUpper === 'IMAGE'
                     ? LearningResourceType.IMAGE
-                    : typeUpper === 'NOTES' || typeUpper === 'PDF_NOTES' || typeUpper === 'STUDY_GUIDE'
+                    : typeUpper === 'NOTES' ||
+                        typeUpper === 'PDF_NOTES' ||
+                        typeUpper === 'STUDY_GUIDE'
                       ? LearningResourceType.NOTES
                       : typeUpper === 'EXTERNAL_LINK' || typeUpper === 'REFERENCE_LINK'
                         ? LearningResourceType.REFERENCE_LINK
@@ -686,11 +680,7 @@ export class LearningHubCatalogService {
     return updated;
   }
 
-  async updateCourseStatus(
-    actor: SuperAdminContext,
-    id: string,
-    status: LearningResourceStatus,
-  ) {
+  async updateCourseStatus(actor: SuperAdminContext, id: string, status: LearningResourceStatus) {
     const existing = await this.prisma.course.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Course not found');
     const updated = await this.prisma.course.update({
@@ -846,7 +836,7 @@ export class LearningHubCatalogService {
         completedLessonsCount: nextCompleted.length,
         totalLessonsCount,
         status: isCompleted ? 'COMPLETED' : 'IN_PROGRESS',
-        completedAt: isCompleted ? existing.completedAt ?? new Date() : null,
+        completedAt: isCompleted ? (existing.completedAt ?? new Date()) : null,
         lastAccessedAt: new Date(),
       },
     });
@@ -869,9 +859,7 @@ export class LearningHubCatalogService {
       ...(params.subject
         ? { subjectName: { equals: params.subject.trim(), mode: 'insensitive' } }
         : {}),
-      ...(params.topic
-        ? { topic: { contains: params.topic.trim(), mode: 'insensitive' } }
-        : {}),
+      ...(params.topic ? { topic: { contains: params.topic.trim(), mode: 'insensitive' } } : {}),
       ...(params.search?.trim()
         ? {
             OR: [
@@ -1054,10 +1042,7 @@ export class LearningHubCatalogService {
           score += 3;
           reasons.push('Featured by Skiilskuul');
         }
-        if (
-          r.targetClasses.length > 0 &&
-          isClassEligible(student.studentClass, r.targetClasses)
-        ) {
+        if (r.targetClasses.length > 0 && isClassEligible(student.studentClass, r.targetClasses)) {
           score += 3;
           reasons.push(`Matches ${student.studentClass}`);
         }

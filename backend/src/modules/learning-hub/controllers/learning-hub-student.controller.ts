@@ -72,10 +72,7 @@ export class LearningHubStudentController {
 
   @Get('resources/:id')
   @ApiOperation({ summary: 'Open resource detail and record access history' })
-  getResource(
-    @CurrentStudent() student: StudentContext,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  getResource(@CurrentStudent() student: StudentContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.getResourceDetailForStudent(student, id);
   }
 
@@ -91,10 +88,7 @@ export class LearningHubStudentController {
 
   @Post('resources/:id/bookmark')
   @ApiOperation({ summary: 'Bookmark a published learning resource' })
-  saveResource(
-    @CurrentStudent() student: StudentContext,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
+  saveResource(@CurrentStudent() student: StudentContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.toggleResourceBookmark(student, id, true);
   }
 
@@ -144,7 +138,9 @@ export class LearningHubStudentController {
 
   // ---- Separate Practice Quizzes ----
   @Get('practice-quizzes')
-  @ApiOperation({ summary: 'List published platform practice quizzes (separate from formal quizzes)' })
+  @ApiOperation({
+    summary: 'List published platform practice quizzes (separate from formal quizzes)',
+  })
   listPracticeQuizzes(
     @CurrentStudent() student: StudentContext,
     @Query('subject') subject?: string,

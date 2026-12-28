@@ -1,10 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import {
-  LearningActivityStatus,
-  LearningActivityType,
-  Prisma,
-  School,
-} from '@prisma/client';
+import { LearningActivityStatus, LearningActivityType, Prisma, School } from '@prisma/client';
 import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../database/prisma.service';
@@ -71,9 +66,7 @@ export class LearningActivitiesService {
 
     const mapped = activities.map((a) => {
       const submissionsCount =
-        a.activityType === LearningActivityType.QUIZ
-          ? a._count.quizAttempts
-          : a._count.submissions;
+        a.activityType === LearningActivityType.QUIZ ? a._count.quizAttempts : a._count.submissions;
       const participationRate =
         a.totalEligible > 0
           ? Math.min(100, Math.round((submissionsCount / a.totalEligible) * 100))

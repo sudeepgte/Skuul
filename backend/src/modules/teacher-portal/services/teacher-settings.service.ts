@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InboxMessageCategory } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import { PasswordService } from '../../auth/password.service';
@@ -84,7 +89,13 @@ export class TeacherSettingsService {
     const storedDocs = docIds.length
       ? await this.prisma.storedFile.findMany({
           where: { id: { in: docIds } },
-          select: { id: true, originalName: true, mimeType: true, sizeBytes: true, createdAt: true },
+          select: {
+            id: true,
+            originalName: true,
+            mimeType: true,
+            sizeBytes: true,
+            createdAt: true,
+          },
         })
       : [];
 

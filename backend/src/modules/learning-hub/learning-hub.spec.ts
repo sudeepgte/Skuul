@@ -75,16 +75,43 @@ describe('Learning Hub Security & Business Rules', () => {
       const prisma = {
         learningResource: {
           findMany: jest.fn().mockResolvedValue([
-            { id: 'r1', title: 'Class 10 Math', targetClasses: ['10'], schoolId: null, status: 'PUBLISHED' },
-            { id: 'r2', title: 'Class 6 Math', targetClasses: ['6'], schoolId: null, status: 'PUBLISHED' },
-            { id: 'r3', title: 'Other School', targetClasses: [], schoolId: 'school-2', status: 'PUBLISHED' },
-            { id: 'r4', title: 'Open Resource', targetClasses: [], schoolId: null, status: 'PUBLISHED' },
+            {
+              id: 'r1',
+              title: 'Class 10 Math',
+              targetClasses: ['10'],
+              schoolId: null,
+              status: 'PUBLISHED',
+            },
+            {
+              id: 'r2',
+              title: 'Class 6 Math',
+              targetClasses: ['6'],
+              schoolId: null,
+              status: 'PUBLISHED',
+            },
+            {
+              id: 'r3',
+              title: 'Other School',
+              targetClasses: [],
+              schoolId: 'school-2',
+              status: 'PUBLISHED',
+            },
+            {
+              id: 'r4',
+              title: 'Open Resource',
+              targetClasses: [],
+              schoolId: null,
+              status: 'PUBLISHED',
+            },
           ]),
         },
         learningResourceBookmark: { findMany: jest.fn().mockResolvedValue([]) },
         studentResourceProgress: { findMany: jest.fn().mockResolvedValue([]) },
       };
-      const service = new LearningHubCatalogService(prisma as never, { create: jest.fn() } as never);
+      const service = new LearningHubCatalogService(
+        prisma as never,
+        { create: jest.fn() } as never,
+      );
       const res = await service.listResourcesForStudent(mockStudent, {});
       expect(res.resources.map((r) => r.id)).toEqual(['r1', 'r4']);
     });
@@ -101,7 +128,10 @@ describe('Learning Hub Security & Business Rules', () => {
           }),
         },
       };
-      const service = new LearningHubCatalogService(prisma as never, { create: jest.fn() } as never);
+      const service = new LearningHubCatalogService(
+        prisma as never,
+        { create: jest.fn() } as never,
+      );
       await expect(
         service.reviewResource(mockSuperAdmin, 'r1', { action: ContentReviewAction.REJECTED }),
       ).rejects.toThrow(BadRequestException);
@@ -109,7 +139,10 @@ describe('Learning Hub Security & Business Rules', () => {
 
     it('requires video source when creating a VIDEO resource', async () => {
       const prisma = {};
-      const service = new LearningHubCatalogService(prisma as never, { create: jest.fn() } as never);
+      const service = new LearningHubCatalogService(
+        prisma as never,
+        { create: jest.fn() } as never,
+      );
       await expect(
         service.createResource(mockSuperAdmin, {
           title: 'Broken Video',
@@ -162,10 +195,15 @@ describe('Learning Hub Security & Business Rules', () => {
           }),
         },
       };
-      const service = new LearningHubPracticeService(prisma as never, { logAudit: jest.fn() } as never);
+      const service = new LearningHubPracticeService(
+        prisma as never,
+        { logAudit: jest.fn() } as never,
+      );
 
       const started = await service.startAttempt(mockStudent, 'pq-1');
-      expect((started.quiz.questions[0] as unknown as Record<string, unknown>).correctAnswer).toBeUndefined();
+      expect(
+        (started.quiz.questions[0] as unknown as Record<string, unknown>).correctAnswer,
+      ).toBeUndefined();
 
       await expect(
         service.submitAttempt(mockStudent, 'pq-1', { attemptId: 'att-exp', answers: { q1: '4' } }),
@@ -203,10 +241,17 @@ describe('Learning Hub Security & Business Rules', () => {
             status: 'IN_PROGRESS',
             expiresAt: new Date(Date.now() + 600_000),
           }),
-          update: jest.fn().mockImplementation(async ({ data }) => ({ id: 'att-1', ...data })),
+          update: jest
+            .fn()
+            .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+              Promise.resolve({ id: 'att-1', ...data }),
+            ),
         },
       };
-      const service = new LearningHubPracticeService(prisma as never, { logAudit: jest.fn() } as never);
+      const service = new LearningHubPracticeService(
+        prisma as never,
+        { logAudit: jest.fn() } as never,
+      );
       const result = await service.submitAttempt(mockStudent, 'pq-1', {
         attemptId: 'att-1',
         answers: { q1: '4' },
@@ -232,7 +277,10 @@ describe('Learning Hub Security & Business Rules', () => {
         },
         practiceQuizAttempt: { findFirst: jest.fn().mockResolvedValue(null) },
       };
-      const service = new LearningHubPathwaysService(prisma as never, { logAudit: jest.fn() } as never);
+      const service = new LearningHubPathwaysService(
+        prisma as never,
+        { logAudit: jest.fn() } as never,
+      );
       await expect(service.completePathwayStep(mockStudent, 'pw-1', 's1', {})).rejects.toThrow(
         BadRequestException,
       );
@@ -250,7 +298,10 @@ describe('Learning Hub Security & Business Rules', () => {
         },
         studentProject: { findFirst: jest.fn().mockResolvedValue(null) },
       };
-      const service = new LearningHubPathwaysService(prisma as never, { logAudit: jest.fn() } as never);
+      const service = new LearningHubPathwaysService(
+        prisma as never,
+        { logAudit: jest.fn() } as never,
+      );
       await expect(
         service.completePathwayStep(mockStudent, 'pw-1', 's1', { linkedProjectId: 'proj-other' }),
       ).rejects.toThrow(BadRequestException);
@@ -296,7 +347,11 @@ describe('Learning Hub Security & Business Rules', () => {
       const prisma = { storedFile: { findUnique: jest.fn().mockResolvedValue(null) } };
       const service = new StorageService(prisma as never);
       await expect(
-        service.readAuthorizedFile('missing', { id: 'u', email: 'u@t.com', role: UserRole.USER } as never),
+        service.readAuthorizedFile('missing', {
+          id: 'u',
+          email: 'u@t.com',
+          role: UserRole.USER,
+        } as never),
       ).rejects.toThrow(NotFoundException);
     });
   });
