@@ -301,4 +301,67 @@ export class SuperAdminEcosystemController {
   cancelCampaign(@Req() req: RequestWithSuperAdmin, @Param('id', ParseUUIDPipe) id: string) {
     return this.growth.cancelCampaign(req.superAdminContext!, id);
   }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
+  @Get('organisers')
+  listOrganisers(@Query('status') status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED') {
+    return this.ecosystem.listOrganisers(status);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.EDIT)
+  @Post('organisers')
+  createOrganiser(
+    @Req() req: RequestWithSuperAdmin,
+    @Body() body: { name: string; type?: string; contactPerson?: string; email: string; phone?: string; registrationInfo?: string },
+  ) {
+    return this.ecosystem.createOrganiser(req.superAdminContext!, body);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.EDIT)
+  @Patch('organisers/:id/status')
+  updateOrganiserStatus(
+    @Req() req: RequestWithSuperAdmin,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED'; reason?: string },
+  ) {
+    return this.ecosystem.updateOrganiserStatus(req.superAdminContext!, id, body.status, body.reason);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
+  @Get('competitions/:id/judges')
+  listCompetitionJudges(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ecosystem.listCompetitionJudges(id);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.EDIT)
+  @Post('competitions/:id/judges')
+  assignCompetitionJudge(
+    @Req() req: RequestWithSuperAdmin,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { userId: string },
+  ) {
+    return this.ecosystem.assignCompetitionJudge(req.superAdminContext!, id, body.userId);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
+  @Get('competitions/:id/criteria')
+  listCompetitionCriteria(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ecosystem.listCompetitionCriteria(id);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.EDIT)
+  @Post('competitions/:id/criteria')
+  createCompetitionCriteria(
+    @Req() req: RequestWithSuperAdmin,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { name: string; description?: string; maxMarks: number; weightage?: number; orderIndex?: number },
+  ) {
+    return this.ecosystem.createCompetitionCriteria(req.superAdminContext!, id, body);
+  }
+
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
+  @Get('competitions/:id/evaluations/progress')
+  getEvaluationProgress(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ecosystem.getEvaluationProgress(id);
+  }
 }

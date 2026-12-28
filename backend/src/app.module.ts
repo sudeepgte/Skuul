@@ -10,6 +10,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { DatabaseModule } from './modules/database/database.module';
 import { EmailModule } from './modules/email/email.module';
+import { JudgeModule } from './modules/judge/judge.module';
 import { HealthModule } from './modules/health/health.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
@@ -46,6 +47,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     SchoolContextModule,
     AuthModule,
     HealthModule,
+    JudgeModule,
     SchoolsModule,
     StudentsModule,
     TeachersModule,

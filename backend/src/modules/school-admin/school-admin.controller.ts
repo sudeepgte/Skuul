@@ -24,6 +24,7 @@ import {
   CompetitionStatus,
   ConsentStatus,
   ConsentType,
+  AttendanceStatus,
   EventStatus,
   School,
 } from '@prisma/client';
@@ -277,6 +278,11 @@ export class SchoolAdminController {
     return this.eventsService.list(school.id, { status, search });
   }
 
+  @Get('events/overview')
+  async getEventsOverview(@CurrentSchool() school: School) {
+    return this.eventsService.getOverview(school.id);
+  }
+
   @Get('events/schools-directory')
   async schoolsDirectory(@CurrentSchool() school: School) {
     return this.eventsService.listSchoolsDirectory(school.id);
@@ -328,6 +334,101 @@ export class SchoolAdminController {
     @Body() dto: UpdateEventDto,
   ) {
     return this.eventsService.update(school, user, id, dto);
+  }
+
+  @Delete('events/:id')
+  async deleteEventDraft(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.deleteDraft(school, user, id);
+  }
+
+  @Post('events/:id/duplicate')
+  async duplicateEvent(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.duplicate(school, user, id);
+  }
+
+  @Post('events/:id/publish')
+  async publishEvent(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.transitionStatus(school, user, id, EventStatus.PUBLISHED);
+  }
+
+  @Post('events/:id/cancel')
+  async cancelEvent(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.transitionStatus(school, user, id, EventStatus.CANCELLED);
+  }
+
+  @Post('events/:id/complete')
+  async completeEvent(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.transitionStatus(school, user, id, EventStatus.COMPLETED);
+  }
+
+  @Post('events/registrations/:regId/review')
+  async reviewEventRegistration(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('regId', ParseUUIDPipe) regId: string,
+    @Body() body: { action: 'APPROVE' | 'REJECT' | 'WAITLIST' | 'CANCEL'; rejectionReason?: string },
+  ) {
+    return this.eventsService.reviewRegistration(school, user, regId, body.action, body.rejectionReason);
+  }
+
+  @Post('events/:id/attendance/bulk')
+  async bulkEventAttendance(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { records: { registrationId: string; attendanceStatus: AttendanceStatus }[] },
+  ) {
+    return this.eventsService.bulkAttendance(school, user, id, body.records ?? []);
+  }
+
+  @Get('events/:id/announcements')
+  async listEventAnnouncements(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.listAnnouncements(school.id, id);
+  }
+
+  @Post('events/:id/announcements')
+  async createEventAnnouncement(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { title: string; body: string },
+  ) {
+    return this.eventsService.createAnnouncement(school, user, id, body.title, body.body);
+  }
+
+  @Get('events/:id/export-attendance')
+  async exportEventAttendance(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ) {
+    const { filename, buffer } = await this.eventsService.exportAttendanceCsv(school.id, id);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
   }
 
   @Post('events/:id/invite-schools')

@@ -279,7 +279,14 @@ export class CreateEventDto {
   @IsOptional() @IsString() @MaxLength(20) startTime?: string;
   @IsOptional() @IsString() @MaxLength(20) endTime?: string;
   @IsOptional() @IsString() @MaxLength(200) venue?: string;
+  @IsOptional() @IsString() @MaxLength(20) venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+  @IsOptional() @IsString() @MaxLength(500) onlineLink?: string;
   @IsOptional() @IsString() @MaxLength(200) eligibleParticipants?: string;
+  @IsOptional() @IsString() @MaxLength(200) gradeEligibility?: string;
+  @IsOptional() @IsBoolean() registrationRequired?: boolean;
+  @IsOptional() @IsString() @MaxLength(20) approvalMode?: 'AUTOMATIC' | 'MANUAL';
+  @IsOptional() @IsBoolean() allowWaitlist?: boolean;
+  @IsOptional() @IsString() @MaxLength(3000) instructions?: string;
   @IsOptional() @IsString() registrationDeadline?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxParticipants?: number;
   @IsOptional() @IsEnum(EventVisibility) visibility?: EventVisibility;
@@ -289,6 +296,13 @@ export class CreateEventDto {
 
 export class UpdateEventDto {
   @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsString() @MaxLength(20) venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+  @IsOptional() @IsString() @MaxLength(500) onlineLink?: string;
+  @IsOptional() @IsString() @MaxLength(200) gradeEligibility?: string;
+  @IsOptional() @IsBoolean() registrationRequired?: boolean;
+  @IsOptional() @IsString() @MaxLength(20) approvalMode?: 'AUTOMATIC' | 'MANUAL';
+  @IsOptional() @IsBoolean() allowWaitlist?: boolean;
+  @IsOptional() @IsString() @MaxLength(3000) instructions?: string;
   @IsOptional() @IsString() @MaxLength(80) category?: string;
   @IsOptional() @IsString() @MaxLength(3000) description?: string;
   @IsOptional() @IsString() startDate?: string;

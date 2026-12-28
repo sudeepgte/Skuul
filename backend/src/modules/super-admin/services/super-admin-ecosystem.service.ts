@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ClubStatus,
   CompetitionStatus,
@@ -630,5 +630,157 @@ export class SuperAdminEcosystemService {
       afterData: { status },
     });
     return updated;
+  }
+
+  async listOrganisers(status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED') {
+    const organisers = await this.prisma.competitionOrganiser.findMany({
+      where: status ? { status } : undefined,
+      orderBy: { createdAt: 'desc' },
+      include: { _count: { select: { competitions: true } } },
+    });
+    return { organisers };
+  }
+
+  async createOrganiser(
+    ctx: SuperAdminContext,
+    input: {
+      name: string;
+      type?: string;
+      contactPerson?: string;
+      email: string;
+      phone?: string;
+      registrationInfo?: string;
+    },
+  ) {
+    const organiser = await this.prisma.competitionOrganiser.create({
+      data: {
+        name: input.name.trim(),
+        type: input.type?.trim() || 'EXTERNAL',
+        contactPerson: input.contactPerson?.trim() || null,
+        email: input.email.trim().toLowerCase(),
+        phone: input.phone?.trim() || null,
+        registrationInfo: input.registrationInfo?.trim() || null,
+      },
+    });
+    await this.audit.log({
+      actor: ctx,
+      action: 'ORGANISER_CREATED',
+      moduleKey: 'competitions',
+      summary: `Created competition organiser "${organiser.name}"`,
+      entityType: 'CompetitionOrganiser',
+      entityId: organiser.id,
+      afterData: { name: organiser.name, status: organiser.status },
+    });
+    return organiser;
+  }
+
+  async updateOrganiserStatus(
+    ctx: SuperAdminContext,
+    id: string,
+    status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED',
+    reason?: string,
+  ) {
+    const existing = await this.prisma.competitionOrganiser.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Competition organiser not found');
+    const updated = await this.prisma.competitionOrganiser.update({
+      where: { id },
+      data: {
+        status,
+        rejectionReason: status === 'REJECTED' || status === 'SUSPENDED' ? (reason?.trim() || null) : null,
+        verifiedById: status === 'APPROVED' ? ctx.userId : existing.verifiedById,
+        verifiedAt: status === 'APPROVED' ? new Date() : existing.verifiedAt,
+      },
+    });
+    await this.audit.log({
+      actor: ctx,
+      action: `ORGANISER_${status}`,
+      moduleKey: 'competitions',
+      summary: `Updated organiser "${existing.name}" status to ${status}`,
+      entityType: 'CompetitionOrganiser',
+      entityId: id,
+      beforeData: { status: existing.status },
+      afterData: { status, reason: reason ?? null },
+    });
+    return updated;
+  }
+
+  async listCompetitionJudges(competitionId: string) {
+    const judges = await this.prisma.competitionJudge.findMany({
+      where: { competitionId },
+      orderBy: { createdAt: 'desc' },
+    });
+    return { judges };
+  }
+
+  async assignCompetitionJudge(ctx: SuperAdminContext, competitionId: string, userId: string) {
+    const judge = await this.prisma.competitionJudge.upsert({
+      where: { competitionId_userId: { competitionId, userId } },
+      update: { isActive: true },
+      create: { competitionId, userId, assignedById: ctx.userId },
+    });
+    await this.audit.log({
+      actor: ctx,
+      action: 'JUDGE_ASSIGNED',
+      moduleKey: 'competitions',
+      summary: `Assigned judge ${userId} to competition ${competitionId}`,
+      entityType: 'CompetitionJudge',
+      entityId: judge.id,
+      afterData: { competitionId, userId },
+    });
+    return judge;
+  }
+
+  async listCompetitionCriteria(competitionId: string) {
+    const criteria = await this.prisma.competitionEvaluationCriteria.findMany({
+      where: { competitionId },
+      orderBy: { orderIndex: 'asc' },
+    });
+    return { criteria };
+  }
+
+  async createCompetitionCriteria(
+    ctx: SuperAdminContext,
+    competitionId: string,
+    input: { name: string; description?: string; maxMarks: number; weightage?: number; orderIndex?: number },
+  ) {
+    if (input.maxMarks <= 0) throw new BadRequestException('maxMarks must be greater than 0');
+    const created = await this.prisma.competitionEvaluationCriteria.create({
+      data: {
+        competitionId,
+        name: input.name.trim(),
+        description: input.description?.trim() || null,
+        maxMarks: input.maxMarks,
+        weightage: input.weightage ?? null,
+        orderIndex: input.orderIndex ?? 0,
+      },
+    });
+    await this.audit.log({
+      actor: ctx,
+      action: 'CRITERIA_CREATED',
+      moduleKey: 'competitions',
+      summary: `Created scoring criteria "${created.name}" for competition ${competitionId}`,
+      entityType: 'CompetitionEvaluationCriteria',
+      entityId: created.id,
+    });
+    return created;
+  }
+
+  async getEvaluationProgress(competitionId: string) {
+    const evaluations = await this.prisma.competitionEvaluation.findMany({
+      where: { competitionId },
+      include: { scores: true },
+    });
+    const submitted = evaluations.filter((e) => e.status === 'SUBMITTED');
+    const avgScore =
+      submitted.length > 0
+        ? Number((submitted.reduce((acc, e) => acc + (e.totalScore ?? 0), 0) / submitted.length).toFixed(2))
+        : null;
+    return {
+      total: evaluations.length,
+      submitted: submitted.length,
+      inProgress: evaluations.filter((e) => e.status === 'IN_PROGRESS').length,
+      averageScore: avgScore,
+      evaluations,
+    };
   }
 }

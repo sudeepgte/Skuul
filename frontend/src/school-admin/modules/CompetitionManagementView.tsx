@@ -8,6 +8,14 @@ interface CompetitionItem {
   organiserName: string;
   name: string;
   category: string;
+  description?: string | null;
+  rules?: string | null;
+  eligibility?: string | null;
+  venueOrLink?: string | null;
+  submissionRequirements?: string | null;
+  judgingCriteria?: string | null;
+  prizes?: string | null;
+  certificatesInfo?: string | null;
   registrationDeadline: string;
   competitionDate: string;
   participationType: string;
@@ -61,6 +69,7 @@ export function CompetitionManagementView({
     [onTabChange],
   );
   const [competitions, setCompetitions] = useState<CompetitionItem[]>([]);
+  const [viewingComp, setViewingComp] = useState<CompetitionItem | null>(null);
   const [participations, setParticipations] = useState<ParticipationItem[]>([]);
   const [results, setResults] = useState<ResultItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
@@ -298,6 +307,50 @@ export function CompetitionManagementView({
               Save Team
             </button>
           </form>
+        </Modal>
+      )}
+      {viewingComp && (
+        <Modal title={viewingComp.name} onClose={() => setViewingComp(null)}>
+          <div style={{ display: 'grid', gap: '0.85rem', maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <StatusBadge status={viewingComp.status} />
+              <span style={{ fontSize: '0.84rem', opacity: 0.75 }}>{viewingComp.category}</span>
+              <span style={{ fontSize: '0.84rem', opacity: 0.75 }}>· Organised by {viewingComp.organiserName}</span>
+            </div>
+            {viewingComp.description && (
+              <div style={{ padding: '0.75rem', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                {viewingComp.description}
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.65rem', fontSize: '0.88rem' }}>
+              <div><strong>Format:</strong> {viewingComp.participationType}</div>
+              {viewingComp.maxTeamSize && <div><strong>Max Team Size:</strong> {viewingComp.maxTeamSize}</div>}
+              <div><strong>Registration Deadline:</strong> {formatDate(viewingComp.registrationDeadline)}</div>
+              <div><strong>Competition Date:</strong> {formatDate(viewingComp.competitionDate)}</div>
+              {viewingComp.venueOrLink && <div><strong>Venue / Link:</strong> {viewingComp.venueOrLink}</div>}
+              {viewingComp.eligibility && <div><strong>Eligibility:</strong> {viewingComp.eligibility}</div>}
+              {viewingComp.prizes && <div><strong>Prizes:</strong> {viewingComp.prizes}</div>}
+              {viewingComp.certificatesInfo && <div><strong>Certificates:</strong> {viewingComp.certificatesInfo}</div>}
+            </div>
+            {viewingComp.rules && (
+              <div style={{ fontSize: '0.86rem' }}>
+                <strong>Rules &amp; Guidelines:</strong>
+                <p style={{ marginTop: 4, opacity: 0.85 }}>{viewingComp.rules}</p>
+              </div>
+            )}
+            {viewingComp.submissionRequirements && (
+              <div style={{ fontSize: '0.86rem' }}>
+                <strong>Submission Requirements:</strong>
+                <p style={{ marginTop: 4, opacity: 0.85 }}>{viewingComp.submissionRequirements}</p>
+              </div>
+            )}
+            {viewingComp.judgingCriteria && (
+              <div style={{ fontSize: '0.86rem' }}>
+                <strong>Judging Criteria:</strong>
+                <p style={{ marginTop: 4, opacity: 0.85 }}>{viewingComp.judgingCriteria}</p>
+              </div>
+            )}
+          </div>
         </Modal>
       )}
     </div>

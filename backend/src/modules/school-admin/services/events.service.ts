@@ -105,6 +105,13 @@ export class EventsService {
           ? new Date(input.registrationDeadline)
           : null,
         maxParticipants: input.maxParticipants ?? null,
+        venueType: (input as { venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID' }).venueType ?? 'PHYSICAL',
+        onlineLink: (input as { onlineLink?: string }).onlineLink?.trim() || null,
+        gradeEligibility: (input as { gradeEligibility?: string }).gradeEligibility?.trim() || null,
+        registrationRequired: (input as { registrationRequired?: boolean }).registrationRequired ?? true,
+        approvalMode: (input as { approvalMode?: 'AUTOMATIC' | 'MANUAL' }).approvalMode ?? 'MANUAL',
+        allowWaitlist: (input as { allowWaitlist?: boolean }).allowWaitlist ?? false,
+        instructions: (input as { instructions?: string }).instructions?.trim() || null,
         visibility: input.visibility ?? EventVisibility.SCHOOL_ONLY,
         contactPerson: input.contactPerson?.trim() || null,
         status: input.status ?? EventStatus.DRAFT,
@@ -141,6 +148,13 @@ export class EventsService {
       eligibleParticipants: string;
       registrationDeadline: string | null;
       maxParticipants: number | null;
+      venueType: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+      onlineLink: string;
+      gradeEligibility: string;
+      registrationRequired: boolean;
+      approvalMode: 'AUTOMATIC' | 'MANUAL';
+      allowWaitlist: boolean;
+      instructions: string;
       visibility: EventVisibility;
       contactPerson: string;
       status: EventStatus;
@@ -176,6 +190,13 @@ export class EventsService {
           : {}),
         ...(input.maxParticipants !== undefined ? { maxParticipants: input.maxParticipants } : {}),
         ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+        ...(input.venueType !== undefined ? { venueType: input.venueType } : {}),
+        ...(input.onlineLink !== undefined ? { onlineLink: input.onlineLink.trim() || null } : {}),
+        ...(input.gradeEligibility !== undefined ? { gradeEligibility: input.gradeEligibility.trim() || null } : {}),
+        ...(input.registrationRequired !== undefined ? { registrationRequired: input.registrationRequired } : {}),
+        ...(input.approvalMode !== undefined ? { approvalMode: input.approvalMode } : {}),
+        ...(input.allowWaitlist !== undefined ? { allowWaitlist: input.allowWaitlist } : {}),
+        ...(input.instructions !== undefined ? { instructions: input.instructions.trim() || null } : {}),
         ...(input.contactPerson !== undefined
           ? { contactPerson: input.contactPerson.trim() || null }
           : {}),
@@ -281,9 +302,20 @@ export class EventsService {
             id: true,
             name: true,
             category: true,
+            description: true,
             startDate: true,
             endDate: true,
+            startTime: true,
+            endTime: true,
             venue: true,
+            venueType: true,
+            onlineLink: true,
+            registrationDeadline: true,
+            maxParticipants: true,
+            eligibleParticipants: true,
+            gradeEligibility: true,
+            instructions: true,
+            contactPerson: true,
             status: true,
           },
         },
@@ -317,6 +349,25 @@ export class EventsService {
         respondedAt: new Date(),
       },
     });
+
+    if (status === EventInvitationStatus.ACCEPTED) {
+      const students = await this.prisma.studentProfile.findMany({
+        where: { schoolId: school.id },
+        select: { userId: true },
+      });
+      if (students.length > 0) {
+        await this.prisma.notification.createMany({
+          data: students.map((s) => ({
+            recipientId: s.userId,
+            type: 'EVENT_INVITATION_ACCEPTED',
+            title: `New Inter-School Event: ${invitation.hostEvent.name}`,
+            message: `${school.name} accepted an invitation to "${invitation.hostEvent.name}". You can now view details and register in Events.`,
+            entityType: 'SchoolEvent',
+            entityId: invitation.hostEvent.id,
+          })),
+        });
+      }
+    }
 
     await this.notifications.create({
       schoolId: invitation.hostSchool.id,
@@ -433,5 +484,293 @@ export class EventsService {
       filename: `event-participants-${event.id.slice(0, 8)}.csv`,
       buffer,
     };
+  }
+
+  async getOverview(schoolId: string) {
+    const now = new Date();
+    const [events, totalRegistrations, pendingRegistrations, acceptedInvitations, recentInvitations] =
+      await Promise.all([
+        this.prisma.schoolEvent.findMany({
+          where: { schoolId },
+          select: { id: true, name: true, category: true, status: true, startDate: true, endDate: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.eventRegistration.count({ where: { event: { schoolId } } }),
+        this.prisma.eventRegistration.count({ where: { event: { schoolId }, status: EventRegistrationStatus.PENDING } }),
+        this.prisma.eventInvitation.count({
+          where: { hostSchoolId: schoolId, status: EventInvitationStatus.ACCEPTED },
+        }),
+        this.prisma.eventInvitation.findMany({
+          where: { hostSchoolId: schoolId },
+          take: 5,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            hostEvent: { select: { id: true, name: true } },
+            invitedSchool: { select: { id: true, name: true, code: true } },
+          },
+        }),
+      ]);
+
+    const categoryMap = new Map<string, number>();
+    let published = 0;
+    let upcoming = 0;
+    let ongoing = 0;
+    let completed = 0;
+    let draft = 0;
+    let pendingApprovals = 0;
+
+    for (const ev of events) {
+      categoryMap.set(ev.category, (categoryMap.get(ev.category) ?? 0) + 1);
+      if (ev.status === EventStatus.PUBLISHED) {
+        published++;
+        if (ev.startDate > now) upcoming++;
+      } else if (ev.status === EventStatus.ONGOING) {
+        ongoing++;
+      } else if (ev.status === EventStatus.COMPLETED) {
+        completed++;
+      } else if (ev.status === EventStatus.DRAFT) {
+        draft++;
+      } else if (ev.status === EventStatus.PENDING_APPROVAL) {
+        pendingApprovals++;
+      }
+    }
+
+    return {
+      totalEvents: events.length,
+      publishedEvents: published,
+      upcomingEvents: upcoming,
+      ongoingEvents: ongoing,
+      completedEvents: completed,
+      draftEvents: draft,
+      pendingApprovals,
+      totalRegistrations,
+      pendingRegistrations,
+      participatingSchools: acceptedInvitations,
+      categoryDistribution: Array.from(categoryMap.entries()).map(([category, count]) => ({
+        category,
+        count,
+      })),
+      recentEvents: events.slice(0, 5),
+      recentInvitations,
+    };
+  }
+
+  async deleteDraft(school: School, user: AuthenticatedUser, eventId: string) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    if (!event) throw new NotFoundException('Event not found');
+    if (event.status !== EventStatus.DRAFT) {
+      throw new BadRequestException('Only draft events can be deleted');
+    }
+    await this.prisma.schoolEvent.delete({ where: { id: event.id } });
+    await this.audit.log({
+      schoolId: school.id,
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      action: 'DELETE_EVENT_DRAFT',
+      entityType: 'SchoolEvent',
+      entityId: event.id,
+      summary: `Deleted draft event "${event.name}"`,
+    });
+    return { deleted: true };
+  }
+
+  async duplicate(school: School, user: AuthenticatedUser, eventId: string) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    if (!event) throw new NotFoundException('Event not found');
+    const copy = await this.prisma.schoolEvent.create({
+      data: {
+        schoolId: school.id,
+        createdById: user.id,
+        name: `${event.name} (Copy)`,
+        category: event.category,
+        description: event.description,
+        bannerFileId: event.bannerFileId,
+        startDate: event.startDate,
+        endDate: event.endDate,
+        startTime: event.startTime,
+        endTime: event.endTime,
+        venue: event.venue,
+        venueType: event.venueType,
+        onlineLink: event.onlineLink,
+        eligibleParticipants: event.eligibleParticipants,
+        gradeEligibility: event.gradeEligibility,
+        registrationRequired: event.registrationRequired,
+        registrationDeadline: event.registrationDeadline,
+        maxParticipants: event.maxParticipants,
+        approvalMode: event.approvalMode,
+        allowWaitlist: event.allowWaitlist,
+        instructions: event.instructions,
+        visibility: event.visibility,
+        contactPerson: event.contactPerson,
+        status: EventStatus.DRAFT,
+      },
+    });
+    return copy;
+  }
+
+  async transitionStatus(
+    school: School,
+    user: AuthenticatedUser,
+    eventId: string,
+    nextStatus: EventStatus,
+  ) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    if (!event) throw new NotFoundException('Event not found');
+    const updated = await this.prisma.schoolEvent.update({
+      where: { id: event.id },
+      data: { status: nextStatus },
+    });
+    await this.prisma.eventAuditLog.create({
+      data: {
+        eventId: event.id,
+        actorId: user.id,
+        action: `STATUS_${nextStatus}`,
+        details: { from: event.status, to: nextStatus },
+      },
+    });
+    return updated;
+  }
+
+  async reviewRegistration(
+    school: School,
+    user: AuthenticatedUser,
+    regId: string,
+    action: 'APPROVE' | 'REJECT' | 'WAITLIST' | 'CANCEL',
+    rejectionReason?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const reg = await tx.eventRegistration.findFirst({
+        where: { id: regId, event: { schoolId: school.id } },
+        include: { event: true },
+      });
+      if (!reg) throw new NotFoundException('Registration not found');
+
+      if (action === 'APPROVE' && reg.event.maxParticipants) {
+        const approvedCount = await tx.eventRegistration.count({
+          where: { eventId: reg.eventId, status: EventRegistrationStatus.APPROVED },
+        });
+        if (approvedCount >= reg.event.maxParticipants) {
+          throw new BadRequestException('Event has reached maximum participant capacity');
+        }
+      }
+
+      const statusMap: Record<typeof action, EventRegistrationStatus> = {
+        APPROVE: EventRegistrationStatus.APPROVED,
+        REJECT: EventRegistrationStatus.REJECTED,
+        WAITLIST: EventRegistrationStatus.WAITLISTED,
+        CANCEL: EventRegistrationStatus.CANCELLED,
+      };
+
+      const updated = await tx.eventRegistration.update({
+        where: { id: reg.id },
+        data: {
+          status: statusMap[action],
+          rejectionReason: action === 'REJECT' ? (rejectionReason ?? null) : null,
+        },
+      });
+
+      await tx.eventAuditLog.create({
+        data: {
+          eventId: reg.eventId,
+          actorId: user.id,
+          action: `REGISTRATION_${action}`,
+          details: { registrationId: reg.id, rejectionReason: rejectionReason ?? null },
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  async bulkAttendance(
+    school: School,
+    user: AuthenticatedUser,
+    eventId: string,
+    records: { registrationId: string; attendanceStatus: AttendanceStatus }[],
+  ) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    if (!event) throw new NotFoundException('Event not found');
+
+    const now = new Date();
+    await this.prisma.$transaction(
+      records.map((rec) =>
+        this.prisma.eventRegistration.updateMany({
+          where: { id: rec.registrationId, eventId: event.id },
+          data: {
+            attendanceStatus: rec.attendanceStatus,
+            attendanceMarkedById: user.id,
+            attendanceMarkedAt: now,
+          },
+        }),
+      ),
+    );
+
+    await this.prisma.eventAuditLog.create({
+      data: {
+        eventId: event.id,
+        actorId: user.id,
+        action: 'ATTENDANCE_BULK_UPDATE',
+        details: { count: records.length },
+      },
+    });
+
+    return { updated: records.length };
+  }
+
+  async listAnnouncements(schoolId: string, eventId: string) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId } });
+    if (!event) throw new NotFoundException('Event not found');
+    return this.prisma.eventAnnouncement.findMany({
+      where: { eventId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createAnnouncement(
+    school: School,
+    user: AuthenticatedUser,
+    eventId: string,
+    title: string,
+    body: string,
+  ) {
+    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    if (!event) throw new NotFoundException('Event not found');
+    const announcement = await this.prisma.eventAnnouncement.create({
+      data: { eventId: event.id, createdById: user.id, title: title.trim(), body: body.trim() },
+    });
+    await this.prisma.eventAuditLog.create({
+      data: {
+        eventId: event.id,
+        actorId: user.id,
+        action: 'ANNOUNCEMENT_PUBLISHED',
+        details: { title },
+      },
+    });
+    return announcement;
+  }
+
+  async exportAttendanceCsv(schoolId: string, eventId: string) {
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId },
+      include: {
+        registrations: {
+          where: { status: EventRegistrationStatus.APPROVED },
+          orderBy: { participantName: 'asc' },
+          include: { school: { select: { name: true } } },
+        },
+      },
+    });
+    if (!event) throw new NotFoundException('Event not found');
+    const buffer = buildCsvBuffer(
+      ['participantName', 'school', 'attendanceStatus', 'markedAt'],
+      event.registrations.map((r) => ({
+        participantName: r.participantName,
+        school: r.school.name,
+        attendanceStatus: r.attendanceStatus,
+        markedAt: r.attendanceMarkedAt?.toISOString() ?? '',
+      })),
+    );
+    return { filename: `event-attendance-${event.id.slice(0, 8)}.csv`, buffer };
   }
 }

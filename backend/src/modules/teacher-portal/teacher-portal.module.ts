@@ -4,6 +4,7 @@ import { TeacherAchievementsService } from './services/teacher-achievements.serv
 import { TeacherAnnouncementsService } from './services/teacher-announcements.service';
 import { TeacherAssignmentsService } from './services/teacher-assignments.service';
 import { TeacherClassesService } from './services/teacher-classes.service';
+import { TeacherEventsService } from './services/teacher-events.service';
 import { TeacherClubsService } from './services/teacher-clubs.service';
 import { TeacherCompetitionsService } from './services/teacher-competitions.service';
 import { TeacherDashboardService } from './services/teacher-dashboard.service';
@@ -30,6 +31,7 @@ import { TeacherGuard } from './teacher.guard';
     TeacherAssignmentsService,
     TeacherQuizzesService,
     TeacherClubsService,
+    TeacherEventsService,
     TeacherCompetitionsService,
     TeacherProgressService,
     TeacherAchievementsService,

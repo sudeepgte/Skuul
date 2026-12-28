@@ -50,6 +50,8 @@ import { TeacherAchievementsService } from './services/teacher-achievements.serv
 import { TeacherAnnouncementsService } from './services/teacher-announcements.service';
 import { TeacherAssignmentsService } from './services/teacher-assignments.service';
 import { TeacherClassesService } from './services/teacher-classes.service';
+import { AttendanceStatus } from '@prisma/client';
+import { TeacherEventsService } from './services/teacher-events.service';
 import { TeacherClubsService } from './services/teacher-clubs.service';
 import { TeacherCompetitionsService } from './services/teacher-competitions.service';
 import { TeacherDashboardService } from './services/teacher-dashboard.service';
@@ -74,6 +76,7 @@ export class TeacherPortalController {
     private readonly assignmentsService: TeacherAssignmentsService,
     private readonly quizzesService: TeacherQuizzesService,
     private readonly clubsService: TeacherClubsService,
+    private readonly eventsService: TeacherEventsService,
     private readonly competitionsService: TeacherCompetitionsService,
     private readonly progressService: TeacherProgressService,
     private readonly achievementsService: TeacherAchievementsService,
@@ -681,5 +684,38 @@ export class TeacherPortalController {
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ) {
     return this.settingsService.revokeSession(teacher, sessionId);
+  }
+
+  @Get('events')
+  async listAssignedEvents(@CurrentTeacher() teacher: TeacherContext) {
+    return this.eventsService.listAssignedEvents(teacher);
+  }
+
+  @Get('events/:id')
+  async getAssignedEvent(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.eventsService.getAssignedEventDetails(teacher, id);
+  }
+
+  @Post('events/:id/attendance/bulk')
+  async bulkEventAttendance(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { records: { registrationId: string; attendanceStatus: AttendanceStatus }[] },
+  ) {
+    return this.eventsService.bulkAttendance(teacher, user.id, id, body.records ?? []);
+  }
+
+  @Post('events/:id/announcements')
+  async createEventAnnouncement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { title: string; body: string },
+  ) {
+    return this.eventsService.createAnnouncement(teacher, user.id, id, body.title, body.body);
   }
 }
