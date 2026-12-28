@@ -1,3 +1,5 @@
+import { refreshAccessToken } from '../auth/authClient';
+
 const API_BASE = '/api/v1';
 
 export class ApiError extends Error {
@@ -28,18 +30,31 @@ export async function apiRequest<T>(
   accessToken: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const isFormData = options.body instanceof FormData;
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${accessToken}`,
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(options.headers as Record<string, string> | undefined),
+  const buildHeaders = (token: string): Record<string, string> => {
+    const isFormData = options.body instanceof FormData;
+    return {
+      Authorization: `Bearer ${token}`,
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(options.headers as Record<string, string> | undefined),
+    };
   };
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  let res = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers,
+    headers: buildHeaders(accessToken),
     credentials: 'include',
   });
+
+  if (res.status === 401) {
+    const refresh = await refreshAccessToken();
+    if (refresh.ok) {
+      res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers: buildHeaders(refresh.accessToken),
+        credentials: 'include',
+      });
+    }
+  }
 
   const payload = (await res.json().catch(() => null)) as Envelope<T> | null;
   if (!res.ok || !payload || !payload.success) {
@@ -58,10 +73,20 @@ export async function apiDownload(
   accessToken: string,
   fallbackFilename: string,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  let res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     credentials: 'include',
   });
+
+  if (res.status === 401) {
+    const refresh = await refreshAccessToken();
+    if (refresh.ok) {
+      res = await fetch(`${API_BASE}${path}`, {
+        headers: { Authorization: `Bearer ${refresh.accessToken}` },
+        credentials: 'include',
+      });
+    }
+  }
 
   if (!res.ok) {
     const errPayload = (await res.json().catch(() => null)) as Envelope<unknown> | null;

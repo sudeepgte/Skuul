@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react';
+import {
+  type AuthSession,
+  logoutSession,
+  resetRestoreCache,
+  restoreSessionOnce,
+  setAuthHandlers,
+} from './auth/authClient';
 import { HomePage } from './pages/HomePage';
 import { PublicPassportPage } from './pages/PublicPassportPage';
 import { RegisterPage, type RegisterRole } from './pages/RegisterPage';
@@ -10,22 +17,6 @@ import { TeacherDashboard } from './pages/TeacherDashboard';
 import './App.css';
 
 type Page = 'home' | 'signin' | 'register' | 'public-passport' | 'super-admin' | 'school-admin' | 'teacher' | 'student';
-
-interface AuthSession {
-  accessToken: string;
-  user: {
-    id: string;
-    email: string;
-    status: string;
-    role: string;
-  };
-  school?: {
-    id: string;
-    name: string;
-    code: string;
-    status: string;
-  } | null;
-}
 
 function getInitialPage(): Page {
   const path = window.location.pathname;
@@ -48,55 +39,20 @@ function roleToPage(role: string, email: string): Page {
   return 'student';
 }
 
-let inFlightRestore: Promise<AuthSession | null> | null = null;
+const PROTECTED_PAGES: ReadonlySet<Page> = new Set([
+  'super-admin',
+  'school-admin',
+  'teacher',
+  'student',
+]);
 
-function restoreSessionOnce(): Promise<AuthSession | null> {
-  if (!inFlightRestore) {
-    inFlightRestore = (async () => {
-      try {
-        const refreshRes = await fetch('/api/v1/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (!refreshRes.ok) return null;
-        const refreshJson = (await refreshRes.json()) as { data?: { accessToken?: string } };
-        const accessToken = refreshJson.data?.accessToken;
-        if (!accessToken) return null;
-
-        const meRes = await fetch('/api/v1/auth/me', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          credentials: 'include',
-        });
-        if (!meRes.ok) return null;
-        const meJson = (await meRes.json()) as {
-          data?: {
-            id: string;
-            email: string;
-            status: string;
-            role: string;
-            school?: AuthSession['school'];
-          };
-        };
-        if (!meJson.data) return null;
-        return {
-          accessToken,
-          user: {
-            id: meJson.data.id,
-            email: meJson.data.email,
-            status: meJson.data.status,
-            role: meJson.data.role,
-          },
-          school: meJson.data.school ?? null,
-        };
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return inFlightRestore;
+function isAuthorizedForPage(targetPage: Page, currentSession: AuthSession | null): boolean {
+  if (!PROTECTED_PAGES.has(targetPage)) return true;
+  if (!currentSession) return false;
+  return roleToPage(currentSession.user.role, currentSession.user.email) === targetPage;
 }
 
-function App() {
+export function App() {
   const [page, setPage] = useState<Page>(getInitialPage);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [restoring, setRestoring] = useState<boolean>(() => {
@@ -112,6 +68,67 @@ function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const [restoreError, setRestoreError] = useState(false);
+
+  function handleLogout() {
+    setSession(null);
+    void logoutSession();
+    navigate('signin');
+  }
+
+  useEffect(() => {
+    setAuthHandlers({
+      onTokenRefreshed: (accessToken) => {
+        setSession((prev) => (prev ? { ...prev, accessToken } : prev));
+      },
+      onUnauthorized: () => {
+        setSession(null);
+        setPage((current) => {
+          if (PROTECTED_PAGES.has(current)) {
+            if (window.location.pathname !== '/login') {
+              window.history.replaceState({}, '', '/login');
+            }
+            return 'signin';
+          }
+          return current;
+        });
+      },
+      onRemoteLogout: () => {
+        setSession(null);
+        setPage((current) => {
+          if (PROTECTED_PAGES.has(current)) {
+            if (window.location.pathname !== '/login') {
+              window.history.replaceState({}, '', '/login');
+            }
+            return 'signin';
+          }
+          return current;
+        });
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = getInitialPage();
+      if (PROTECTED_PAGES.has(next)) {
+        if (!session) {
+          window.history.replaceState({}, '', '/login');
+          setPage('signin');
+          return;
+        }
+        if (!isAuthorizedForPage(next, session)) {
+          const allowed = roleToPage(session.user.role, session.user.email);
+          navigate(allowed);
+          return;
+        }
+      }
+      setPage(next);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [session]);
+
   // Silent session restoration across full browser refreshes using HttpOnly refresh cookie
   useEffect(() => {
     if (session) {
@@ -121,18 +138,28 @@ function App() {
     let cancelled = false;
     (async () => {
       try {
-        const restored = await restoreSessionOnce();
+        const { session: restored, retryableError } = await restoreSessionOnce();
         if (cancelled) return;
         if (!restored) {
-          if (['super-admin', 'school-admin', 'teacher', 'student'].includes(getInitialPage())) {
+          if (retryableError && PROTECTED_PAGES.has(getInitialPage())) {
+            setRestoreError(true);
+            return;
+          }
+          if (PROTECTED_PAGES.has(getInitialPage())) {
             navigate('signin');
           }
           return;
         }
+        setRestoreError(false);
         setSession(restored);
         const current = getInitialPage();
-        if (['super-admin', 'school-admin', 'teacher', 'student'].includes(current)) {
-          setPage(roleToPage(restored.user.role, restored.user.email));
+        if (PROTECTED_PAGES.has(current)) {
+          const allowed = roleToPage(restored.user.role, restored.user.email);
+          if (current !== allowed) {
+            navigate(allowed);
+          } else {
+            setPage(allowed);
+          }
         }
       } finally {
         if (!cancelled) setRestoring(false);
@@ -176,6 +203,47 @@ function App() {
         }}
       >
         Restoring your secure Skiilskuul session…
+      </div>
+    );
+  }
+
+  if (restoreError) {
+    return (
+      <div
+        style={{
+          minHeight: '100svh',
+          display: 'grid',
+          placeItems: 'center',
+          background: '#08121e',
+          color: '#e6edf3',
+          fontFamily: 'inherit',
+          textAlign: 'center',
+          padding: '1.5rem',
+        }}
+      >
+        <div>
+          <p style={{ marginBottom: '1rem' }}>Unable to reach the server to restore your session.</p>
+          <button
+            type="button"
+            onClick={() => {
+              resetRestoreCache();
+              setRestoreError(false);
+              setRestoring(true);
+              window.location.reload();
+            }}
+            style={{
+              padding: '0.6rem 1.2rem',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#f28b9c',
+              color: '#08121e',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
@@ -235,62 +303,46 @@ function App() {
     );
   }
 
-  if (page === 'teacher' && session) {
+  if (page === 'teacher' && session && isAuthorizedForPage('teacher', session)) {
     return (
       <TeacherDashboard
         accessToken={session.accessToken}
         teacherEmail={session.user.email}
         school={session.school ?? null}
-        onSignOut={() => {
-          setSession(null);
-          navigate('home');
-        }}
+        onSignOut={handleLogout}
       />
     );
   }
 
-  if (page === 'student' && session) {
+  if (page === 'student' && session && isAuthorizedForPage('student', session)) {
     return (
       <StudentDashboard
         accessToken={session.accessToken}
         studentEmail={session.user.email}
         school={session.school ?? null}
-        onSignOut={() => {
-          setSession(null);
-          navigate('home');
-        }}
+        onSignOut={handleLogout}
       />
     );
   }
 
-  if (page === 'school-admin' && session) {
+  if (page === 'school-admin' && session && isAuthorizedForPage('school-admin', session)) {
     return (
       <SchoolAdminDashboard
         accessToken={session.accessToken}
         adminEmail={session.user.email}
         school={session.school ?? null}
-        onSignOut={() => {
-          setSession(null);
-          navigate('home');
-        }}
+        onSignOut={handleLogout}
       />
     );
   }
 
   if (page === 'super-admin') {
-    if (
-      session &&
-      (session.user.role === 'SUPER_ADMIN' ||
-        session.user.email.toLowerCase() === 'superadmin@skillskuul.com')
-    ) {
+    if (session && isAuthorizedForPage('super-admin', session)) {
       return (
         <SuperAdminDashboard
           accessToken={session.accessToken}
           adminEmail={session.user.email}
-          onSignOut={() => {
-            setSession(null);
-            navigate('home');
-          }}
+          onSignOut={handleLogout}
         />
       );
     }
