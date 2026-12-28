@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
+import { ClubCoverImage } from '../components/ClubCoverImage';
 import type { StudentRecord, TeacherRecord } from '../types';
 import './clubs-management.css';
 
@@ -11,7 +12,7 @@ const CLUB_CATEGORIES = [
 
 export type WorkspaceTab =
   | 'OVERVIEW' | 'MEMBERS' | 'REQUESTS' | 'SESSIONS' | 'ACTIVITIES'
-  | 'ANNOUNCEMENTS' | 'ATTENDANCE' | 'REPORTS' | 'SETTINGS';
+  | 'ANNOUNCEMENTS' | 'ATTENDANCE' | 'STATUS' | 'REPORTS' | 'SETTINGS';
 
 interface ClubSummary {
   totalClubs: number;
@@ -105,12 +106,14 @@ export function ClubsManagementView({
   const [typeFilter, setTypeFilter] = useState('');
 
   // Create modal
-  const [internalShowCreate, setInternalShowCreate] = useState(Boolean(openCreate));
-  const showCreate = openCreate !== undefined ? openCreate : internalShowCreate;
+  const [showCreate, setShowCreateState] = useState(Boolean(openCreate));
+  useEffect(() => {
+    if (openCreate) setShowCreateState(true);
+  }, [openCreate]);
   const setShowCreate = useCallback(
     (next: boolean) => {
       if (!next && onCloseCreate) onCloseCreate();
-      setInternalShowCreate(next);
+      setShowCreateState(next);
     },
     [onCloseCreate],
   );
@@ -123,6 +126,8 @@ export function ClubsManagementView({
     meetingSchedule: '', meetingLocation: '', meetingMode: 'IN_PERSON', meetingDetails: '',
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
   });
+  const [customCategory, setCustomCategory] = useState('');
+  const [meetingLink, setMeetingLink] = useState('');
 
   // Detail workspace
   const [internalClubId, setInternalClubId] = useState<string | null>(controlledClubId ?? null);
@@ -135,15 +140,11 @@ export function ClubsManagementView({
     [onSelectClub],
   );
   const [detail, setDetail] = useState<ClubDetail | null>(null);
-  const [internalWTab, setInternalWTab] = useState<WorkspaceTab>(activeWorkspaceTab ?? 'OVERVIEW');
-  const wTab = activeWorkspaceTab ?? internalWTab;
-  const setWTab = useCallback(
-    (next: WorkspaceTab) => {
-      if (onWorkspaceTabChange) onWorkspaceTabChange(next);
-      else setInternalWTab(next);
-    },
-    [onWorkspaceTabChange],
-  );
+  const [wTab, setWTab] = useState<WorkspaceTab>(activeWorkspaceTab ?? 'OVERVIEW');
+  useEffect(() => {
+    if (activeWorkspaceTab) setWTab(activeWorkspaceTab);
+  }, [activeWorkspaceTab]);
+  void onWorkspaceTabChange;
   const [sessionForm, setSessionForm] = useState({
     title: '', description: '', activityDate: '', startTime: '', endTime: '', location: '', meetingMode: 'IN_PERSON', activityKind: 'SESSION', capacity: '',
   });
@@ -189,7 +190,7 @@ export function ClubsManagementView({
   useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => {
     if (activeClubId) {
-      if (!activeWorkspaceTab) setInternalWTab('OVERVIEW');
+      if (!activeWorkspaceTab) setWTab('OVERVIEW');
       void loadDetail(activeClubId);
     } else {
       setDetail(null);
@@ -237,13 +238,25 @@ export function ClubsManagementView({
       onNotify('Club name and description are required', 'error');
       return;
     }
+    const resolvedCategory = form.category === 'Other' ? customCategory.trim() : form.category;
+    if (!resolvedCategory) {
+      onNotify('Please specify the club category', 'error');
+      return;
+    }
+    const trimmedLink = meetingLink.trim();
+    const resolvedLocation =
+      form.meetingLocation.trim() || (form.meetingMode === 'ONLINE' ? trimmedLink : '');
+    const resolvedDetails =
+      trimmedLink && resolvedLocation !== trimmedLink
+        ? [form.meetingDetails.trim(), `Meeting Link: ${trimmedLink}`].filter(Boolean).join('\n')
+        : form.meetingDetails.trim();
     setSaving(true);
     try {
       await apiRequest('/school-admin/clubs', accessToken, {
         method: 'POST',
         body: JSON.stringify({
           name: form.name.trim(),
-          category: form.category,
+          category: resolvedCategory,
           description: form.description.trim(),
           coordinatorId: form.coordinatorId || undefined,
           maxMembers: form.maxMembers ? Number(form.maxMembers) : undefined,
@@ -251,15 +264,17 @@ export function ClubsManagementView({
           eligibleClasses: form.eligibleClasses,
           eligibleSections: form.eligibleSections,
           meetingSchedule: form.meetingSchedule.trim() || undefined,
-          meetingLocation: form.meetingLocation.trim() || undefined,
+          meetingLocation: resolvedLocation || undefined,
           meetingMode: form.meetingMode,
-          meetingDetails: form.meetingDetails.trim() || undefined,
+          meetingDetails: resolvedDetails || undefined,
           status: form.status,
           logoFileId: form.logoFileId || undefined,
         }),
       });
       setShowCreate(false);
       setCoverPreview(null);
+      setCustomCategory('');
+      setMeetingLink('');
       setForm({
         name: '', category: 'Robotics', description: '', logoFileId: '',
         coordinatorId: '', maxMembers: '', membershipType: 'APPROVAL_REQUIRED',
@@ -291,7 +306,7 @@ export function ClubsManagementView({
   }
 
   async function removeClub(c: ClubItem) {
-    if (!window.confirm(`Delete "${c.name}"? Clubs with attendance records cannot be deleted.`)) return;
+    if (!window.confirm(`Delete "${c.name}"? This action cannot be undone.`)) return;
     try {
       await apiRequest(`/school-admin/clubs/${c.id}`, accessToken, { method: 'DELETE' });
       onNotify('Club deleted', 'success');
@@ -319,6 +334,10 @@ export function ClubsManagementView({
   async function createSessionOrActivity(e: FormEvent, kind: 'SESSION' | 'ACTIVITY') {
     e.preventDefault();
     if (!detail) return;
+    if (!sessionForm.title.trim() || !sessionForm.activityDate) {
+      onNotify('Title and date are required', 'error');
+      return;
+    }
     try {
       await apiRequest(`/school-admin/clubs/${detail.id}/activities`, accessToken, {
         method: 'POST',
@@ -343,19 +362,6 @@ export function ClubsManagementView({
     }
   }
 
-  async function markAttendance(activityId: string, studentId: string, status: 'PRESENT' | 'ABSENT' | 'EXCUSED') {
-    try {
-      await apiRequest(`/school-admin/clubs/activities/${activityId}/attendance`, accessToken, {
-        method: 'POST',
-        body: JSON.stringify({ entries: [{ studentId, status }] }),
-      });
-      onNotify(`Marked ${status.toLowerCase()}`, 'success');
-      if (activeClubId) await loadDetail(activeClubId);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Attendance failed', 'error');
-    }
-  }
-
   async function publishAnnouncement(e: FormEvent) {
     e.preventDefault();
     if (!detail) return;
@@ -365,6 +371,7 @@ export function ClubsManagementView({
         body: JSON.stringify({
           title: `[${detail.name}] ${annForm.title.trim()}`,
           description: annForm.description.trim(),
+          category: 'CLUB',
           targetAudience: 'STUDENTS',
           status: 'PUBLISHED',
         }),
@@ -388,11 +395,25 @@ export function ClubsManagementView({
       <div className="sa-panel cm-sa-wrap">
         <div className="cm-sa-detail-head">
           <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div className="cm-sa-avatar" style={{ width: 52, height: 52, fontSize: '1.1rem' }}>
-              {detail.name.slice(0, 2).toUpperCase()}
-            </div>
+            {detail.logoFileId ? (
+              <ClubCoverImage
+                fileId={detail.logoFileId}
+                accessToken={accessToken}
+                alt={detail.name}
+                style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 12 }}
+              />
+            ) : (
+              <div className="cm-sa-avatar" style={{ width: 52, height: 52, fontSize: '1.1rem' }}>
+                {detail.name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
             <div>
-              <button type="button" className="btn btn-secondary sa-btn-sm" style={{ marginBottom: 6 }} onClick={() => setActiveClubId(null)}>
+              <button
+                type="button"
+                className="btn btn-secondary sa-btn-sm"
+                style={{ marginBottom: 6, padding: '4px 10px', fontSize: '0.75rem' }}
+                onClick={() => setActiveClubId(null)}
+              >
                 ← Back to Directory
               </button>
               <h2 className="sa-panel-title" style={{ margin: 0 }}>{detail.name}</h2>
@@ -414,11 +435,11 @@ export function ClubsManagementView({
             [
               ['OVERVIEW', 'Overview'],
               ['MEMBERS', `Members (${approvedMembers.length})`],
-              ['REQUESTS', `Requests (${pendingReqs.length})`],
               ['SESSIONS', `Sessions (${sessions.length})`],
               ['ACTIVITIES', `Activities (${activities.length})`],
               ['ANNOUNCEMENTS', 'Announcements'],
               ['ATTENDANCE', 'Attendance'],
+              ['STATUS', 'Updated Status'],
               ['REPORTS', 'Reports'],
               ['SETTINGS', 'Settings'],
             ] as [WorkspaceTab, string][]
@@ -517,18 +538,22 @@ export function ClubsManagementView({
 
         {(wTab === 'SESSIONS' || wTab === 'ACTIVITIES') && (
           <div className="cm-sa-section">
-            <h4 className="cm-sa-section-title">Schedule New {wTab === 'SESSIONS' ? 'Session' : 'Activity'}</h4>
-            <form onSubmit={(e) => void createSessionOrActivity(e, wTab === 'SESSIONS' ? 'SESSION' : 'ACTIVITY')} className="sa-form-grid">
-              <input className="sa-input" required placeholder="Title" value={sessionForm.title} onChange={(e) => setSessionForm((s) => ({ ...s, title: e.target.value }))} />
-              <input className="sa-input" type="date" required value={sessionForm.activityDate} onChange={(e) => setSessionForm((s) => ({ ...s, activityDate: e.target.value }))} />
-              <input className="sa-input" type="time" value={sessionForm.startTime} onChange={(e) => setSessionForm((s) => ({ ...s, startTime: e.target.value }))} />
-              <input className="sa-input" type="time" value={sessionForm.endTime} onChange={(e) => setSessionForm((s) => ({ ...s, endTime: e.target.value }))} />
-              <input className="sa-input" placeholder="Location" value={sessionForm.location} onChange={(e) => setSessionForm((s) => ({ ...s, location: e.target.value }))} />
-              <select className="sa-select" value={sessionForm.meetingMode} onChange={(e) => setSessionForm((s) => ({ ...s, meetingMode: e.target.value }))}>
-                <option value="IN_PERSON">In-person</option><option value="ONLINE">Online</option><option value="HYBRID">Hybrid</option>
-              </select>
-              <button type="submit" className="btn btn-primary sa-btn-sm">Schedule</button>
-            </form>
+            {wTab === 'ACTIVITIES' && (
+              <>
+                <h4 className="cm-sa-section-title">Schedule New Activity</h4>
+                <form onSubmit={(e) => void createSessionOrActivity(e, 'ACTIVITY')} className="sa-form-grid">
+                  <input className="sa-input" required placeholder="Title" value={sessionForm.title} onChange={(e) => setSessionForm((s) => ({ ...s, title: e.target.value }))} />
+                  <input className="sa-input" type="date" required value={sessionForm.activityDate} onChange={(e) => setSessionForm((s) => ({ ...s, activityDate: e.target.value }))} />
+                  <input className="sa-input" type="time" value={sessionForm.startTime} onChange={(e) => setSessionForm((s) => ({ ...s, startTime: e.target.value }))} />
+                  <input className="sa-input" type="time" value={sessionForm.endTime} onChange={(e) => setSessionForm((s) => ({ ...s, endTime: e.target.value }))} />
+                  <input className="sa-input" placeholder="Location" value={sessionForm.location} onChange={(e) => setSessionForm((s) => ({ ...s, location: e.target.value }))} />
+                  <select className="sa-select" value={sessionForm.meetingMode} onChange={(e) => setSessionForm((s) => ({ ...s, meetingMode: e.target.value }))}>
+                    <option value="IN_PERSON">In-person</option><option value="ONLINE">Online</option><option value="HYBRID">Hybrid</option>
+                  </select>
+                  <button type="submit" className="btn btn-primary sa-btn-sm">Schedule</button>
+                </form>
+              </>
+            )}
             {(wTab === 'SESSIONS' ? sessions : activities).length === 0 ? (
               <EmptyState title={`No ${wTab.toLowerCase()} yet`} description="Schedule sessions or workshops for club members." />
             ) : (
@@ -579,7 +604,7 @@ export function ClubsManagementView({
                 </select>
                 {attActivity && approvedMembers.length > 0 && (
                   <table className="sa-table">
-                    <thead><tr><th>Member</th><th>Current</th><th>Mark Attendance</th></tr></thead>
+                    <thead><tr><th>Member</th><th>Attendance Status</th></tr></thead>
                     <tbody>
                       {approvedMembers.map((m) => {
                         const existing = attActivity.attendances.find((at) => at.studentId === m.student.id);
@@ -587,12 +612,6 @@ export function ClubsManagementView({
                           <tr key={m.id}>
                             <td>{m.student.user.fullName || 'Student'}</td>
                             <td>{existing ? <StatusBadge status={existing.status} /> : 'Unmarked'}</td>
-                            <td>
-                              <div className="sa-actions">
-                                <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void markAttendance(attActivity.id, m.student.id, 'PRESENT')}>Present</button>
-                                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void markAttendance(attActivity.id, m.student.id, 'ABSENT')}>Absent</button>
-                              </div>
-                            </td>
                           </tr>
                         );
                       })}
@@ -604,12 +623,66 @@ export function ClubsManagementView({
           </div>
         )}
 
+        {wTab === 'STATUS' && (
+          <div className="cm-sa-section">
+            <h4 className="cm-sa-section-title">Updated Student Status (by Teacher)</h4>
+            {approvedMembers.length === 0 ? (
+              <EmptyState title="No approved members" description="Approved club members and their teacher-updated status will appear here." />
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Class</th><th>Updated Status</th></tr></thead>
+                <tbody>
+                  {approvedMembers.map((m) => {
+                    const statusVal = localStorage.getItem(`skuul_club_status_${detail.id}_${m.student.id}`);
+                    return (
+                      <tr key={m.id}>
+                        <td>{m.student.user.fullName || 'Student'}</td>
+                        <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                        <td>{statusVal || 'Pending teacher update'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
         {wTab === 'REPORTS' && (
-          <div className="cm-sa-kpis">
-            <div className="cm-sa-kpi teal"><div className="cm-sa-kpi-val">{approvedMembers.length}</div><div className="cm-sa-kpi-lbl">Approved Members</div></div>
-            <div className="cm-sa-kpi orange"><div className="cm-sa-kpi-val">{pendingReqs.length}</div><div className="cm-sa-kpi-lbl">Pending Requests</div></div>
-            <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{sessions.length}</div><div className="cm-sa-kpi-lbl">Total Sessions</div></div>
-            <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{activities.length}</div><div className="cm-sa-kpi-lbl">Activities</div></div>
+          <div className="cm-sa-section">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h4 className="cm-sa-section-title" style={{ margin: 0 }}>Club Summary Report</h4>
+              <button
+                type="button"
+                className="btn btn-primary sa-btn-sm"
+                onClick={() => {
+                  const rows = [
+                    ['Club Name', detail.name],
+                    ['Category', detail.category],
+                    ['Status', detail.status],
+                    ['Approved Members', String(approvedMembers.length)],
+                    ['Total Sessions', String(sessions.length)],
+                    ['Total Activities', String(activities.length)],
+                  ];
+                  const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `${detail.name.toLowerCase().replace(/\s+/g, '-')}-report.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  onNotify('Club report downloaded', 'success');
+                }}
+              >
+                Download Club Report (CSV)
+              </button>
+            </div>
+            <div className="cm-sa-kpis">
+              <div className="cm-sa-kpi teal"><div className="cm-sa-kpi-val">{approvedMembers.length}</div><div className="cm-sa-kpi-lbl">Approved Members</div></div>
+              <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{sessions.length}</div><div className="cm-sa-kpi-lbl">Total Sessions</div></div>
+              <div className="cm-sa-kpi"><div className="cm-sa-kpi-val">{activities.length}</div><div className="cm-sa-kpi-lbl">Activities</div></div>
+            </div>
           </div>
         )}
 
@@ -691,7 +764,7 @@ export function ClubsManagementView({
                   <td style={{ fontSize: '0.78rem' }}>{c.nextSession ? `${c.nextSession.title} (${formatDate(c.nextSession.activityDate)})` : 'TBA'}</td>
                   <td><StatusBadge status={c.status} /></td>
                   <td>
-                    <div className="sa-actions">
+                    <div className="sa-actions" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', whiteSpace: 'nowrap' }}>
                       <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setActiveClubId(c.id)}>View Club</button>
                       <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void toggleStatus(c)}>{c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button>
                       <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void removeClub(c)}>Delete</button>
@@ -713,6 +786,18 @@ export function ClubsManagementView({
                 <div className="sa-field"><label>Club Name *</label><input className="sa-input" required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></div>
                 <div className="sa-field"><label>Category *</label><select className="sa-select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>{CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
               </div>
+              {form.category === 'Other' && (
+                <div className="sa-field">
+                  <label>Specify Category *</label>
+                  <input
+                    className="sa-input"
+                    required
+                    placeholder="Enter custom category"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                  />
+                </div>
+              )}
               <div className="sa-field"><label>Description *</label><textarea className="sa-textarea" required value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></div>
               <div className="sa-field">
                 <label>Cover Image (optional, PNG/JPG/WEBP)</label>
@@ -785,6 +870,18 @@ export function ClubsManagementView({
                   </select>
                 </div>
               </div>
+              {(form.meetingMode === 'ONLINE' || form.meetingMode === 'HYBRID') && (
+                <div className="sa-field">
+                  <label>Online Meeting Link</label>
+                  <input
+                    className="sa-input"
+                    type="url"
+                    placeholder="https://meet.google.com/..."
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                  />
+                </div>
+              )}
               <div className="sa-field"><label>Meeting Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
             </div>
 

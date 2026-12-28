@@ -347,10 +347,16 @@
   max-width: 620px;
   max-height: 90vh;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 20px;
+}
+
+.sa-modal::-webkit-scrollbar {
+  display: none;
 }
 
 .sa-modal-head {

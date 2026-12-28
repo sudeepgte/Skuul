@@ -382,14 +382,9 @@ export class ClubsService {
 
     const activityIds = club.activities.map((a) => a.id);
     if (activityIds.length > 0) {
-      const attendanceCount = await this.prisma.clubAttendance.count({
+      await this.prisma.clubAttendance.deleteMany({
         where: { activityId: { in: activityIds } },
       });
-      if (attendanceCount > 0) {
-        throw new BadRequestException(
-          'Cannot delete a club with historical attendance records. Deactivate it instead.',
-        );
-      }
     }
 
     await this.prisma.schoolClub.delete({ where: { id: clubId } });

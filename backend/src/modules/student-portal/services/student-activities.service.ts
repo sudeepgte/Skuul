@@ -78,6 +78,7 @@ export class StudentActivitiesService {
           id: c.id,
           name: c.name,
           category: c.category,
+          logoFileId: c.logoFileId,
           description: c.description,
           coordinatorName: c.coordinator?.user.fullName || null,
           eligibleClasses: c.eligibleClasses,
@@ -181,6 +182,7 @@ export class StudentActivitiesService {
       id: club.id,
       name: club.name,
       category: club.category,
+      logoFileId: club.logoFileId,
       description: club.description,
       schoolName: student.school.name,
       coordinator: club.coordinator
