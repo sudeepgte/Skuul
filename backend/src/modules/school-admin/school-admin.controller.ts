@@ -475,6 +475,8 @@ export class SchoolAdminController {
     @Query('subject') subject?: string,
     @Query('targetClass') targetClass?: string,
     @Query('targetSection') targetSection?: string,
+    @Query('activityType') activityType?: string,
+    @Query('status') status?: string,
     @Query('search') search?: string,
   ) {
     return this.learningService.list(school.id, {
@@ -482,8 +484,18 @@ export class SchoolAdminController {
       subject,
       targetClass,
       targetSection,
+      activityType: activityType as never,
+      status: status as never,
       search,
     });
+  }
+
+  @Get('learning-activities/:id')
+  async getLearningActivityDetail(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.learningService.getActivityDetail(school.id, id);
   }
 
   @Post('learning-activities/:id/contact-teacher')

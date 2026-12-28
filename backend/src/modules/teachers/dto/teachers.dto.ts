@@ -62,11 +62,17 @@ export class TeacherAssignmentDto {
   @MaxLength(40)
   section?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(100)
-  subject!: string;
+  subject?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  subjects?: string[];
 
   @ApiPropertyOptional({ default: 'SUBJECT_TEACHER' })
   @IsOptional()

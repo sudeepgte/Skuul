@@ -1,19 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { apiRequest } from '../../school-admin/api';
-import { StatusBadge } from '../../school-admin/components/ui';
 import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 
 interface SettingsData {
   profile: {
-    fullName: string | null;
     email: string;
-    mobileNumber: string | null;
-    bio: string | null;
-    employeeId: string | null;
-    department: string | null;
-    subject: string | null;
-    designation: string | null;
-    qualification: string | null;
     status: string;
   };
   school: { name: string; code: string; status: string };
@@ -32,9 +24,6 @@ export function SettingsView({
   onSignOut?: () => void;
 }) {
   const [data, setData] = useState<SettingsData | null>(null);
-  const [fullName, setFullName] = useState('');
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [bio, setBio] = useState('');
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
 
@@ -42,9 +31,6 @@ export function SettingsView({
     try {
       const res = await apiRequest<SettingsData>('/teacher-portal/settings', accessToken);
       setData(res);
-      setFullName(res.profile.fullName ?? '');
-      setMobileNumber(res.profile.mobileNumber ?? '');
-      setBio(res.profile.bio ?? '');
       setPrefs({ ...res.notifications, ...res.privacy });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load settings', 'error');
@@ -55,17 +41,17 @@ export function SettingsView({
     void load();
   }, [load]);
 
-  async function saveProfile(e: FormEvent) {
+  async function savePreferences(e: FormEvent) {
     e.preventDefault();
     try {
       await apiRequest('/teacher-portal/settings', accessToken, {
         method: 'PATCH',
-        body: JSON.stringify({ fullName, mobileNumber, bio, ...prefs }),
+        body: JSON.stringify(prefs),
       });
-      onNotify('Settings saved', 'success');
+      onNotify('Notification & privacy preferences saved', 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save settings', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to save preferences', 'error');
     }
   }
 
@@ -87,20 +73,20 @@ export function SettingsView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="sa-panel">
-        <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Official Association (Read-Only)</h3>
-        <div style={{ fontSize: '0.88rem' }}>
-          <strong>School:</strong> {data.school.name} ({data.school.code}) · <strong>Employee ID:</strong> {data.profile.employeeId ?? '—'} · <strong>Status:</strong> <StatusBadge status={data.profile.status} />
+      <div className="sa-panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h3 className="sa-panel-title" style={{ marginBottom: 4 }}>Account &amp; Profile</h3>
+          <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+            Manage your personal info, bio, skills, qualifications, and teaching assignments in <strong>My Profile</strong>.
+          </div>
         </div>
+        <Link to="/teacher/my-profile" className="btn btn-secondary sa-btn-sm">
+          Open My Profile
+        </Link>
       </div>
 
-      <form className="sa-panel" onSubmit={(e) => void saveProfile(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h3 className="sa-panel-title">Profile, Notifications & Privacy</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div className="sa-field"><label>Full Name</label><input className="sa-input" value={fullName} onChange={(e) => setFullName(e.target.value)} /></div>
-          <div className="sa-field"><label>Mobile Number</label><input className="sa-input" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} /></div>
-        </div>
-        <div className="sa-field"><label>Bio</label><textarea className="sa-textarea" value={bio} onChange={(e) => setBio(e.target.value)} /></div>
+      <form className="sa-panel" onSubmit={(e) => void savePreferences(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <h3 className="sa-panel-title">Notification &amp; Privacy Preferences</h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
           {Object.entries(prefs).map(([key, val]) => {
