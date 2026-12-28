@@ -38,14 +38,28 @@ interface ResultItem {
   team: { name: string } | null;
 }
 
+export type CompetitionTab = 'DISCOVER' | 'PARTICIPATIONS' | 'RESULTS';
+
 export function CompetitionManagementView({
   accessToken,
   onNotify,
+  activeTab,
+  onTabChange,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  activeTab?: CompetitionTab;
+  onTabChange?: (tab: CompetitionTab) => void;
 }) {
-  const [tab, setTab] = useState<'DISCOVER' | 'PARTICIPATIONS' | 'RESULTS'>('DISCOVER');
+  const [internalTab, setInternalTab] = useState<CompetitionTab>(activeTab ?? 'DISCOVER');
+  const tab = activeTab ?? internalTab;
+  const setTab = useCallback(
+    (next: CompetitionTab) => {
+      if (onTabChange) onTabChange(next);
+      else setInternalTab(next);
+    },
+    [onTabChange],
+  );
   const [competitions, setCompetitions] = useState<CompetitionItem[]>([]);
   const [participations, setParticipations] = useState<ParticipationItem[]>([]);
   const [results, setResults] = useState<ResultItem[]>([]);

@@ -9,7 +9,7 @@ const CLUB_CATEGORIES = [
   'Dance', 'Sports', 'Literature', 'Environment', 'Entrepreneurship', 'Other',
 ];
 
-type WorkspaceTab =
+export type WorkspaceTab =
   | 'OVERVIEW' | 'MEMBERS' | 'REQUESTS' | 'SESSIONS' | 'ACTIVITIES'
   | 'ANNOUNCEMENTS' | 'ATTENDANCE' | 'REPORTS' | 'SETTINGS';
 
@@ -71,9 +71,21 @@ interface ClubDetail extends ClubItem {
 export function ClubsManagementView({
   accessToken,
   onNotify,
+  activeClubId: controlledClubId,
+  onSelectClub,
+  activeWorkspaceTab,
+  onWorkspaceTabChange,
+  openCreate,
+  onCloseCreate,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  activeClubId?: string | null;
+  onSelectClub?: (clubId: string | null) => void;
+  activeWorkspaceTab?: WorkspaceTab;
+  onWorkspaceTabChange?: (tab: WorkspaceTab) => void;
+  openCreate?: boolean;
+  onCloseCreate?: () => void;
 }) {
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [summary, setSummary] = useState<ClubSummary>({
@@ -93,7 +105,15 @@ export function ClubsManagementView({
   const [typeFilter, setTypeFilter] = useState('');
 
   // Create modal
-  const [showCreate, setShowCreate] = useState(false);
+  const [internalShowCreate, setInternalShowCreate] = useState(Boolean(openCreate));
+  const showCreate = openCreate !== undefined ? openCreate : internalShowCreate;
+  const setShowCreate = useCallback(
+    (next: boolean) => {
+      if (!next && onCloseCreate) onCloseCreate();
+      setInternalShowCreate(next);
+    },
+    [onCloseCreate],
+  );
   const [saving, setSaving] = useState(false);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -105,9 +125,25 @@ export function ClubsManagementView({
   });
 
   // Detail workspace
-  const [activeClubId, setActiveClubId] = useState<string | null>(null);
+  const [internalClubId, setInternalClubId] = useState<string | null>(controlledClubId ?? null);
+  const activeClubId = controlledClubId !== undefined ? controlledClubId : internalClubId;
+  const setActiveClubId = useCallback(
+    (next: string | null) => {
+      if (onSelectClub) onSelectClub(next);
+      else setInternalClubId(next);
+    },
+    [onSelectClub],
+  );
   const [detail, setDetail] = useState<ClubDetail | null>(null);
-  const [wTab, setWTab] = useState<WorkspaceTab>('OVERVIEW');
+  const [internalWTab, setInternalWTab] = useState<WorkspaceTab>(activeWorkspaceTab ?? 'OVERVIEW');
+  const wTab = activeWorkspaceTab ?? internalWTab;
+  const setWTab = useCallback(
+    (next: WorkspaceTab) => {
+      if (onWorkspaceTabChange) onWorkspaceTabChange(next);
+      else setInternalWTab(next);
+    },
+    [onWorkspaceTabChange],
+  );
   const [sessionForm, setSessionForm] = useState({
     title: '', description: '', activityDate: '', startTime: '', endTime: '', location: '', meetingMode: 'IN_PERSON', activityKind: 'SESSION', capacity: '',
   });
@@ -153,12 +189,12 @@ export function ClubsManagementView({
   useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => {
     if (activeClubId) {
-      setWTab('OVERVIEW');
+      if (!activeWorkspaceTab) setInternalWTab('OVERVIEW');
       void loadDetail(activeClubId);
     } else {
       setDetail(null);
     }
-  }, [activeClubId, loadDetail]);
+  }, [activeClubId, activeWorkspaceTab, loadDetail]);
 
   const availableSections = useMemo(() => {
     const set = new Set<string>();

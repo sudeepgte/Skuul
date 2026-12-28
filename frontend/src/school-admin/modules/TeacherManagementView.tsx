@@ -4,7 +4,8 @@ import { EmptyState, Modal, PaginationBar, StatusBadge, formatDate } from '../co
 import { TeacherProfileModal } from '../components/TeacherProfileModal';
 import type { BulkImportJob, Pagination, TeacherAssignment, TeacherRecord } from '../types';
 
-type Tab = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ASSIGNMENTS' | 'INVITATIONS' | 'BULK_UPLOAD';
+export type TeacherTab = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ASSIGNMENTS' | 'INVITATIONS' | 'BULK_UPLOAD';
+type Tab = TeacherTab;
 
 interface InvitationItem {
   id: string;
@@ -31,12 +32,24 @@ export function TeacherManagementView({
   accessToken,
   schoolCode,
   onNotify,
+  activeTab,
+  onTabChange,
 }: {
   accessToken: string;
   schoolCode: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  activeTab?: TeacherTab;
+  onTabChange?: (tab: TeacherTab) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('ALL');
+  const [internalTab, setInternalTab] = useState<Tab>(activeTab ?? 'ALL');
+  const tab = activeTab ?? internalTab;
+  const setTab = useCallback(
+    (next: Tab) => {
+      if (onTabChange) onTabChange(next);
+      else setInternalTab(next);
+    },
+    [onTabChange],
+  );
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
   const [summary, setSummary] = useState({ ALL: 0, PENDING: 0, APPROVED: 0, REJECTED: 0 });
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, totalPages: 1 });

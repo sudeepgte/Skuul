@@ -28,18 +28,44 @@ interface SchoolDirectoryItem {
   city: string | null;
 }
 
+export type EventsTab = 'EVENTS' | 'INVITATIONS';
+
 export function EventsManagementView({
   accessToken,
   onNotify,
+  activeTab,
+  onTabChange,
+  openCreate,
+  onCloseCreate,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  activeTab?: EventsTab;
+  onTabChange?: (tab: EventsTab) => void;
+  openCreate?: boolean;
+  onCloseCreate?: () => void;
 }) {
-  const [tab, setTab] = useState<'EVENTS' | 'INVITATIONS'>('EVENTS');
+  const [internalTab, setInternalTab] = useState<EventsTab>(activeTab ?? 'EVENTS');
+  const tab = activeTab ?? internalTab;
+  const setTab = useCallback(
+    (next: EventsTab) => {
+      if (onTabChange) onTabChange(next);
+      else setInternalTab(next);
+    },
+    [onTabChange],
+  );
   const [events, setEvents] = useState<EventItem[]>([]);
   const [incoming, setIncoming] = useState<IncomingInvite[]>([]);
   const [schoolsDir, setSchoolsDir] = useState<SchoolDirectoryItem[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
+  const [internalShowCreate, setInternalShowCreate] = useState(Boolean(openCreate));
+  const showCreate = openCreate !== undefined ? openCreate : internalShowCreate;
+  const setShowCreate = useCallback(
+    (next: boolean) => {
+      if (!next && onCloseCreate) onCloseCreate();
+      setInternalShowCreate(next);
+    },
+    [onCloseCreate],
+  );
   const [inviteEvent, setInviteEvent] = useState<EventItem | null>(null);
   const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
   const [regEvent, setRegEvent] = useState<EventItem | null>(null);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState } from '../components/ui';
 
-type ReportType =
+export type ReportType =
   | 'students'
   | 'teachers'
   | 'clubs'
@@ -38,11 +38,23 @@ const REPORT_TYPES: { key: ReportType; label: string }[] = [
 export function ReportsView({
   accessToken,
   onNotify,
+  activeReport,
+  onReportChange,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  activeReport?: ReportType;
+  onReportChange?: (type: ReportType) => void;
 }) {
-  const [type, setType] = useState<ReportType>('students');
+  const [internalType, setInternalType] = useState<ReportType>(activeReport ?? 'students');
+  const type = activeReport ?? internalType;
+  const setType = useCallback(
+    (next: ReportType) => {
+      if (onReportChange) onReportChange(next);
+      else setInternalType(next);
+    },
+    [onReportChange],
+  );
   const [academicYear, setAcademicYear] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [report, setReport] = useState<ReportData | null>(null);
