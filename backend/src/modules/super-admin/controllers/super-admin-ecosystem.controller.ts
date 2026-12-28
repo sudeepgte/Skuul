@@ -312,7 +312,15 @@ export class SuperAdminEcosystemController {
   @Post('organisers')
   createOrganiser(
     @Req() req: RequestWithSuperAdmin,
-    @Body() body: { name: string; type?: string; contactPerson?: string; email: string; phone?: string; registrationInfo?: string },
+    @Body()
+    body: {
+      name: string;
+      type?: string;
+      contactPerson?: string;
+      email: string;
+      phone?: string;
+      registrationInfo?: string;
+    },
   ) {
     return this.ecosystem.createOrganiser(req.superAdminContext!, body);
   }
@@ -324,7 +332,12 @@ export class SuperAdminEcosystemController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED'; reason?: string },
   ) {
-    return this.ecosystem.updateOrganiserStatus(req.superAdminContext!, id, body.status, body.reason);
+    return this.ecosystem.updateOrganiserStatus(
+      req.superAdminContext!,
+      id,
+      body.status,
+      body.reason,
+    );
   }
 
   @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
@@ -354,7 +367,14 @@ export class SuperAdminEcosystemController {
   createCompetitionCriteria(
     @Req() req: RequestWithSuperAdmin,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { name: string; description?: string; maxMarks: number; weightage?: number; orderIndex?: number },
+    @Body()
+    body: {
+      name: string;
+      description?: string;
+      maxMarks: number;
+      weightage?: number;
+      orderIndex?: number;
+    },
   ) {
     return this.ecosystem.createCompetitionCriteria(req.superAdminContext!, id, body);
   }

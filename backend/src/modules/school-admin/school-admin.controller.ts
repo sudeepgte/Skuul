@@ -386,9 +386,16 @@ export class SchoolAdminController {
     @CurrentSchool() school: School,
     @CurrentUser() user: AuthenticatedUser,
     @Param('regId', ParseUUIDPipe) regId: string,
-    @Body() body: { action: 'APPROVE' | 'REJECT' | 'WAITLIST' | 'CANCEL'; rejectionReason?: string },
+    @Body()
+    body: { action: 'APPROVE' | 'REJECT' | 'WAITLIST' | 'CANCEL'; rejectionReason?: string },
   ) {
-    return this.eventsService.reviewRegistration(school, user, regId, body.action, body.rejectionReason);
+    return this.eventsService.reviewRegistration(
+      school,
+      user,
+      regId,
+      body.action,
+      body.rejectionReason,
+    );
   }
 
   @Post('events/:id/attendance/bulk')

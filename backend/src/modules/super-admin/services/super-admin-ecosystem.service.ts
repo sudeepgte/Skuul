@@ -686,7 +686,8 @@ export class SuperAdminEcosystemService {
       where: { id },
       data: {
         status,
-        rejectionReason: status === 'REJECTED' || status === 'SUSPENDED' ? (reason?.trim() || null) : null,
+        rejectionReason:
+          status === 'REJECTED' || status === 'SUSPENDED' ? reason?.trim() || null : null,
         verifiedById: status === 'APPROVED' ? ctx.userId : existing.verifiedById,
         verifiedAt: status === 'APPROVED' ? new Date() : existing.verifiedAt,
       },
@@ -741,7 +742,13 @@ export class SuperAdminEcosystemService {
   async createCompetitionCriteria(
     ctx: SuperAdminContext,
     competitionId: string,
-    input: { name: string; description?: string; maxMarks: number; weightage?: number; orderIndex?: number },
+    input: {
+      name: string;
+      description?: string;
+      maxMarks: number;
+      weightage?: number;
+      orderIndex?: number;
+    },
   ) {
     if (input.maxMarks <= 0) throw new BadRequestException('maxMarks must be greater than 0');
     const created = await this.prisma.competitionEvaluationCriteria.create({
@@ -773,7 +780,11 @@ export class SuperAdminEcosystemService {
     const submitted = evaluations.filter((e) => e.status === 'SUBMITTED');
     const avgScore =
       submitted.length > 0
-        ? Number((submitted.reduce((acc, e) => acc + (e.totalScore ?? 0), 0) / submitted.length).toFixed(2))
+        ? Number(
+            (submitted.reduce((acc, e) => acc + (e.totalScore ?? 0), 0) / submitted.length).toFixed(
+              2,
+            ),
+          )
         : null;
     return {
       total: evaluations.length,

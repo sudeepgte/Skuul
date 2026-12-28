@@ -105,10 +105,12 @@ export class EventsService {
           ? new Date(input.registrationDeadline)
           : null,
         maxParticipants: input.maxParticipants ?? null,
-        venueType: (input as { venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID' }).venueType ?? 'PHYSICAL',
+        venueType:
+          (input as { venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID' }).venueType ?? 'PHYSICAL',
         onlineLink: (input as { onlineLink?: string }).onlineLink?.trim() || null,
         gradeEligibility: (input as { gradeEligibility?: string }).gradeEligibility?.trim() || null,
-        registrationRequired: (input as { registrationRequired?: boolean }).registrationRequired ?? true,
+        registrationRequired:
+          (input as { registrationRequired?: boolean }).registrationRequired ?? true,
         approvalMode: (input as { approvalMode?: 'AUTOMATIC' | 'MANUAL' }).approvalMode ?? 'MANUAL',
         allowWaitlist: (input as { allowWaitlist?: boolean }).allowWaitlist ?? false,
         instructions: (input as { instructions?: string }).instructions?.trim() || null,
@@ -192,11 +194,17 @@ export class EventsService {
         ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
         ...(input.venueType !== undefined ? { venueType: input.venueType } : {}),
         ...(input.onlineLink !== undefined ? { onlineLink: input.onlineLink.trim() || null } : {}),
-        ...(input.gradeEligibility !== undefined ? { gradeEligibility: input.gradeEligibility.trim() || null } : {}),
-        ...(input.registrationRequired !== undefined ? { registrationRequired: input.registrationRequired } : {}),
+        ...(input.gradeEligibility !== undefined
+          ? { gradeEligibility: input.gradeEligibility.trim() || null }
+          : {}),
+        ...(input.registrationRequired !== undefined
+          ? { registrationRequired: input.registrationRequired }
+          : {}),
         ...(input.approvalMode !== undefined ? { approvalMode: input.approvalMode } : {}),
         ...(input.allowWaitlist !== undefined ? { allowWaitlist: input.allowWaitlist } : {}),
-        ...(input.instructions !== undefined ? { instructions: input.instructions.trim() || null } : {}),
+        ...(input.instructions !== undefined
+          ? { instructions: input.instructions.trim() || null }
+          : {}),
         ...(input.contactPerson !== undefined
           ? { contactPerson: input.contactPerson.trim() || null }
           : {}),
@@ -488,28 +496,43 @@ export class EventsService {
 
   async getOverview(schoolId: string) {
     const now = new Date();
-    const [events, totalRegistrations, pendingRegistrations, acceptedInvitations, recentInvitations] =
-      await Promise.all([
-        this.prisma.schoolEvent.findMany({
-          where: { schoolId },
-          select: { id: true, name: true, category: true, status: true, startDate: true, endDate: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.eventRegistration.count({ where: { event: { schoolId } } }),
-        this.prisma.eventRegistration.count({ where: { event: { schoolId }, status: EventRegistrationStatus.PENDING } }),
-        this.prisma.eventInvitation.count({
-          where: { hostSchoolId: schoolId, status: EventInvitationStatus.ACCEPTED },
-        }),
-        this.prisma.eventInvitation.findMany({
-          where: { hostSchoolId: schoolId },
-          take: 5,
-          orderBy: { createdAt: 'desc' },
-          include: {
-            hostEvent: { select: { id: true, name: true } },
-            invitedSchool: { select: { id: true, name: true, code: true } },
-          },
-        }),
-      ]);
+    const [
+      events,
+      totalRegistrations,
+      pendingRegistrations,
+      acceptedInvitations,
+      recentInvitations,
+    ] = await Promise.all([
+      this.prisma.schoolEvent.findMany({
+        where: { schoolId },
+        select: {
+          id: true,
+          name: true,
+          category: true,
+          status: true,
+          startDate: true,
+          endDate: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.eventRegistration.count({ where: { event: { schoolId } } }),
+      this.prisma.eventRegistration.count({
+        where: { event: { schoolId }, status: EventRegistrationStatus.PENDING },
+      }),
+      this.prisma.eventInvitation.count({
+        where: { hostSchoolId: schoolId, status: EventInvitationStatus.ACCEPTED },
+      }),
+      this.prisma.eventInvitation.findMany({
+        where: { hostSchoolId: schoolId },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          hostEvent: { select: { id: true, name: true } },
+          invitedSchool: { select: { id: true, name: true, code: true } },
+        },
+      }),
+    ]);
 
     const categoryMap = new Map<string, number>();
     let published = 0;
@@ -556,7 +579,9 @@ export class EventsService {
   }
 
   async deleteDraft(school: School, user: AuthenticatedUser, eventId: string) {
-    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId: school.id },
+    });
     if (!event) throw new NotFoundException('Event not found');
     if (event.status !== EventStatus.DRAFT) {
       throw new BadRequestException('Only draft events can be deleted');
@@ -576,7 +601,9 @@ export class EventsService {
   }
 
   async duplicate(school: School, user: AuthenticatedUser, eventId: string) {
-    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId: school.id },
+    });
     if (!event) throw new NotFoundException('Event not found');
     const copy = await this.prisma.schoolEvent.create({
       data: {
@@ -615,7 +642,9 @@ export class EventsService {
     eventId: string,
     nextStatus: EventStatus,
   ) {
-    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId: school.id },
+    });
     if (!event) throw new NotFoundException('Event not found');
     const updated = await this.prisma.schoolEvent.update({
       where: { id: event.id },
@@ -689,7 +718,9 @@ export class EventsService {
     eventId: string,
     records: { registrationId: string; attendanceStatus: AttendanceStatus }[],
   ) {
-    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId: school.id },
+    });
     if (!event) throw new NotFoundException('Event not found');
 
     const now = new Date();
@@ -734,7 +765,9 @@ export class EventsService {
     title: string,
     body: string,
   ) {
-    const event = await this.prisma.schoolEvent.findFirst({ where: { id: eventId, schoolId: school.id } });
+    const event = await this.prisma.schoolEvent.findFirst({
+      where: { id: eventId, schoolId: school.id },
+    });
     if (!event) throw new NotFoundException('Event not found');
     const announcement = await this.prisma.eventAnnouncement.create({
       data: { eventId: event.id, createdById: user.id, title: title.trim(), body: body.trim() },

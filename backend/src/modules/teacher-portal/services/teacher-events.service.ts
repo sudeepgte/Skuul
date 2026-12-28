@@ -73,7 +73,9 @@ export class TeacherEventsService {
     });
     if (!assignment) throw new NotFoundException('Assigned event not found');
     if (!assignment.canRecordAttendance) {
-      throw new ForbiddenException('You do not have permission to record attendance for this event');
+      throw new ForbiddenException(
+        'You do not have permission to record attendance for this event',
+      );
     }
 
     const now = new Date();
@@ -118,7 +120,9 @@ export class TeacherEventsService {
     });
     if (!assignment) throw new NotFoundException('Assigned event not found');
     if (!assignment.canPublishAnnouncements) {
-      throw new ForbiddenException('You do not have permission to publish announcements for this event');
+      throw new ForbiddenException(
+        'You do not have permission to publish announcements for this event',
+      );
     }
 
     const announcement = await this.prisma.eventAnnouncement.create({
