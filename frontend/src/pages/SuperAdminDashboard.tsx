@@ -17,9 +17,9 @@ import {
   CompetitionsMgmtView,
   ContentMgmtView,
   EventsMgmtView,
-  LearningHubOverviewView,
   SocialFeedModView,
 } from '../super-admin/modules/EcosystemViews';
+import { LearningHubMgmtView } from '../super-admin/modules/LearningHubMgmtView';
 import {
   LeaderboardsMgmtView,
   NotificationsMgmtView,
@@ -325,7 +325,7 @@ export function SuperAdminDashboard({
           {section === 'social_feed' && <SocialFeedModView accessToken={accessToken} onNotify={notify} />}
           {section === 'communities' && <ClubsCommunitiesView accessToken={accessToken} onNotify={notify} mode="communities" />}
           {section === 'clubs' && <ClubsCommunitiesView accessToken={accessToken} onNotify={notify} mode="clubs" />}
-          {section === 'learning_hub' && <LearningHubOverviewView accessToken={accessToken} />}
+          {section === 'learning_hub' && <LearningHubMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'competitions' && <CompetitionsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'events' && <EventsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} />}

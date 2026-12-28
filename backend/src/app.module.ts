@@ -11,6 +11,7 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { DatabaseModule } from './modules/database/database.module';
 import { EmailModule } from './modules/email/email.module';
 import { HealthModule } from './modules/health/health.module';
+import { LearningHubModule } from './modules/learning-hub/learning-hub.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
 import { SchoolContextModule } from './modules/school-context/school-context.module';
@@ -53,6 +54,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     StudentPortalModule,
     TeacherPortalModule,
     SuperAdminModule,
+    LearningHubModule,
   ],
   providers: [
     {

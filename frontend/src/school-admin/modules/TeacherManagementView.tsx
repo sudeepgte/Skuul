@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, PaginationBar, StatusBadge, formatDate } from '../components/ui';
 import { TeacherProfileModal } from '../components/TeacherProfileModal';
+import { TeacherAssignmentPanel } from '../components/TeacherAssignmentPanel';
+import '../components/teacher-assignment.css';
 import type { BulkImportJob, Pagination, TeacherAssignment, TeacherRecord } from '../types';
 
 export type TeacherTab = 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'ASSIGNMENTS' | 'INVITATIONS' | 'BULK_UPLOAD';
@@ -65,13 +67,6 @@ export function TeacherManagementView({
 
   // Assignments
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
-  const [assignForm, setAssignForm] = useState({
-    teacherId: '',
-    className: '',
-    section: '',
-    subject: '',
-    roleLabel: 'SUBJECT_TEACHER',
-  });
 
   // Invitations
   const [invitations, setInvitations] = useState<InvitationItem[]>([]);
@@ -209,21 +204,6 @@ export function TeacherManagementView({
     }
   }
 
-  async function createAssignment(e: FormEvent) {
-    e.preventDefault();
-    try {
-      await apiRequest('/teachers/assignments', accessToken, {
-        method: 'POST',
-        body: JSON.stringify(assignForm),
-      });
-      setAssignForm({ teacherId: '', className: '', section: '', subject: '', roleLabel: 'SUBJECT_TEACHER' });
-      onNotify('Teacher assignment saved', 'success');
-      await loadExtras();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to create assignment', 'error');
-    }
-  }
-
   async function createInvitation(e: FormEvent) {
     e.preventDefault();
     try {
@@ -271,27 +251,91 @@ export function TeacherManagementView({
     }
   }
 
+  const assignedTeacherCount = useMemo(() => {
+    const ids = new Set(assignments.filter((a) => a.isActive).map((a) => a.teacherId));
+    return ids.size;
+  }, [assignments]);
+
+  const unassignedTeacherCount = Math.max(0, summary.APPROVED - assignedTeacherCount);
+
   return (
     <div className="sa-panel">
-      <div className="sa-tabs">
+      <div className="tm-header-card">
+        <div className="tm-header-top">
+          <div>
+            <h1 className="tm-title">Teacher Management</h1>
+            <p className="tm-subtitle">
+              Manage teacher profiles, academic assignments and teaching responsibilities.
+            </p>
+          </div>
+          <span className="sa-pill info">School Code: {schoolCode}</span>
+        </div>
+
+        <div className="tm-kpi-grid">
+          <div className="tm-kpi-card">
+            <div className="tm-kpi-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <div className="tm-kpi-label">Total Teachers</div>
+              <div className="tm-kpi-value">{summary.ALL}</div>
+            </div>
+          </div>
+
+          <div className="tm-kpi-card">
+            <div className="tm-kpi-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+            </div>
+            <div>
+              <div className="tm-kpi-label">Approved Teachers</div>
+              <div className="tm-kpi-value">{summary.APPROVED}</div>
+            </div>
+          </div>
+
+          <div className="tm-kpi-card">
+            <div className="tm-kpi-icon pink" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><polyline points="9 10 11 12 15 8"/></svg>
+            </div>
+            <div>
+              <div className="tm-kpi-label">Assigned Teachers</div>
+              <div className="tm-kpi-value">{assignedTeacherCount}</div>
+            </div>
+          </div>
+
+          <div className="tm-kpi-card">
+            <div className="tm-kpi-icon burgundy" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            </div>
+            <div>
+              <div className="tm-kpi-label">Unassigned Teachers</div>
+              <div className="tm-kpi-value">{unassignedTeacherCount}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="tm-tabs-bar" role="tablist" aria-label="Teacher Management sections">
         {(
           [
-            ['ALL', `All Teachers (${summary.ALL})`],
-            ['PENDING', `Pending (${summary.PENDING})`],
-            ['APPROVED', `Approved (${summary.APPROVED})`],
-            ['REJECTED', `Rejected (${summary.REJECTED})`],
-            ['ASSIGNMENTS', `Assignments (${assignments.length})`],
-            ['INVITATIONS', `Invitations (${invitations.length})`],
-            ['BULK_UPLOAD', 'Bulk Upload & Refs'],
-          ] as [Tab, string][]
-        ).map(([key, label]) => (
+            ['ALL', 'All Teachers', summary.ALL],
+            ['PENDING', 'Pending', summary.PENDING],
+            ['APPROVED', 'Approved', summary.APPROVED],
+            ['REJECTED', 'Rejected', summary.REJECTED],
+            ['ASSIGNMENTS', 'Class & Subject Assignment', assignments.filter((a) => a.isActive).length],
+            ['INVITATIONS', 'Invitations', invitations.length],
+            ['BULK_UPLOAD', 'Bulk Upload & References', null],
+          ] as [Tab, string, number | null][]
+        ).map(([key, label, count]) => (
           <button
             key={key}
             type="button"
-            className={`sa-tab ${tab === key ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === key}
+            className={`tm-tab-pill ${tab === key ? 'active' : ''}`}
             onClick={() => setTab(key)}
           >
-            {label}
+            <span>{label}</span>
+            {count !== null && <span className="tm-tab-count">{count}</span>}
           </button>
         ))}
       </div>
@@ -427,93 +471,11 @@ export function TeacherManagementView({
       )}
 
       {tab === 'ASSIGNMENTS' && (
-        <>
-          <form onSubmit={(e) => void createAssignment(e)} className="sa-form-grid" style={{ marginBottom: 16 }}>
-            <select
-              className="sa-select"
-              required
-              value={assignForm.teacherId}
-              onChange={(e) => setAssignForm((f) => ({ ...f, teacherId: e.target.value }))}
-            >
-              <option value="">Select Teacher</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.user.fullName || t.user.email}
-                </option>
-              ))}
-            </select>
-            <input
-              className="sa-input"
-              required
-              placeholder="Class (e.g. Grade 10)"
-              value={assignForm.className}
-              onChange={(e) => setAssignForm((f) => ({ ...f, className: e.target.value }))}
-            />
-            <input
-              className="sa-input"
-              placeholder="Section (e.g. A)"
-              value={assignForm.section}
-              onChange={(e) => setAssignForm((f) => ({ ...f, section: e.target.value }))}
-            />
-            <input
-              className="sa-input"
-              required
-              placeholder="Subject"
-              value={assignForm.subject}
-              onChange={(e) => setAssignForm((f) => ({ ...f, subject: e.target.value }))}
-            />
-            <button type="submit" className="btn btn-primary sa-btn-sm">
-              Add Assignment
-            </button>
-          </form>
-
-          {assignments.length === 0 ? (
-            <EmptyState
-              title="No teacher assignments yet"
-              description="Assign classes, sections, and subjects to teachers. The future Teacher Dashboard consumes these exact assignments."
-            />
-          ) : (
-            <div className="sa-table-wrap">
-              <table className="sa-table">
-                <thead>
-                  <tr>
-                    <th>Teacher</th>
-                    <th>Class / Section</th>
-                    <th>Subject</th>
-                    <th>Role</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assignments.map((a) => (
-                    <tr key={a.id}>
-                      <td>{a.teacher?.user.fullName || a.teacher?.user.email || '-'}</td>
-                      <td>
-                        {a.className}
-                        {a.section ? ` - ${a.section}` : ''}
-                      </td>
-                      <td>{a.subject}</td>
-                      <td>{a.roleLabel}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary sa-btn-sm"
-                          onClick={() =>
-                            void apiRequest(`/teachers/assignments/${a.id}`, accessToken, {
-                              method: 'DELETE',
-                            }).then(() => loadExtras())
-                          }
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
+        <TeacherAssignmentPanel
+          accessToken={accessToken}
+          onNotify={onNotify}
+          onChanged={() => void loadExtras()}
+        />
       )}
 
       {tab === 'INVITATIONS' && (

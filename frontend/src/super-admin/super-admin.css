@@ -453,7 +453,7 @@
     bottom: 10px;
     height: auto;
     width: 274px;
-    transform: translateX(-125%);
+    transform: translateX(calc(-100% - 40px));
     visibility: hidden;
     pointer-events: none;
     transition: transform 220ms ease, visibility 220ms ease;

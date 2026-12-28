@@ -60,7 +60,7 @@ export const SUPER_ADMIN_NAV_GROUPS: NavGroup[] = [
       { key: 'social_feed', label: 'Social Feed Mgmt', short: 'SF', description: 'Review and moderate social feed posts' },
       { key: 'communities', label: 'Community Mgmt', short: 'CM', description: 'Oversee campus communities and memberships' },
       { key: 'clubs', label: 'Club Management', short: 'CL', description: 'School clubs, coordinators, and activity status' },
-      { key: 'learning_hub', label: 'Learning Hub Mgmt', short: 'LH', description: 'Platform-wide assignments, quizzes, and materials' },
+      { key: 'learning_hub', label: 'Learning Hub Mgmt', short: 'LH', description: 'Resources, courses, practice quizzes, pathways, careers, and review queue' },
       { key: 'competitions', label: 'Competition Mgmt', short: 'CP', description: 'Create, publish, and oversee competitions' },
       { key: 'events', label: 'Event Management', short: 'EV', description: 'School and inter-school events' },
     ],

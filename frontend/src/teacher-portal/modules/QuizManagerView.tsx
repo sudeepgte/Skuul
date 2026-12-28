@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../../school-admin/components/ui';
 import type { TeacherClassSummary } from '../types';
@@ -18,6 +18,21 @@ interface QuizSummary {
   _count: { quizQuestions: number; quizAttempts: number };
 }
 
+interface QuizAttemptRow {
+  id: string;
+  attemptNumber: number;
+  status: string;
+  autoScore: number | null;
+  manualScore: number | null;
+  score: number | null;
+  maxPossibleScore: number | null;
+  isReleased: boolean;
+  feedback?: string | null;
+  submittedAt: string | null;
+  answers: Record<string, unknown>;
+  student: { user: { fullName: string | null } };
+}
+
 interface QuizDetail {
   id: string;
   title: string;
@@ -31,22 +46,13 @@ interface QuizDetail {
     questionType: string;
     options: string[];
     correctAnswer: unknown;
+    explanation?: string | null;
     marks: number;
   }[];
-  quizAttempts: {
-    id: string;
-    attemptNumber: number;
-    status: string;
-    autoScore: number | null;
-    manualScore: number | null;
-    score: number | null;
-    maxPossibleScore: number | null;
-    isReleased: boolean;
-    submittedAt: string | null;
-    answers: Record<string, unknown>;
-    student: { user: { fullName: string | null } };
-  }[];
+  quizAttempts: QuizAttemptRow[];
 }
+
+type StatusTab = 'ALL' | 'PUBLISHED' | 'DRAFT' | 'COMPLETED';
 
 export function QuizManagerView({
   accessToken,
@@ -57,13 +63,19 @@ export function QuizManagerView({
 }) {
   const [quizzes, setQuizzes] = useState<QuizSummary[]>([]);
   const [classes, setClasses] = useState<TeacherClassSummary[]>([]);
+  const [tab, setTab] = useState<StatusTab>('ALL');
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<QuizDetail | null>(null);
+  const [reviewAttempt, setReviewAttempt] = useState<QuizAttemptRow | null>(null);
+  const [reviewScores, setReviewScores] = useState<Record<string, string>>({});
+  const [reviewFeedback, setReviewFeedback] = useState('');
+  const [reviewRelease, setReviewRelease] = useState(true);
   const [qForm, setQForm] = useState({
     questionText: '',
     questionType: 'MULTIPLE_CHOICE',
     optionsText: 'Option A, Option B, Option C, Option D',
     correctAnswer: 'Option A',
+    explanation: '',
     marks: '2',
   });
 
@@ -81,7 +93,7 @@ export function QuizManagerView({
     durationMinutes: '30',
     maxAttempts: '1',
     resultReleasePolicy: 'MANUAL',
-    status: 'PUBLISHED',
+    status: 'DRAFT',
   });
 
   const load = useCallback(async () => {
@@ -100,6 +112,15 @@ export function QuizManagerView({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const filtered = useMemo(() => {
+    return quizzes.filter((q) => {
+      if (tab === 'PUBLISHED' && !['PUBLISHED', 'ACTIVE', 'SCHEDULED'].includes(q.status)) return false;
+      if (tab === 'DRAFT' && q.status !== 'DRAFT') return false;
+      if (tab === 'COMPLETED' && !['CLOSED', 'EVALUATED', 'RESULTS_RELEASED'].includes(q.status)) return false;
+      return true;
+    });
+  }, [quizzes, tab]);
 
   async function openQuiz(id: string) {
     try {
@@ -126,7 +147,7 @@ export function QuizManagerView({
       });
       setCreateOpen(false);
       setForm((p) => ({ ...p, title: '', description: '', instructions: '' }));
-      onNotify('Quiz created — now add questions below', 'success');
+      onNotify('Quiz created — add questions and publish when ready', 'success');
       await load();
       await openQuiz(created.id);
     } catch (err) {
@@ -156,10 +177,11 @@ export function QuizManagerView({
           questionType: qForm.questionType,
           options,
           correctAnswer,
+          explanation: qForm.explanation.trim() || undefined,
           marks: Number(qForm.marks) || 1,
         }),
       });
-      setQForm((p) => ({ ...p, questionText: '' }));
+      setQForm((p) => ({ ...p, questionText: '', explanation: '' }));
       onNotify('Question added', 'success');
       await openQuiz(selected.id);
       await load();
@@ -180,6 +202,38 @@ export function QuizManagerView({
     }
   }
 
+  async function submitAttemptReview(e: FormEvent) {
+    e.preventDefault();
+    if (!selected || !reviewAttempt) return;
+    try {
+      const subjective = selected.quizQuestions.filter(
+        (q) => q.questionType === 'SHORT_ANSWER' || q.questionType === 'LONG_ANSWER',
+      );
+      const questionReviews = subjective.map((q) => ({
+        questionId: q.id,
+        awardedMarks: Number(reviewScores[q.id] ?? '0'),
+      }));
+      await apiRequest(
+        `/teacher-portal/quizzes/${selected.id}/attempts/${reviewAttempt.id}/review`,
+        accessToken,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            questionReviews,
+            feedback: reviewFeedback,
+            releaseResult: reviewRelease,
+          }),
+        },
+      );
+      setReviewAttempt(null);
+      onNotify('Attempt graded', 'success');
+      await openQuiz(selected.id);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to review attempt', 'error');
+    }
+  }
+
   async function releaseResults(quizId: string) {
     try {
       const res = await apiRequest<{ releasedCount: number }>(`/teacher-portal/quizzes/${quizId}/release-results`, accessToken, { method: 'POST' });
@@ -191,17 +245,17 @@ export function QuizManagerView({
     }
   }
 
-  async function publishQuiz(quizId: string) {
+  async function setQuizStatus(quizId: string, status: string, msg: string) {
     try {
       await apiRequest(`/teacher-portal/quizzes/${quizId}`, accessToken, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'PUBLISHED' }),
+        body: JSON.stringify({ status }),
       });
-      onNotify('Quiz published to students', 'success');
+      onNotify(msg, 'success');
       await load();
       if (selected?.id === quizId) await openQuiz(quizId);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to publish quiz', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to update quiz status', 'error');
     }
   }
 
@@ -215,38 +269,49 @@ export function QuizManagerView({
           </button>
         </div>
 
-        {quizzes.length === 0 ? (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+          {(['ALL', 'PUBLISHED', 'DRAFT', 'COMPLETED'] as StatusTab[]).map((k) => (
+            <button key={k} type="button" className={`sa-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
+              {k === 'ALL' ? 'All' : k === 'PUBLISHED' ? 'Published' : k === 'DRAFT' ? 'Drafts' : 'Completed'}
+            </button>
+          ))}
+        </div>
+
+        {filtered.length === 0 ? (
           <EmptyState
-            title="No quizzes created yet"
-            description="Build quizzes with multiple choice, true/false, multiple select, or subjective questions. Attempts sync live with Student Learning Hub."
+            title="No quizzes found"
+            description="Build formal classroom quizzes with objective or subjective questions. Practice quizzes are managed separately by Super Admin."
           />
         ) : (
           <div style={{ overflowX: 'auto' }}>
-          <table className="sa-table">
-            <thead>
-              <tr><th>Title</th><th>Class / Subject</th><th>Questions</th><th>Attempts</th><th>Duration</th><th>Deadline</th><th>Status</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-              {quizzes.map((q) => (
-                <tr key={q.id}>
-                  <td><strong>{q.title}</strong></td>
-                  <td>{q.targetClass}{q.targetSection ? `-${q.targetSection}` : ''} · {q.subject}</td>
-                  <td>{q._count.quizQuestions}</td>
-                  <td>{q._count.quizAttempts}</td>
-                  <td>{q.durationMinutes ?? 30} min</td>
-                  <td>{formatDate(q.deadline)}</td>
-                  <td><StatusBadge status={q.status} /></td>
-                  <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void openQuiz(q.id)}>Manage</button>
-                    {q.status === 'DRAFT' && (
-                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void publishQuiz(q.id)}>Publish</button>
-                    )}
-                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void releaseResults(q.id)}>Release Results</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            <table className="sa-table">
+              <thead>
+                <tr><th>Title</th><th>Class / Subject</th><th>Questions</th><th>Attempts</th><th>Duration</th><th>Deadline</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {filtered.map((q) => (
+                  <tr key={q.id}>
+                    <td><strong>{q.title}</strong></td>
+                    <td>{q.targetClass}{q.targetSection ? `-${q.targetSection}` : ''} · {q.subject}</td>
+                    <td>{q._count.quizQuestions}</td>
+                    <td>{q._count.quizAttempts}</td>
+                    <td>{q.durationMinutes ?? 30} min</td>
+                    <td>{formatDate(q.deadline)}</td>
+                    <td><StatusBadge status={q.status} /></td>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void openQuiz(q.id)}>Manage</button>
+                      {q.status === 'DRAFT' && (
+                        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void setQuizStatus(q.id, 'PUBLISHED', 'Quiz published to students')}>Publish</button>
+                      )}
+                      {(q.status === 'PUBLISHED' || q.status === 'ACTIVE') && (
+                        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void setQuizStatus(q.id, 'CLOSED', 'Quiz closed')}>Close</button>
+                      )}
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void releaseResults(q.id)}>Release Results</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -275,51 +340,101 @@ export function QuizManagerView({
             {(qForm.questionType === 'MULTIPLE_CHOICE' || qForm.questionType === 'MULTIPLE_SELECT') && (
               <input className="sa-input" placeholder="Comma-separated options..." value={qForm.optionsText} onChange={(e) => setQForm({ ...qForm, optionsText: e.target.value })} />
             )}
-            <div>
-              <button type="submit" className="btn btn-primary sa-btn-sm">Add Question</button>
-            </div>
+            <input className="sa-input" placeholder="Explanation (shown after results are released, optional)" value={qForm.explanation} onChange={(e) => setQForm({ ...qForm, explanation: e.target.value })} />
+            <div><button type="submit" className="btn btn-primary sa-btn-sm">Add Question</button></div>
           </form>
 
           {selected.quizQuestions.length > 0 && (
-            <table className="sa-table" style={{ marginBottom: 16 }}>
-              <thead><tr><th>#</th><th>Question</th><th>Type</th><th>Marks</th><th>Answer Key</th><th>Action</th></tr></thead>
-              <tbody>
-                {selected.quizQuestions.map((q, idx) => (
-                  <tr key={q.id}>
-                    <td>{idx + 1}</td>
-                    <td>{q.questionText}</td>
-                    <td>{q.questionType}</td>
-                    <td>{q.marks}</td>
-                    <td>{Array.isArray(q.correctAnswer) ? q.correctAnswer.join(', ') : String(q.correctAnswer ?? '—')}</td>
-                    <td><button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteQuestion(q.id)}>Delete</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+              <table className="sa-table">
+                <thead><tr><th>#</th><th>Question</th><th>Type</th><th>Marks</th><th>Answer Key</th><th>Action</th></tr></thead>
+                <tbody>
+                  {selected.quizQuestions.map((q, idx) => (
+                    <tr key={q.id}>
+                      <td>{idx + 1}</td>
+                      <td>{q.questionText}</td>
+                      <td>{q.questionType}</td>
+                      <td>{q.marks}</td>
+                      <td>{Array.isArray(q.correctAnswer) ? q.correctAnswer.join(', ') : String(q.correctAnswer ?? '—')}</td>
+                      <td><button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteQuestion(q.id)}>Delete</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <h4 style={{ marginBottom: 8 }}>Student Attempts ({selected.quizAttempts.length})</h4>
           {selected.quizAttempts.length === 0 ? (
             <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No student attempts yet.</div>
           ) : (
-            <table className="sa-table">
-              <thead><tr><th>Student</th><th>Attempt</th><th>Auto</th><th>Manual</th><th>Total</th><th>Released</th><th>Submitted</th></tr></thead>
-              <tbody>
-                {selected.quizAttempts.map((a) => (
-                  <tr key={a.id}>
-                    <td><strong>{a.student.user.fullName || 'Student'}</strong></td>
-                    <td>#{a.attemptNumber}</td>
-                    <td>{a.autoScore ?? '—'}</td>
-                    <td>{a.manualScore ?? '—'}</td>
-                    <td>{a.score ?? '—'}/{a.maxPossibleScore ?? selected.maxMarks ?? 0}</td>
-                    <td>{a.isReleased ? 'Yes' : 'No'}</td>
-                    <td>{formatDate(a.submittedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Attempt</th><th>Status</th><th>Auto</th><th>Manual</th><th>Total</th><th>Released</th><th>Action</th></tr></thead>
+                <tbody>
+                  {selected.quizAttempts.map((a) => (
+                    <tr key={a.id}>
+                      <td><strong>{a.student.user.fullName || 'Student'}</strong></td>
+                      <td>#{a.attemptNumber}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                      <td>{a.autoScore ?? '—'}</td>
+                      <td>{a.manualScore ?? '—'}</td>
+                      <td>{a.score ?? '—'}/{a.maxPossibleScore ?? selected.maxMarks ?? 0}</td>
+                      <td>{a.isReleased ? 'Yes' : 'No'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary sa-btn-sm"
+                          onClick={() => {
+                            setReviewAttempt(a);
+                            setReviewScores({});
+                            setReviewFeedback(a.feedback ?? '');
+                            setReviewRelease(true);
+                          }}
+                        >
+                          Review
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
+      )}
+
+      {reviewAttempt && selected && (
+        <Modal title={`Review Attempt #${reviewAttempt.attemptNumber}: ${reviewAttempt.student.user.fullName || 'Student'}`} onClose={() => setReviewAttempt(null)}>
+          <form onSubmit={(e) => void submitAttemptReview(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {selected.quizQuestions
+              .filter((q) => q.questionType === 'SHORT_ANSWER' || q.questionType === 'LONG_ANSWER')
+              .map((q) => (
+                <div key={q.id} style={{ padding: 10, borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{q.questionText} (max {q.marks})</div>
+                  <div style={{ fontSize: '0.8rem', margin: '6px 0', color: '#BFD2D5' }}>
+                    Student answer: {String(reviewAttempt.answers[q.id] ?? '—')}
+                  </div>
+                  <input
+                    className="sa-input"
+                    type="number"
+                    min="0"
+                    max={q.marks}
+                    step="0.5"
+                    placeholder={`Marks (0–${q.marks})`}
+                    value={reviewScores[q.id] ?? ''}
+                    onChange={(e) => setReviewScores((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  />
+                </div>
+              ))}
+            <div className="sa-field"><label>Overall Feedback</label><textarea className="sa-textarea" value={reviewFeedback} onChange={(e) => setReviewFeedback(e.target.value)} /></div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="checkbox" checked={reviewRelease} onChange={(e) => setReviewRelease(e.target.checked)} />
+              Release result to student immediately
+            </label>
+            <button type="submit" className="btn btn-primary sa-btn-sm">Save Grade</button>
+          </form>
+        </Modal>
       )}
 
       {createOpen && (
@@ -361,6 +476,13 @@ export function QuizManagerView({
                   <option value="AFTER_CLOSE">After Close</option>
                 </select>
               </div>
+            </div>
+            <div className="sa-field">
+              <label>Initial Status</label>
+              <select className="sa-input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                <option value="DRAFT">Save Draft (add questions first)</option>
+                <option value="PUBLISHED">Publish Now</option>
+              </select>
             </div>
             <button type="submit" className="btn btn-primary sa-btn-sm">Create Quiz</button>
           </form>

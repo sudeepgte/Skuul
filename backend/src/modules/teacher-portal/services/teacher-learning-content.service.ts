@@ -60,8 +60,10 @@ export class TeacherLearningContentService {
       dto.subject,
     );
 
-    if (!dto.attachmentFileId && !dto.materialUrl?.trim()) {
-      throw new BadRequestException('Provide either an uploaded file or an external learning URL');
+    if (!dto.attachmentFileId && !dto.materialUrl?.trim() && !dto.instructions?.trim()) {
+      throw new BadRequestException(
+        'Provide either an uploaded file, an external learning URL, or notes/instructions content',
+      );
     }
 
     const status = dto.status ?? LearningActivityStatus.PUBLISHED;
@@ -82,6 +84,7 @@ export class TeacherLearningContentService {
         teacherId: teacher.id,
         title: dto.title.trim(),
         description: dto.description?.trim() || null,
+        instructions: dto.instructions?.trim() || null,
         activityType: LearningActivityType.MATERIAL,
         subject: dto.subject.trim(),
         topic: dto.topic?.trim() || null,
@@ -161,6 +164,25 @@ export class TeacherLearningContentService {
         ...(becomingPublished ? { publishedAt: new Date() } : {}),
       },
     });
+
+    if (becomingPublished) {
+      const recipients = await this.scope.getAssignedStudentUserIdsForTarget(
+        teacher.schoolId,
+        updated.targetClass,
+        updated.targetSection,
+      );
+      await this.notifications.createMany(
+        recipients.map((recipientId) => ({
+          schoolId: teacher.schoolId,
+          recipientId,
+          type: 'LEARNING_CONTENT_PUBLISHED',
+          title: `New ${updated.subject} Learning Material`,
+          message: `"${updated.title}" has been shared for Class ${updated.targetClass}${updated.targetSection ? '-' + updated.targetSection : ''}.`,
+          entityType: 'LearningActivity',
+          entityId: updated.id,
+        })),
+      );
+    }
 
     await this.audit.log({
       schoolId: teacher.schoolId,

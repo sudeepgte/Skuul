@@ -502,33 +502,179 @@ export class TeachersService {
     return { assignments };
   }
 
+  async getAssignmentOptions(schoolId: string) {
+    const [approvedTeachers, academicYears, studentClasses, existingAssignments, refStudents, platformSubjects] =
+      await Promise.all([
+        this.prisma.teacherProfile.findMany({
+          where: { schoolId, status: TeacherStatus.APPROVED, isActiveInSchool: true },
+          select: {
+            id: true,
+            subject: true,
+            department: true,
+            employeeId: true,
+            user: { select: { fullName: true, email: true } },
+          },
+          orderBy: { user: { fullName: 'asc' } },
+        }),
+        this.prisma.academicYear.findMany({
+          where: { schoolId, isArchived: false },
+          orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
+          select: { id: true, name: true, isCurrent: true },
+        }),
+        this.prisma.studentProfile.findMany({
+          where: { schoolId, studentClass: { not: null } },
+          select: { studentClass: true, section: true },
+          distinct: ['studentClass', 'section'],
+        }),
+        this.prisma.teacherSchoolAssignment.findMany({
+          where: { schoolId },
+          select: { className: true, section: true, subject: true },
+        }),
+        this.prisma.schoolReferenceStudent.findMany({
+          where: { schoolId, studentClass: { not: null } },
+          select: { studentClass: true, section: true },
+          distinct: ['studentClass', 'section'],
+        }),
+        this.prisma.learningSubject.findMany({
+          where: { isActive: true },
+          select: { name: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]);
+
+    const sectionsByClass: Record<string, Set<string>> = {};
+    const addClassSection = (cls: string | null | undefined, sec: string | null | undefined) => {
+      const c = cls?.trim();
+      if (!c) return;
+      if (!sectionsByClass[c]) sectionsByClass[c] = new Set<string>();
+      const s = sec?.trim();
+      if (s) sectionsByClass[c].add(s);
+    };
+
+    for (const row of studentClasses) addClassSection(row.studentClass, row.section);
+    for (const row of refStudents) addClassSection(row.studentClass, row.section);
+    for (const row of existingAssignments) addClassSection(row.className, row.section);
+
+    const subjectSet = new Set<string>();
+    for (const s of platformSubjects) if (s.name.trim()) subjectSet.add(s.name.trim());
+    for (const a of existingAssignments) if (a.subject.trim()) subjectSet.add(a.subject.trim());
+    for (const t of approvedTeachers) if (t.subject?.trim()) subjectSet.add(t.subject.trim());
+
+    return {
+      teachers: approvedTeachers,
+      academicYears,
+      classes: Object.keys(sectionsByClass).sort(),
+      sectionsByClass: Object.fromEntries(
+        Object.entries(sectionsByClass).map(([k, v]) => [k, Array.from(v).sort()]),
+      ),
+      subjects: Array.from(subjectSet).sort(),
+    };
+  }
+
+  async getAssignmentHistory(schoolId: string, teacherId?: string) {
+    const [logs, inactiveAssignments] = await Promise.all([
+      this.prisma.schoolAuditLog.findMany({
+        where: { schoolId, entityType: 'TeacherSchoolAssignment' },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.teacherSchoolAssignment.findMany({
+        where: { schoolId, isActive: false, ...(teacherId ? { teacherId } : {}) },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          teacher: { include: { user: { select: { fullName: true, email: true } } } },
+          academicYear: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+    return { logs, inactiveAssignments };
+  }
+
   async createAssignment(school: School, actor: AuthenticatedUser, dto: TeacherAssignmentDto) {
     if (!dto.teacherId) {
       throw new BadRequestException('teacherId is required');
     }
     const teacher = await this.prisma.teacherProfile.findFirst({
-      where: { id: dto.teacherId, schoolId: school.id },
+      where: {
+        id: dto.teacherId,
+        schoolId: school.id,
+        status: TeacherStatus.APPROVED,
+        isActiveInSchool: true,
+      },
       include: { user: { select: { id: true, email: true } } },
     });
     if (!teacher) {
-      throw new NotFoundException('Teacher not found in your school');
+      throw new NotFoundException('Approved active teacher not found in your school');
     }
 
-    const created = await this.prisma.teacherSchoolAssignment.create({
-      data: {
-        schoolId: school.id,
-        teacherId: dto.teacherId,
-        academicYearId: dto.academicYearId ?? null,
-        className: dto.className.trim(),
-        section: dto.section?.trim() || null,
-        subject: dto.subject.trim(),
-        roleLabel: dto.roleLabel?.trim() || 'SUBJECT_TEACHER',
-      },
-      include: {
-        teacher: { include: { user: { select: { fullName: true, email: true } } } },
-        academicYear: { select: { id: true, name: true } },
-      },
-    });
+    if (dto.academicYearId) {
+      const ay = await this.prisma.academicYear.findFirst({
+        where: { id: dto.academicYearId, schoolId: school.id },
+        select: { id: true },
+      });
+      if (!ay) {
+        throw new BadRequestException('Academic year not found in your school');
+      }
+    }
+
+    const subjectList = Array.from(
+      new Set(
+        [...(dto.subjects ?? []), ...(dto.subject ? [dto.subject] : [])]
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    );
+    if (subjectList.length === 0) {
+      throw new BadRequestException('At least one subject is required');
+    }
+
+    const className = dto.className.trim();
+    const section = dto.section?.trim() || null;
+
+    // Prevent duplicate active assignments for this teacher/class/section/subject/year.
+    for (const subj of subjectList) {
+      const dup = await this.prisma.teacherSchoolAssignment.findFirst({
+        where: {
+          schoolId: school.id,
+          teacherId: dto.teacherId,
+          className: { equals: className, mode: 'insensitive' },
+          section: section ? { equals: section, mode: 'insensitive' } : null,
+          subject: { equals: subj, mode: 'insensitive' },
+          academicYearId: dto.academicYearId ?? null,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw new BadRequestException(
+          `Active assignment already exists for ${className}${section ? '-' + section : ''} (${subj})`,
+        );
+      }
+    }
+
+    const createdList = await this.prisma.$transaction(
+      subjectList.map((subj) =>
+        this.prisma.teacherSchoolAssignment.create({
+          data: {
+            schoolId: school.id,
+            teacherId: dto.teacherId!,
+            academicYearId: dto.academicYearId ?? null,
+            className,
+            section,
+            subject: subj,
+            roleLabel: dto.roleLabel?.trim() || 'SUBJECT_TEACHER',
+          },
+          include: {
+            teacher: { include: { user: { select: { fullName: true, email: true } } } },
+            academicYear: { select: { id: true, name: true } },
+          },
+        }),
+      ),
+    );
+
+    const primary = createdList[0];
+    const assignmentLabel = `${className}${section ? `-${section}` : ''} (${subjectList.join(', ')})`;
+    const teacherDisplay = primary.teacher.user.fullName?.trim() || teacher.user.email;
 
     await this.audit.log({
       schoolId: school.id,
@@ -537,12 +683,9 @@ export class TeachersService {
       actorRole: actor.role,
       action: 'TEACHER_ASSIGNMENT_CREATED',
       entityType: 'TeacherSchoolAssignment',
-      entityId: created.id,
-      summary: `Assigned ${teacher.user.email} to ${dto.className}${dto.section ? '-' + dto.section : ''} (${dto.subject})`,
+      entityId: primary.id,
+      summary: `Assigned ${teacher.user.email} to ${assignmentLabel}`,
     });
-
-    const assignmentLabel = `${dto.className.trim()}${dto.section?.trim() ? `-${dto.section.trim()}` : ''} (${dto.subject.trim()})`;
-    const teacherDisplay = created.teacher.user.fullName?.trim() || teacher.user.email;
 
     await Promise.allSettled([
       this.notifications.create({
@@ -552,11 +695,11 @@ export class TeachersService {
         title: 'New Class & Subject Assigned',
         message: `You have been assigned to ${assignmentLabel} at ${school.name}.`,
         entityType: 'TeacherSchoolAssignment',
-        entityId: created.id,
+        entityId: primary.id,
         actionUrl: '/teacher/classes',
       }),
       this.inbox.create({
-        idempotencyKey: `teacher-assign-inbox:${created.id}`,
+        idempotencyKey: `teacher-assign-inbox:${primary.id}`,
         schoolId: school.id,
         recipientId: teacher.userId,
         senderId: actor.id,
@@ -568,10 +711,10 @@ export class TeachersService {
         actionLabel: 'View My Classes',
         actionTarget: 'classes',
         relatedEntityType: 'TeacherSchoolAssignment',
-        relatedEntityId: created.id,
+        relatedEntityId: primary.id,
       }),
       this.emailService.queueAndSend({
-        idempotencyKey: `teacher-assign-email:${created.id}`,
+        idempotencyKey: `teacher-assign-email:${primary.id}`,
         recipientEmail: teacher.user.email,
         recipientUserId: teacher.userId,
         schoolId: school.id,
@@ -585,7 +728,45 @@ export class TeachersService {
       }),
     ]);
 
-    return created;
+    return createdList.length === 1 ? primary : { assignments: createdList, count: createdList.length };
+  }
+
+  async deactivateAssignment(school: School, actor: AuthenticatedUser, assignmentId: string) {
+    const existing = await this.prisma.teacherSchoolAssignment.findFirst({
+      where: { id: assignmentId, schoolId: school.id },
+      include: { teacher: { select: { userId: true } } },
+    });
+    if (!existing) {
+      throw new NotFoundException('Teacher assignment not found in your school');
+    }
+    const updated = await this.prisma.teacherSchoolAssignment.update({
+      where: { id: assignmentId },
+      data: { isActive: false },
+      include: {
+        teacher: { include: { user: { select: { fullName: true, email: true } } } },
+        academicYear: { select: { id: true, name: true } },
+      },
+    });
+    await this.audit.log({
+      schoolId: school.id,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'TEACHER_ASSIGNMENT_DEACTIVATED',
+      entityType: 'TeacherSchoolAssignment',
+      entityId: assignmentId,
+      summary: `Deactivated assignment ${existing.className}${existing.section ? '-' + existing.section : ''} (${existing.subject})`,
+    });
+    await this.notifications.create({
+      schoolId: school.id,
+      recipientId: existing.teacher.userId,
+      type: 'CLASS_UNASSIGNED',
+      title: 'Class Assignment Updated',
+      message: `Your assignment to ${existing.className}${existing.section ? '-' + existing.section : ''} (${existing.subject}) has been deactivated by School Admin.`,
+      entityType: 'TeacherSchoolAssignment',
+      entityId: assignmentId,
+    });
+    return updated;
   }
 
   async updateAssignment(
@@ -601,15 +782,57 @@ export class TeachersService {
       throw new NotFoundException('Teacher assignment not found in your school');
     }
 
+    if (dto.academicYearId) {
+      const ay = await this.prisma.academicYear.findFirst({
+        where: { id: dto.academicYearId, schoolId: school.id },
+        select: { id: true },
+      });
+      if (!ay) {
+        throw new BadRequestException('Academic year not found in your school');
+      }
+    }
+
+    const nextClassName = dto.className !== undefined ? dto.className.trim() : existing.className;
+    const nextSection = dto.section !== undefined ? dto.section?.trim() || null : existing.section;
+    const nextSubject = dto.subject !== undefined ? dto.subject.trim() : existing.subject;
+    const nextAcademicYearId =
+      dto.academicYearId !== undefined ? dto.academicYearId || null : existing.academicYearId;
+    const nextIsActive = dto.isActive !== undefined ? dto.isActive : existing.isActive;
+
+    if (nextIsActive) {
+      const dup = await this.prisma.teacherSchoolAssignment.findFirst({
+        where: {
+          id: { not: assignmentId },
+          schoolId: school.id,
+          teacherId: existing.teacherId,
+          className: { equals: nextClassName, mode: 'insensitive' },
+          section: nextSection ? { equals: nextSection, mode: 'insensitive' } : null,
+          subject: { equals: nextSubject, mode: 'insensitive' },
+          academicYearId: nextAcademicYearId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw new BadRequestException(
+          `Active assignment already exists for ${nextClassName}${nextSection ? '-' + nextSection : ''} (${nextSubject})`,
+        );
+      }
+    }
+
     const updated = await this.prisma.teacherSchoolAssignment.update({
       where: { id: assignmentId },
       data: {
-        ...(dto.academicYearId !== undefined ? { academicYearId: dto.academicYearId } : {}),
-        ...(dto.className !== undefined ? { className: dto.className.trim() } : {}),
-        ...(dto.section !== undefined ? { section: dto.section?.trim() || null } : {}),
-        ...(dto.subject !== undefined ? { subject: dto.subject.trim() } : {}),
+        ...(dto.academicYearId !== undefined ? { academicYearId: dto.academicYearId || null } : {}),
+        ...(dto.className !== undefined ? { className: nextClassName } : {}),
+        ...(dto.section !== undefined ? { section: nextSection } : {}),
+        ...(dto.subject !== undefined ? { subject: nextSubject } : {}),
         ...(dto.roleLabel !== undefined ? { roleLabel: dto.roleLabel.trim() } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+      include: {
+        teacher: { include: { user: { select: { fullName: true, email: true } } } },
+        academicYear: { select: { id: true, name: true } },
       },
     });
 
@@ -621,7 +844,7 @@ export class TeachersService {
       action: 'TEACHER_ASSIGNMENT_UPDATED',
       entityType: 'TeacherSchoolAssignment',
       entityId: assignmentId,
-      summary: `Updated teacher assignment ${updated.className} (${updated.subject})`,
+      summary: `Updated teacher assignment ${updated.className}${updated.section ? '-' + updated.section : ''} (${updated.subject})`,
     });
 
     return updated;

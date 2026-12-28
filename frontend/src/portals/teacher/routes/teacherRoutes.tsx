@@ -4,6 +4,7 @@ import { TeacherLayout, type TeacherLayoutProps } from '../layout/TeacherLayout'
 import { TeacherNotFoundPage } from '../modules/_shared/TeacherNotFoundPage';
 
 const DashboardPage = lazy(() => import('../modules/dashboard/DashboardPage'));
+const MyProfilePage = lazy(() => import('../modules/my-profile/MyProfilePage'));
 const ClassesRoutes = lazy(() => import('../modules/classes/routes'));
 const StudentsRoutes = lazy(() => import('../modules/students/routes'));
 const AnnouncementsPage = lazy(() => import('../modules/announcements/AnnouncementsPage'));
@@ -31,6 +32,7 @@ export function TeacherRoutes(props: TeacherLayoutProps) {
       <Route path="/teacher" element={<TeacherLayout {...props} />}>
         <Route index element={<Navigate to="/teacher/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="my-profile" element={<MyProfilePage />} />
         <Route path="classes/*" element={<ClassesRoutes />} />
         <Route path="students/*" element={<StudentsRoutes />} />
         <Route path="announcements" element={<AnnouncementsPage />} />
