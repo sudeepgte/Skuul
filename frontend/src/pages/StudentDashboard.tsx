@@ -45,13 +45,31 @@ const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = 
   { key: 'settings', label: 'Settings', subtitle: 'Privacy, notifications, password and sessions' },
 ];
 
+function sectionFromPath(pathname: string): StudentSection {
+  if (pathname === '/student/my-profile') return 'profile';
+  const match = pathname.match(/^\/student\/([a-z-]+)$/);
+  if (match) {
+    const candidate = match[1] as StudentSection;
+    if (STUDENT_NAV.some((item) => item.key === candidate)) {
+      return candidate;
+    }
+  }
+  return 'home';
+}
+
+function pathFromSection(section: StudentSection): string {
+  if (section === 'home') return '/student';
+  if (section === 'profile') return '/student/my-profile';
+  return `/student/${section}`;
+}
+
 export function StudentDashboard({
   accessToken,
   studentEmail,
   school,
   onSignOut,
 }: StudentDashboardProps) {
-  const [section, setSection] = useState<StudentSection>('home');
+  const [section, setSection] = useState<StudentSection>(() => sectionFromPath(window.location.pathname));
   const [selectedExpType, setSelectedExpType] = useState<string>('CLASSMATE_MYSTERY');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
@@ -121,8 +139,20 @@ export function StudentDashboard({
 
   const active = STUDENT_NAV.find((n) => n.key === section) ?? STUDENT_NAV[0];
 
+  useEffect(() => {
+    const onPopState = () => {
+      setSection(sectionFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   function selectSection(next: StudentSection) {
     setSection(next);
+    const targetPath = pathFromSection(next);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }

@@ -21,10 +21,10 @@ type Page = 'home' | 'signin' | 'register' | 'public-passport' | 'super-admin' |
 function getInitialPage(): Page {
   const path = window.location.pathname;
   if (path.startsWith('/passport/')) return 'public-passport';
-  if (path === '/super-admin') return 'super-admin';
+  if (path === '/super-admin' || path.startsWith('/super-admin/')) return 'super-admin';
   if (path === '/school-admin') return 'school-admin';
   if (path === '/teacher') return 'teacher';
-  if (path === '/student') return 'student';
+  if (path === '/student' || path.startsWith('/student/')) return 'student';
   if (path === '/register') return 'register';
   if (path === '/login') return 'signin';
   return 'home';

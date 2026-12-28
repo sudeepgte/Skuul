@@ -62,12 +62,30 @@ interface GlobalSearchResult {
   transactions: { id: string; transactionRef: string; status: string }[];
 }
 
+function sectionFromPath(pathname: string): SuperAdminSection {
+  if (pathname === '/super-admin/school-management') return 'schools';
+  const match = pathname.match(/^\/super-admin\/([a-z0-9-]+)$/);
+  if (match) {
+    const candidate = match[1] as SuperAdminSection;
+    if (SUPER_ADMIN_NAV_GROUPS.some((g) => g.items.some((item) => item.key === candidate))) {
+      return candidate;
+    }
+  }
+  return 'dashboard';
+}
+
+function pathFromSection(section: SuperAdminSection): string {
+  if (section === 'dashboard') return '/super-admin';
+  if (section === 'schools') return '/super-admin/school-management';
+  return `/super-admin/${section}`;
+}
+
 export function SuperAdminDashboard({
   accessToken,
   adminEmail,
   onSignOut,
 }: SuperAdminDashboardProps) {
-  const [section, setSection] = useState<SuperAdminSection>('dashboard');
+  const [section, setSection] = useState<SuperAdminSection>(() => sectionFromPath(window.location.pathname));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [navFilter, setNavFilter] = useState('');
@@ -116,8 +134,20 @@ export function SuperAdminDashboard({
 
   const activeItem = ALL_NAV_ITEMS.find((i) => i.key === section) ?? ALL_NAV_ITEMS[0];
 
+  useEffect(() => {
+    const onPopState = () => {
+      setSection(sectionFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   function selectSection(next: SuperAdminSection) {
     setSection(next);
+    const targetPath = pathFromSection(next);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
     setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
