@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiDownload, apiRequest } from '../api';
 import { EmptyState, StatusBadge, formatDate } from '../components/ui';
-import type { AuditLogItem } from '../types';
 
 interface ProfileResponse {
   school: {
@@ -40,7 +39,6 @@ interface ProfileResponse {
     reviewerRemarks: string | null;
     createdAt: string;
   }[];
-  history: AuditLogItem[];
 }
 
 export function SchoolProfileView({
@@ -110,12 +108,26 @@ export function SchoolProfileView({
       }
     }
 
-    // Quick client-side guard for clearer inline feedback while keeping backend authoritative.
+    // Client-side validation for all profile fields.
     const localErrors: Record<string, string> = {};
     if (payload.establishedYear !== null && typeof payload.establishedYear === 'number') {
       const maxYear = new Date().getFullYear() + 1;
       if (!Number.isInteger(payload.establishedYear) || payload.establishedYear < 1800 || payload.establishedYear > maxYear) {
         localErrors.establishedYear = `Enter a valid year between 1800 and ${maxYear}.`;
+      }
+    }
+    if (typeof payload.website === 'string') {
+      if (payload.website.length > 255) {
+        localErrors.website = 'Website must be 255 characters or fewer.';
+      } else {
+        try {
+          const url = new URL(payload.website);
+          if (!url.hostname.includes('.')) {
+            localErrors.website = 'Enter a valid website URL (e.g. https://school.edu).';
+          }
+        } catch {
+          localErrors.website = 'Enter a valid website URL (e.g. https://school.edu).';
+        }
       }
     }
     const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -124,6 +136,40 @@ export function SchoolProfileView({
     }
     if (typeof payload.principalEmail === 'string' && !emailRe.test(payload.principalEmail)) {
       localErrors.principalEmail = 'Enter a valid principal email address.';
+    }
+    const phoneRe = /^[+\d\s()-]{7,40}$/;
+    const phoneFields: [string, string][] = [
+      ['contactNumber', 'Official Phone'],
+      ['alternatePhone', 'Alternate Phone'],
+      ['principalPhone', 'Principal Phone'],
+    ];
+    for (const [key, label] of phoneFields) {
+      const val = payload[key];
+      if (typeof val === 'string') {
+        const digits = val.replace(/\D/g, '');
+        if (val.length > 40 || !phoneRe.test(val) || digits.length < 7 || digits.length > 12) {
+          localErrors[key] = `Enter a valid ${label.toLowerCase()} (7–12 digits).`;
+        }
+      }
+    }
+    if (typeof payload.pinCode === 'string' && !/^[A-Za-z0-9\s-]{4,20}$/.test(payload.pinCode)) {
+      localErrors.pinCode = 'PIN Code must be 4–20 alphanumeric characters.';
+    }
+    const maxLenFields: [string, string, number][] = [
+      ['contactPerson', 'Contact Person', 150],
+      ['principalName', 'Principal Name', 150],
+      ['addressLine1', 'Address Line 1', 200],
+      ['addressLine2', 'Address Line 2', 200],
+      ['city', 'City', 100],
+      ['state', 'State', 100],
+      ['country', 'Country', 100],
+      ['description', 'School Description', 2000],
+    ];
+    for (const [key, label, max] of maxLenFields) {
+      const val = payload[key];
+      if (typeof val === 'string' && val.length > max) {
+        localErrors[key] = `${label} must be ${max} characters or fewer.`;
+      }
     }
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
@@ -280,7 +326,16 @@ export function SchoolProfileView({
               value={form.description ?? ''}
               aria-invalid={Boolean(fieldErrors.description)}
               style={fieldErrors.description ? { borderColor: '#DA7B93' } : undefined}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, description: e.target.value }));
+                if (fieldErrors.description) {
+                  setFieldErrors((fe) => {
+                    const copy = { ...fe };
+                    delete copy.description;
+                    return copy;
+                  });
+                }
+              }}
             />
             {fieldErrors.description && (
               <span style={{ fontSize: '0.73rem', color: '#F2A3B7', marginTop: 2 }}>
@@ -422,38 +477,6 @@ export function SchoolProfileView({
             </div>
           )}
         </div>
-      </div>
-
-      <div className="sa-panel">
-        <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>
-          Profile Change History
-        </h3>
-        {data.history.length === 0 ? (
-          <EmptyState title="No history yet" description="Profile modifications will appear here." />
-        ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Summary</th>
-                  <th>By</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.history.map((h) => (
-                  <tr key={h.id}>
-                    <td className="mono">{h.action}</td>
-                    <td>{h.summary}</td>
-                    <td>{h.actorEmail}</td>
-                    <td>{new Date(h.createdAt).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
     </>
   );

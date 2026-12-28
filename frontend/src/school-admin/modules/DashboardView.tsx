@@ -378,48 +378,6 @@ export function DashboardView({
           )}
         </div>
       </div>
-
-      <div className="sa-panel">
-        <div className="sa-panel-head">
-          <h3 className="sa-panel-title">Recent Activities (Live Audit Log)</h3>
-          <button
-            type="button"
-            className="btn btn-secondary sa-btn-sm"
-            onClick={() => onNavigate('settings')}
-          >
-            Full Audit Log
-          </button>
-        </div>
-        {data.recentActivities.length === 0 ? (
-          <EmptyState
-            title="No recorded activities yet"
-            description="Approvals, profile updates, club actions, and announcements will appear here automatically."
-          />
-        ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Summary</th>
-                  <th>Actor</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.recentActivities.map((log) => (
-                  <tr key={log.id}>
-                    <td className="mono">{log.action}</td>
-                    <td>{log.summary}</td>
-                    <td>{log.actorEmail}</td>
-                    <td>{new Date(log.createdAt).toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
     </>
   );
 }

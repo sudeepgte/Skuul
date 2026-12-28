@@ -213,6 +213,8 @@ export function StudentProfileModal({
   const [submitting, setSubmitting] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [showRequestChanges, setShowRequestChanges] = useState(false);
+  const [requestChangesNote, setRequestChangesNote] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -261,6 +263,26 @@ export function StudentProfileModal({
     }
   }
 
+  async function handleRequestChanges(e: FormEvent) {
+    e.preventDefault();
+    if (submitting || !requestChangesNote.trim()) return;
+    try {
+      setSubmitting(true);
+      await apiRequest(`/students/${student.id}/status`, accessToken, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'NEEDS_INFO', infoRequestNote: requestChangesNote.trim() }),
+      });
+      setShowRequestChanges(false);
+      setRequestChangesNote('');
+      onNotify('Change request sent to student via notification', 'success');
+      await Promise.all([load(), onChanged()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to send change request', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleReject(e: FormEvent) {
     e.preventDefault();
     if (submitting || !rejectReason.trim()) return;
@@ -276,6 +298,26 @@ export function StudentProfileModal({
       await Promise.all([load(), onChanged()]);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Rejection failed', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRequestChanges(e: FormEvent) {
+    e.preventDefault();
+    if (submitting || !requestChangesNote.trim()) return;
+    try {
+      setSubmitting(true);
+      await apiRequest(`/students/${student.id}/status`, accessToken, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'NEEDS_INFO', infoRequestNote: requestChangesNote.trim() }),
+      });
+      setShowRequestChanges(false);
+      setRequestChangesNote('');
+      onNotify('Change request sent to student via notification', 'success');
+      await Promise.all([load(), onChanged()]);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to send change request', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -505,11 +547,6 @@ export function StudentProfileModal({
                       <Field label="Date of Birth" value={data.dateOfBirth ? fmtDate(data.dateOfBirth) : null} />
                       <Field label="Email Address" value={data.user.email} />
                       <Field label="Mobile Number" value={data.mobileNumber ?? data.user.mobileNumber} />
-                      <Field label="City / Address" value={data.city} />
-                      <Field label="Username" value={data.username} />
-                      <Field label="Bio" value={data.bio} wide />
-                      <Field label="Account Created" value={fmtDateTime(data.user.createdAt)} />
-                      <Field label="Last Login" value={data.lastLoginAt ? fmtDateTime(data.lastLoginAt) : null} fallback="Never signed in" />
                     </div>
                   </section>
                 </div>
@@ -523,58 +560,14 @@ export function StudentProfileModal({
                       <Badge label={data.isActiveInSchool ? 'ACTIVE' : 'INACTIVE'} />
                     </div>
                     <div className="sam-fields">
-                      <Field label="School Name" value={data.school?.name} wide />
-                      <Field label="Admission Number" value={data.admissionNumber ?? data.studentId} />
+                      <Field label="School Name" value={data.school?.name} />
                       <Field label="School Code" value={data.school?.code} />
+                      <Field label="Admission Number" value={data.admissionNumber} />
+                      <Field label="Student ID" value={data.studentId} />
                       <Field label="Class" value={data.studentClass ? (/^(class|grade)\b/i.test(data.studentClass) ? data.studentClass : `Class ${data.studentClass}`) : null} />
                       <Field label="Section" value={data.section} />
                       <Field label="Academic Year" value={data.academicYear} />
-                      <Field label="Board" value={data.school?.board} />
-                      <Field label="Enrollment Date" value={fmtDate(data.createdAt)} />
-                      <Field label="Student Status" value={data.status.replace(/_/g, ' ')} />
                     </div>
-                  </section>
-
-                  <section className="sam-card">
-                    <div className="sam-card-head">
-                      <h3 className="sam-card-title">Clubs ({data.clubMemberships.length})</h3>
-                    </div>
-                    {data.clubMemberships.length === 0 ? (
-                      <div className="sam-empty">No club memberships recorded yet.</div>
-                    ) : (
-                      <div className="sam-list">
-                        {data.clubMemberships.map((m) => (
-                          <div key={m.id} className="sam-list-row">
-                            <div>
-                              <div style={{ fontWeight: 700 }}>{m.club.name}</div>
-                              <div style={{ fontSize: '0.73rem', color: '#9cb7ba' }}>{m.club.category}</div>
-                            </div>
-                            <Badge label={m.status} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="sam-card">
-                    <div className="sam-card-head">
-                      <h3 className="sam-card-title">Achievements ({data.achievements.length})</h3>
-                    </div>
-                    {data.achievements.length === 0 ? (
-                      <div className="sam-empty">No achievements submitted yet.</div>
-                    ) : (
-                      <div className="sam-list">
-                        {data.achievements.map((a) => (
-                          <div key={a.id} className="sam-list-row">
-                            <div>
-                              <div style={{ fontWeight: 700 }}>{a.title}</div>
-                              <div style={{ fontSize: '0.73rem', color: '#9cb7ba' }}>{a.category} · {fmtDate(a.achievementDate)}</div>
-                            </div>
-                            <Badge label={a.status} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </section>
                 </div>
               )}
@@ -587,12 +580,8 @@ export function StudentProfileModal({
                       <Badge label={effectiveConsentStatus} />
                     </div>
                     <div className="sam-fields">
-                      <Field label="Guardian Name" value={data.parentName ?? primaryConsent?.parentName} />
-                      <Field label="Relationship" value={null} fallback="Not provided" />
-                      <Field label="Guardian Email" value={guardianEmail} />
-                      <Field label="Contact Number" value={guardianPhone} />
-                      <Field label="Primary Guardian" value={data.parentName || primaryConsent?.parentName ? 'Recorded during registration' : null} fallback="Not provided" />
-                      <Field label="Linked Student" value={`${displayName} (${formatClassLabel(data.studentClass, data.section)})`} />
+                      <Field label="Parent/Guardian Name" value={data.parentName ?? primaryConsent?.parentName} />
+                      <Field label="Parent/Guardian Contact" value={guardianContact} />
                     </div>
                   </section>
                 </div>
@@ -678,18 +667,48 @@ export function StudentProfileModal({
         </div>
 
         {/* Footer Actions */}
+        {showRequestChanges && (
+          <form onSubmit={(e) => void handleRequestChanges(e)} style={{ padding: '12px 24px', borderTop: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <input
+                className="sa-input"
+                style={{ flex: 1 }}
+                placeholder="Describe the changes the student needs to make and resubmit..."
+                value={requestChangesNote}
+                onChange={(e) => setRequestChangesNote(e.target.value)}
+                required
+              />
+              <button type="submit" className="sam-btn sam-btn-teal" disabled={submitting || !requestChangesNote.trim()}>
+                {submitting ? 'Sending...' : 'Send Request'}
+              </button>
+              <button
+                type="button"
+                className="sam-btn"
+                onClick={() => {
+                  setShowRequestChanges(false);
+                  setRequestChangesNote('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
         <footer className="sam-footer">
           <div className="sam-footer-left">
-            <button
-              type="button"
-              className="sam-btn"
-              onClick={() => {
-                onClose();
-                onEditAcademic(student);
-              }}
-            >
-              Edit Academic Details
-            </button>
+            {!showRequestChanges && (
+              <button
+                type="button"
+                className="sam-btn"
+                disabled={submitting}
+                onClick={() => {
+                  setShowReject(false);
+                  setShowRequestChanges(true);
+                }}
+              >
+                Request Changes
+              </button>
+            )}
           </div>
           <div className="sam-footer-right">
             {currentStatus === 'PENDING' && !showReject && (
