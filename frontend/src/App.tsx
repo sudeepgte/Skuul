@@ -48,6 +48,54 @@ function roleToPage(role: string, email: string): Page {
   return 'student';
 }
 
+let inFlightRestore: Promise<AuthSession | null> | null = null;
+
+function restoreSessionOnce(): Promise<AuthSession | null> {
+  if (!inFlightRestore) {
+    inFlightRestore = (async () => {
+      try {
+        const refreshRes = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (!refreshRes.ok) return null;
+        const refreshJson = (await refreshRes.json()) as { data?: { accessToken?: string } };
+        const accessToken = refreshJson.data?.accessToken;
+        if (!accessToken) return null;
+
+        const meRes = await fetch('/api/v1/auth/me', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          credentials: 'include',
+        });
+        if (!meRes.ok) return null;
+        const meJson = (await meRes.json()) as {
+          data?: {
+            id: string;
+            email: string;
+            status: string;
+            role: string;
+            school?: AuthSession['school'];
+          };
+        };
+        if (!meJson.data) return null;
+        return {
+          accessToken,
+          user: {
+            id: meJson.data.id,
+            email: meJson.data.email,
+            status: meJson.data.status,
+            role: meJson.data.role,
+          },
+          school: meJson.data.school ?? null,
+        };
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return inFlightRestore;
+}
+
 function App() {
   const [page, setPage] = useState<Page>(getInitialPage);
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -73,52 +121,19 @@ function App() {
     let cancelled = false;
     (async () => {
       try {
-        const refreshRes = await fetch('/api/v1/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (!refreshRes.ok) {
-          if (!cancelled && ['super-admin', 'school-admin', 'teacher', 'student'].includes(getInitialPage())) {
+        const restored = await restoreSessionOnce();
+        if (cancelled) return;
+        if (!restored) {
+          if (['super-admin', 'school-admin', 'teacher', 'student'].includes(getInitialPage())) {
             navigate('signin');
           }
           return;
         }
-        const refreshJson = (await refreshRes.json()) as { data?: { accessToken?: string } };
-        const accessToken = refreshJson.data?.accessToken;
-        if (!accessToken) return;
-
-        const meRes = await fetch('/api/v1/auth/me', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          credentials: 'include',
-        });
-        if (!meRes.ok) return;
-        const meJson = (await meRes.json()) as {
-          data?: {
-            id: string;
-            email: string;
-            status: string;
-            role: string;
-            school?: AuthSession['school'];
-          };
-        };
-        if (cancelled || !meJson.data) return;
-        const restored: AuthSession = {
-          accessToken,
-          user: {
-            id: meJson.data.id,
-            email: meJson.data.email,
-            status: meJson.data.status,
-            role: meJson.data.role,
-          },
-          school: meJson.data.school ?? null,
-        };
         setSession(restored);
         const current = getInitialPage();
         if (['super-admin', 'school-admin', 'teacher', 'student'].includes(current)) {
           setPage(roleToPage(restored.user.role, restored.user.email));
         }
-      } catch {
-        // leave user on home/login cleanly
       } finally {
         if (!cancelled) setRestoring(false);
       }
