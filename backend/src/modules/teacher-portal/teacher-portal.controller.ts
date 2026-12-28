@@ -37,6 +37,7 @@ import {
   QuizQuestionInputDto,
   RecommendStudentCompetitionDto,
   RecordClubAttendanceDto,
+  RequestOfficialProfileUpdateDto,
   ReviewAchievementDto,
   ReviewQuizAttemptDto,
   ReviewSkillDto,
@@ -44,6 +45,7 @@ import {
   UpdateLearningContentDto,
   UpdateQuizDto,
   UpdateTeacherAnnouncementDto,
+  UpdateTeacherProfileDto,
   UpdateTeacherSettingsDto,
 } from './dto/teacher-portal.dto';
 import { TeacherAchievementsService } from './services/teacher-achievements.service';
@@ -654,7 +656,35 @@ export class TeacherPortalController {
     return this.inboxService.delete(teacher.userId, id);
   }
 
-  // ---- 13. Settings ----
+  // ---- 13. My Profile & Settings ----
+  @Get('profile')
+  @ApiOperation({ summary: 'Get logged-in teacher My Profile details, assignments, and documents' })
+  async getMyProfile(@CurrentTeacher() teacher: TeacherContext) {
+    return this.settingsService.getMyProfile(teacher);
+  }
+
+  @Patch('profile')
+  @ApiOperation({ summary: 'Update permitted personal profile fields for logged-in teacher' })
+  async updateMyProfile(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateTeacherProfileDto,
+  ) {
+    return this.settingsService.updateMyProfile(teacher, user, dto);
+  }
+
+  @Post('profile/update-request')
+  @ApiOperation({
+    summary: 'Request School Admin approval to update official teacher profile information',
+  })
+  async requestOfficialProfileUpdate(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: RequestOfficialProfileUpdateDto,
+  ) {
+    return this.settingsService.requestOfficialProfileUpdate(teacher, user, dto);
+  }
+
   @Get('settings')
   async getSettings(@CurrentTeacher() teacher: TeacherContext) {
     return this.settingsService.getSettings(teacher);

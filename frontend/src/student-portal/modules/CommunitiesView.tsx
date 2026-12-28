@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { Modal, StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { ClubCoverImage } from '../../school-admin/components/ClubCoverImage';
 import './communities.css';
 
 interface CommunityItem {
   id: string;
   name: string;
   category: string;
+  logoFileId?: string | null;
   description: string | null;
   coordinatorName: string | null;
   eligibleClasses?: string[];
@@ -27,6 +29,7 @@ interface CommunityDetail {
   id: string;
   name: string;
   category: string;
+  logoFileId?: string | null;
   description: string | null;
   schoolName: string;
   coordinator: { name: string; department: string | null; subject: string | null } | null;
@@ -251,9 +254,19 @@ export function CommunitiesView({
             <section className="cm-hero">
               <div className="cm-hero-banner">
                 <div className="cm-hero-main">
-                  <div className="cm-logo" style={{ width: 64, height: 64, fontSize: '1.25rem' }}>
-                    {initialsOf(detail.name)}
-                  </div>
+                  {detail.logoFileId ? (
+                    <ClubCoverImage
+                      fileId={detail.logoFileId}
+                      accessToken={accessToken}
+                      alt={detail.name}
+                      className="cm-logo"
+                      style={{ width: 64, height: 64, objectFit: 'cover', padding: 0 }}
+                    />
+                  ) : (
+                    <div className="cm-logo" style={{ width: 64, height: 64, fontSize: '1.25rem' }}>
+                      {initialsOf(detail.name)}
+                    </div>
+                  )}
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: '#F5F8F7' }}>
@@ -274,7 +287,7 @@ export function CommunitiesView({
                     <button
                       type="button"
                       className="cm-btn-pink"
-                      disabled={!detail.isEligible || busyId === detail.id}
+                      disabled={busyId === detail.id}
                       onClick={() => void join(detail.id, detail.membershipType)}
                     >
                       {detail.membershipType === 'OPEN' ? 'Join Club' : 'Request Membership'}
@@ -536,7 +549,17 @@ export function CommunitiesView({
     return (
       <article key={c.id} className="cm-card">
         <div className={`cm-card-banner ${bannerTone(c.category)}`}>
-          <div className="cm-logo">{initialsOf(c.name)}</div>
+          {c.logoFileId ? (
+            <ClubCoverImage
+              fileId={c.logoFileId}
+              accessToken={accessToken}
+              alt={c.name}
+              className="cm-logo"
+              style={{ objectFit: 'cover', padding: 0 }}
+            />
+          ) : (
+            <div className="cm-logo">{initialsOf(c.name)}</div>
+          )}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <span className="cm-pill info">{c.category}</span>
             <StatusBadge status={c.membershipStatus ?? c.membershipType} />
@@ -556,7 +579,7 @@ export function CommunitiesView({
           <div className="cm-cap-wrap">
             <div className="cm-cap-label">
               <span>{c.memberCount}{c.maxMembers ? ` / ${c.maxMembers}` : ''} members</span>
-              <span>{c.isEligible ? (isFull ? 'Full' : 'Eligible') : 'Ineligible'}</span>
+              <span>{isFull ? 'Full' : 'Open to Request'}</span>
             </div>
             {c.maxMembers && (
               <div className="cm-cap-bar">
@@ -583,7 +606,7 @@ export function CommunitiesView({
                 type="button"
                 className="cm-btn-pink"
                 style={{ flex: 1 }}
-                disabled={!c.isEligible || isFull || busyId === c.id}
+                disabled={busyId === c.id}
                 onClick={() => void join(c.id, c.membershipType)}
               >
                 {c.membershipType === 'OPEN' ? 'Join Club' : 'Request'}
@@ -709,17 +732,15 @@ export function CommunitiesView({
             </section>
           )}
 
-          <section>
-            <div className="cm-section-head">
-              <h3 className="cm-section-title">Discover Communities</h3>
-              <span className="cm-section-count">{discoverClubs.length}</span>
-            </div>
-            {discoverClubs.length === 0 ? (
-              <div className="cm-empty">No clubs match your current filters.</div>
-            ) : (
+          {discoverClubs.length > 0 && (
+            <section>
+              <div className="cm-section-head">
+                <h3 className="cm-section-title">Discover Communities</h3>
+                <span className="cm-section-count">{discoverClubs.length}</span>
+              </div>
               <div className="cm-grid">{discoverClubs.map(renderCard)}</div>
-            )}
-          </section>
+            </section>
+          )}
 
           {upcomingFeed.length > 0 && (
             <section className="cm-panel">

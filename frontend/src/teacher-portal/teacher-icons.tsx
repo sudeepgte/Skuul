@@ -23,6 +23,8 @@ export function TeacherNavIcon({ section }: { section: TeacherSection }) {
   switch (section) {
     case 'dashboard':
       return <Icon><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /></Icon>;
+    case 'my-profile':
+      return <Icon><circle cx="12" cy="8" r="4" /><path d="M5 20a7 7 0 0 1 14 0" /></Icon>;
     case 'classes':
       return <Icon><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2Z" /><path d="M8 7h8M8 11h6" /></Icon>;
     case 'students':

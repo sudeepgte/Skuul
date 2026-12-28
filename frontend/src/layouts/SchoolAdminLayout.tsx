@@ -155,12 +155,30 @@ export function SchoolAdminLayout({
         '/notifications?limit=25',
         accessToken,
       );
-      setNotifications(res.items);
-      setUnreadCount(res.unreadCount);
+      const clearedKey = `sa_notif_cleared_at_${school?.id ?? adminEmail}`;
+      const clearedAt = Number(localStorage.getItem(clearedKey) || 0);
+      const visible = clearedAt
+        ? res.items.filter((n) => new Date(n.createdAt).getTime() > clearedAt)
+        : res.items;
+      setNotifications(visible);
+      setUnreadCount(visible.filter((n) => !n.isRead).length);
     } catch {
       // ignore transient error
     }
-  }, [accessToken, isApproved]);
+  }, [accessToken, isApproved, school?.id, adminEmail]);
+
+  async function clearAllNotifications() {
+    try {
+      await apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' });
+    } catch {
+      // ignore
+    }
+    const clearedKey = `sa_notif_cleared_at_${school?.id ?? adminEmail}`;
+    localStorage.setItem(clearedKey, String(Date.now()));
+    setNotifications([]);
+    setUnreadCount(0);
+    notify('All notifications cleared', 'success');
+  }
 
   useEffect(() => {
     void loadNotifications();
@@ -400,17 +418,27 @@ export function SchoolAdminLayout({
                       <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>Notifications</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{unreadCount} unread</div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary sa-btn-sm"
-                      onClick={() =>
-                        void apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' }).then(() =>
-                          loadNotifications(),
-                        )
-                      }
-                    >
-                      Mark All Read
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary sa-btn-sm"
+                        onClick={() =>
+                          void apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' }).then(() =>
+                            loadNotifications(),
+                          )
+                        }
+                      >
+                        Mark All Read
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary sa-btn-sm"
+                        disabled={notifications.length === 0}
+                        onClick={() => void clearAllNotifications()}
+                      >
+                        Clear All
+                      </button>
+                    </div>
                   </div>
 
                   <div className="sa-notif-list">

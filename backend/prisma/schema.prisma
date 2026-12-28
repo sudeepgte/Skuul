@@ -335,6 +335,7 @@ enum QuizQuestionType {
   MULTIPLE_CHOICE
   MULTIPLE_SELECT
   TRUE_FALSE
+  FILL_IN_THE_BLANKS
   SHORT_ANSWER
   LONG_ANSWER
 
@@ -650,6 +651,9 @@ model TeacherProfile {
   experience          String?       @db.VarChar(80)
   supportingDocuments String[]      @default([]) @map("supporting_documents")
   bio                 String?       @db.Text
+  city                String?       @db.VarChar(120)
+  skills              String[]      @default([])
+  certifications      String[]      @default([])
   notifySubmissions   Boolean       @default(true) @map("notify_submissions")
   notifyQuizzes       Boolean       @default(true) @map("notify_quizzes")
   notifyAchievements  Boolean       @default(true) @map("notify_achievements")
@@ -768,6 +772,12 @@ model StudentProfile {
   experienceEntries   SpecialExperienceParticipation[]
   competitionRecommendations CompetitionRecommendation[]
   progressObservations       TeacherProgressObservation[]
+  lhResourceBookmarks        LearningResourceBookmark[]
+  lhResourceProgress         StudentResourceProgress[]
+  lhPracticeAttempts         PracticeQuizAttempt[]
+  lhPathwayProgress          StudentPathwayProgress[]
+  lhCourseEnrollments        StudentCourseEnrollment[]
+  lhCareerBookmarks          StudentCareerBookmark[]
 
   @@index([schoolId, status])
   @@index([schoolId, studentClass, section])
@@ -2571,4 +2581,537 @@ model InboxMessage {
   @@index([recipientId, isRead])
   @@index([recipientId, category])
   @@map("inbox_messages")
+}
+
+// ---------------------------------------------------------------------------
+// Platform Learning Hub Ecosystem (Resources, Courses, Practice, Pathways, Careers)
+// ---------------------------------------------------------------------------
+
+enum LearningResourceType {
+  STUDY_MATERIAL
+  VIDEO
+  NOTES
+  PDF
+  DOCUMENT
+  PRESENTATION
+  WORKSHEET
+  REFERENCE_LINK
+  STUDY_GUIDE
+  AUDIO
+  IMAGE
+
+  @@map("learning_resource_type")
+}
+
+enum LearningResourceStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+
+  @@map("learning_resource_status")
+}
+
+enum LearningDifficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+
+  @@map("learning_difficulty")
+}
+
+enum ContentReviewAction {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  INFO_REQUESTED
+
+  @@map("content_review_action")
+}
+
+enum PathwayStepType {
+  RESOURCE
+  COURSE
+  PRACTICE_QUIZ
+  PROJECT
+  TASK
+
+  @@map("pathway_step_type")
+}
+
+model LearningCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(120)
+  description String?  @db.Text
+  icon        String?  @db.VarChar(80)
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subjects LearningSubject[]
+  courses  Course[]
+  pathways LearningPathway[]
+
+  @@map("learning_categories")
+}
+
+model LearningSubject {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String   @unique @db.VarChar(100)
+  code          String?  @unique @db.VarChar(30)
+  description   String?  @db.Text
+  categoryId    String?  @map("category_id") @db.Uuid
+  targetClasses String[] @default([]) @map("target_classes")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category        LearningCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  resources       LearningResource[]
+  courses         Course[]
+  practiceQuizzes PracticeQuiz[]
+
+  @@index([categoryId, isActive])
+  @@map("learning_subjects")
+}
+
+model LearningResource {
+  id               String                 @id @default(uuid()) @db.Uuid
+  title            String                 @db.VarChar(220)
+  description      String                 @db.Text
+  resourceType     LearningResourceType   @map("resource_type")
+  subjectId        String?                @map("subject_id") @db.Uuid
+  subjectName      String                 @map("subject_name") @db.VarChar(100)
+  topic            String?                @db.VarChar(150)
+  chapter          String?                @db.VarChar(150)
+  targetClasses    String[]               @default([]) @map("target_classes")
+  minAge           Int?                   @map("min_age")
+  maxAge           Int?                   @map("max_age")
+  difficulty       LearningDifficulty     @default(BEGINNER)
+  durationMinutes  Int?                   @map("duration_minutes")
+  thumbnailUrl     String?                @map("thumbnail_url") @db.VarChar(500)
+  videoUrl         String?                @map("video_url") @db.VarChar(500)
+  externalUrl      String?                @map("external_url") @db.VarChar(500)
+  attachmentFileId String?                @map("attachment_file_id") @db.Uuid
+  contentBody      String?                @map("content_body") @db.Text
+  isFeatured       Boolean                @default(false) @map("is_featured")
+  visibility       VisibilityScope        @default(PUBLIC)
+  status           LearningResourceStatus @default(DRAFT)
+  authorId         String                 @map("author_id") @db.Uuid
+  authorRole       String                 @default("SUPER_ADMIN") @map("author_role") @db.VarChar(40)
+  authorName       String?                @map("author_name") @db.VarChar(150)
+  schoolId         String?                @map("school_id") @db.Uuid
+  sourceActivityId String?                @map("source_activity_id") @db.Uuid
+  reviewNote       String?                @map("review_note") @db.Text
+  reviewedById     String?                @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime?              @map("reviewed_at") @db.Timestamptz(6)
+  publishedAt      DateTime?              @map("published_at") @db.Timestamptz(6)
+  archivedAt       DateTime?              @map("archived_at") @db.Timestamptz(6)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subject      LearningSubject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  bookmarks    LearningResourceBookmark[]
+  progress     StudentResourceProgress[]
+  reviews      LearningContentReview[]
+  lessons      CourseLesson[]
+  pathwaySteps LearningPathwayStep[]
+
+  @@index([status, resourceType, subjectName])
+  @@index([isFeatured, status])
+  @@index([authorId, status])
+  @@index([sourceActivityId])
+  @@map("learning_resources")
+}
+
+model LearningResourceBookmark {
+  id         String   @id @default(uuid()) @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  resourceId String   @map("resource_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  resource LearningResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, resourceId])
+  @@index([studentId])
+  @@map("learning_resource_bookmarks")
+}
+
+model StudentResourceProgress {
+  id               String    @id @default(uuid()) @db.Uuid
+  studentId        String    @map("student_id") @db.Uuid
+  resourceId       String    @map("resource_id") @db.Uuid
+  openCount        Int       @default(1) @map("open_count")
+  videoPositionSec Int       @default(0) @map("video_position_sec")
+  isCompleted      Boolean   @default(false) @map("is_completed")
+  lastOpenedAt     DateTime  @default(now()) @map("last_opened_at") @db.Timestamptz(6)
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  student  StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  resource LearningResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, resourceId])
+  @@index([studentId, lastOpenedAt])
+  @@map("student_resource_progress")
+}
+
+model LearningContentReview {
+  id         String              @id @default(uuid()) @db.Uuid
+  resourceId String              @map("resource_id") @db.Uuid
+  reviewerId String              @map("reviewer_id") @db.Uuid
+  action     ContentReviewAction
+  remarks    String?             @db.Text
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  resource LearningResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@index([resourceId, createdAt])
+  @@map("learning_content_reviews")
+}
+
+model LearningContentAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  actorEmail String   @map("actor_email") @db.VarChar(255)
+  actorRole  String   @map("actor_role") @db.VarChar(40)
+  action     String   @db.VarChar(120)
+  entityType String   @map("entity_type") @db.VarChar(80)
+  entityId   String?  @map("entity_id") @db.VarChar(120)
+  summary    String   @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("learning_content_audit_logs")
+}
+
+model Course {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  title              String                 @db.VarChar(220)
+  shortDescription   String?                @map("short_description") @db.Text
+  description        String                 @db.Text
+  categoryId         String?                @map("category_id") @db.Uuid
+  subjectId          String?                @map("subject_id") @db.Uuid
+  subjectName        String                 @map("subject_name") @db.VarChar(100)
+  difficulty         LearningDifficulty     @default(BEGINNER)
+  targetClasses      String[]               @default([]) @map("target_classes")
+  targetAudience     String?                @map("target_audience") @db.VarChar(200)
+  prerequisites      String[]               @default([])
+  estimatedMinutes   Int?                   @map("estimated_minutes")
+  learningObjectives String[]               @default([]) @map("learning_objectives")
+  skillsGained       String[]               @default([]) @map("skills_gained")
+  instructorName     String?                @map("instructor_name") @db.VarChar(150)
+  language           String?                @default("English") @db.VarChar(60)
+  thumbnailUrl       String?                @map("thumbnail_url") @db.VarChar(500)
+  isFeatured         Boolean                @default(false) @map("is_featured")
+  visibility         VisibilityScope        @default(PUBLIC)
+  status             LearningResourceStatus @default(DRAFT)
+  authorId           String                 @map("author_id") @db.Uuid
+  publishedAt        DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category    LearningCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subject     LearningSubject?          @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  modules     CourseModule[]
+  enrollments StudentCourseEnrollment[]
+
+  @@index([status, subjectName])
+  @@map("learning_courses")
+}
+
+model StudentCourseEnrollment {
+  id                    String    @id @default(uuid()) @db.Uuid
+  studentId             String    @map("student_id") @db.Uuid
+  courseId              String    @map("course_id") @db.Uuid
+  status                String    @default("IN_PROGRESS") @db.VarChar(30)
+  completedLessonIds    String[]  @default([]) @map("completed_lesson_ids")
+  completedLessonsCount Int       @default(0) @map("completed_lessons_count")
+  totalLessonsCount     Int       @default(0) @map("total_lessons_count")
+  startedAt             DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt           DateTime? @map("completed_at") @db.Timestamptz(6)
+  lastAccessedAt        DateTime  @default(now()) @map("last_accessed_at") @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+  @@index([studentId, status])
+  @@map("student_course_enrollments")
+}
+
+model CourseModule {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @map("course_id") @db.Uuid
+  title       String   @db.VarChar(200)
+  description String?  @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons CourseLesson[]
+
+  @@index([courseId, sortOrder])
+  @@map("learning_course_modules")
+}
+
+model CourseLesson {
+  id               String   @id @default(uuid()) @db.Uuid
+  moduleId         String   @map("module_id") @db.Uuid
+  title            String   @db.VarChar(200)
+  description      String?  @db.Text
+  contentType      String   @default("NOTES") @map("content_type") @db.VarChar(40)
+  resourceId       String?  @map("resource_id") @db.Uuid
+  videoUrl         String?  @map("video_url") @db.VarChar(500)
+  externalUrl      String?  @map("external_url") @db.VarChar(500)
+  attachmentFileId String?  @map("attachment_file_id") @db.Uuid
+  contentBody      String?  @map("content_body") @db.Text
+  durationMinutes  Int?     @map("duration_minutes")
+  sortOrder        Int      @default(0) @map("sort_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  module   CourseModule      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resource LearningResource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
+
+  @@index([moduleId, sortOrder])
+  @@map("learning_course_lessons")
+}
+
+// ---- Platform Practice Quizzes (Strictly Separate from Formal Teacher Quizzes) ----
+
+model PracticeQuiz {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  title              String                 @db.VarChar(220)
+  description        String?                @db.Text
+  instructions       String?                @db.Text
+  subjectId          String?                @map("subject_id") @db.Uuid
+  subjectName        String                 @map("subject_name") @db.VarChar(100)
+  topic              String?                @db.VarChar(150)
+  targetClasses      String[]               @default([]) @map("target_classes")
+  difficulty         LearningDifficulty     @default(BEGINNER)
+  durationMinutes    Int?                   @map("duration_minutes")
+  maxAttempts        Int                    @default(5) @map("max_attempts")
+  passPercent        Int                    @default(60) @map("pass_percent")
+  totalMarks         Float?                 @map("total_marks")
+  randomizeQuestions Boolean                @default(false) @map("randomize_questions")
+  showExplanations   Boolean                @default(true) @map("show_explanations")
+  isFeatured         Boolean                @default(false) @map("is_featured")
+  visibility      VisibilityScope        @default(PUBLIC)
+  status          LearningResourceStatus @default(DRAFT)
+  authorId        String                 @map("author_id") @db.Uuid
+  publishedAt     DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subject      LearningSubject?      @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  questions    PracticeQuestion[]
+  attempts     PracticeQuizAttempt[]
+  pathwaySteps LearningPathwayStep[]
+
+  @@index([status, subjectName])
+  @@map("practice_quizzes")
+}
+
+model PracticeQuestion {
+  id            String           @id @default(uuid()) @db.Uuid
+  quizId        String           @map("quiz_id") @db.Uuid
+  questionText  String           @map("question_text") @db.Text
+  questionType  QuizQuestionType @default(MULTIPLE_CHOICE) @map("question_type")
+  imageFileId   String?          @map("image_file_id") @db.Uuid
+  imageUrl      String?          @map("image_url") @db.VarChar(500)
+  options       Json             @default("[]")
+  correctAnswer Json             @default("null") @map("correct_answer")
+  explanation   String?          @db.Text
+  marks         Float            @default(1)
+  sortOrder     Int              @default(0) @map("sort_order")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  quiz PracticeQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId, sortOrder])
+  @@map("practice_questions")
+}
+
+model PracticeQuizAttempt {
+  id               String    @id @default(uuid()) @db.Uuid
+  quizId           String    @map("quiz_id") @db.Uuid
+  studentId        String    @map("student_id") @db.Uuid
+  attemptNumber    Int       @default(1) @map("attempt_number")
+  answers          Json      @default("{}")
+  score            Float?
+  maxPossibleScore Float?    @map("max_possible_score")
+  percentage       Float?
+  passed           Boolean?
+  status           String    @default("IN_PROGRESS") @db.VarChar(30)
+  startedAt        DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(6)
+  submittedAt      DateTime? @map("submitted_at") @db.Timestamptz(6)
+
+  quiz    PracticeQuiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, studentId, attemptNumber])
+  @@index([studentId, submittedAt])
+  @@map("practice_quiz_attempts")
+}
+
+// ---- Skill Pathways & Persistent Step Progress ----
+
+model LearningPathway {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  title              String                 @db.VarChar(220)
+  description        String                 @db.Text
+  detailedOverview   String?                @map("detailed_overview") @db.Text
+  categoryId         String?                @map("category_id") @db.Uuid
+  categoryName       String                 @map("category_name") @db.VarChar(100)
+  difficulty         LearningDifficulty     @default(BEGINNER)
+  targetClasses      String[]               @default([]) @map("target_classes")
+  estimatedMinutes   Int?                   @map("estimated_minutes")
+  prerequisites      String[]               @default([])
+  learningObjectives String[]               @default([]) @map("learning_objectives")
+  skillsGained       String[]               @default([]) @map("skills_gained")
+  thumbnailUrl       String?                @map("thumbnail_url") @db.VarChar(500)
+  isFeatured         Boolean                @default(false) @map("is_featured")
+  visibility         VisibilityScope        @default(PUBLIC)
+  status             LearningResourceStatus @default(DRAFT)
+  authorId           String                 @map("author_id") @db.Uuid
+  publishedAt        DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category LearningCategory?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  steps    LearningPathwayStep[]
+  progress StudentPathwayProgress[]
+
+  @@index([status, categoryName])
+  @@map("learning_pathways")
+}
+
+model LearningPathwayStep {
+  id                String          @id @default(uuid()) @db.Uuid
+  pathwayId         String          @map("pathway_id") @db.Uuid
+  title             String          @db.VarChar(200)
+  description       String?         @db.Text
+  learningObjective String?         @map("learning_objective") @db.Text
+  stepType          PathwayStepType @default(RESOURCE) @map("step_type")
+  resourceId        String?         @map("resource_id") @db.Uuid
+  courseId          String?         @map("course_id") @db.Uuid
+  practiceQuizId    String?         @map("practice_quiz_id") @db.Uuid
+  externalUrl       String?         @map("external_url") @db.VarChar(500)
+  completionRule    String          @default("MANUAL_CONFIRM") @map("completion_rule") @db.VarChar(60)
+  requiresQuizPass  Boolean         @default(false) @map("requires_quiz_pass")
+  isRequired        Boolean         @default(true) @map("is_required")
+  sortOrder      Int             @default(0) @map("sort_order")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  pathway      LearningPathway              @relation(fields: [pathwayId], references: [id], onDelete: Cascade)
+  resource     LearningResource?            @relation(fields: [resourceId], references: [id], onDelete: SetNull)
+  practiceQuiz PracticeQuiz?                @relation(fields: [practiceQuizId], references: [id], onDelete: SetNull)
+  completions  StudentPathwayStepProgress[]
+
+  @@index([pathwayId, sortOrder])
+  @@map("learning_pathway_steps")
+}
+
+model StudentPathwayProgress {
+  id                  String    @id @default(uuid()) @db.Uuid
+  studentId           String    @map("student_id") @db.Uuid
+  pathwayId           String    @map("pathway_id") @db.Uuid
+  status              String    @default("IN_PROGRESS") @db.VarChar(30)
+  completedStepsCount Int       @default(0) @map("completed_steps_count")
+  totalStepsCount     Int       @default(0) @map("total_steps_count")
+  startedAt           DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt         DateTime? @map("completed_at") @db.Timestamptz(6)
+  lastAccessedAt      DateTime  @default(now()) @map("last_accessed_at") @db.Timestamptz(6)
+
+  student         StudentProfile               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  pathway         LearningPathway              @relation(fields: [pathwayId], references: [id], onDelete: Cascade)
+  stepCompletions StudentPathwayStepProgress[]
+
+  @@unique([studentId, pathwayId])
+  @@index([studentId, status])
+  @@map("student_pathway_progress")
+}
+
+model StudentPathwayStepProgress {
+  id                String    @id @default(uuid()) @db.Uuid
+  pathwayProgressId String    @map("pathway_progress_id") @db.Uuid
+  stepId            String    @map("step_id") @db.Uuid
+  isCompleted       Boolean   @default(false) @map("is_completed")
+  reflectionNote    String?   @map("reflection_note") @db.Text
+  linkedProjectId   String?   @map("linked_project_id") @db.Uuid
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  pathwayProgress StudentPathwayProgress @relation(fields: [pathwayProgressId], references: [id], onDelete: Cascade)
+  step            LearningPathwayStep    @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@unique([pathwayProgressId, stepId])
+  @@map("student_pathway_step_progress")
+}
+
+// ---- Career Discovery ----
+
+model CareerCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(120)
+  description String?  @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  careers Career[]
+
+  @@map("career_categories")
+}
+
+model Career {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  categoryId          String?                @map("category_id") @db.Uuid
+  categoryName        String                 @map("category_name") @db.VarChar(100)
+  title               String                 @db.VarChar(160)
+  summary             String                 @db.Text
+  description         String                 @db.Text
+  imageUrl            String?                @map("image_url") @db.VarChar(500)
+  responsibilities    String[]               @default([])
+  requiredSkills      String[]               @default([]) @map("required_skills")
+  relatedSubjects     String[]               @default([]) @map("related_subjects")
+  educationPathways   String[]               @default([]) @map("education_pathways")
+  relatedActivities   String[]               @default([]) @map("related_activities")
+  relatedCourseIds    String[]               @default([]) @map("related_course_ids")
+  relatedPathwayIds   String[]               @default([]) @map("related_pathway_ids")
+  suggestedProjects   String[]               @default([]) @map("suggested_projects")
+  certifications      String[]               @default([])
+  careerOpportunities String[]               @default([]) @map("career_opportunities")
+  isFeatured          Boolean                @default(false) @map("is_featured")
+  status            LearningResourceStatus @default(DRAFT)
+  authorId          String                 @map("author_id") @db.Uuid
+  publishedAt       DateTime?              @map("published_at") @db.Timestamptz(6)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category  CareerCategory?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  bookmarks StudentCareerBookmark[]
+
+  @@index([status, categoryName])
+  @@map("careers")
+}
+
+model StudentCareerBookmark {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  careerId  String   @map("career_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  career  Career         @relation(fields: [careerId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, careerId])
+  @@index([studentId])
+  @@map("student_career_bookmarks")
 }

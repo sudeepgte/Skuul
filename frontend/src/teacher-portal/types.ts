@@ -1,5 +1,6 @@
 export type TeacherSection =
   | 'dashboard'
+  | 'my-profile'
   | 'classes'
   | 'students'
   | 'announcements'

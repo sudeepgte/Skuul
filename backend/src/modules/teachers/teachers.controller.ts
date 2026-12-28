@@ -70,8 +70,25 @@ export class TeachersController {
     return this.teachersService.listAssignments(school.id, teacherId);
   }
 
+  @Get('assignments/options')
+  @ApiOperation({
+    summary: 'Get school-scoped approved teachers, classes, sections, subjects, and academic years',
+  })
+  async getAssignmentOptions(@CurrentSchool() school: School) {
+    return this.teachersService.getAssignmentOptions(school.id);
+  }
+
+  @Get('assignments/history')
+  @ApiOperation({ summary: 'Get teacher assignment audit history for this school' })
+  async getAssignmentHistory(
+    @CurrentSchool() school: School,
+    @Query('teacherId') teacherId?: string,
+  ) {
+    return this.teachersService.getAssignmentHistory(school.id, teacherId);
+  }
+
   @Post('assignments')
-  @ApiOperation({ summary: 'Create a teacher assignment' })
+  @ApiOperation({ summary: 'Create a teacher assignment (supports single or multiple subjects)' })
   async createAssignment(
     @CurrentSchool() school: School,
     @CurrentUser() user: AuthenticatedUser,
@@ -89,6 +106,16 @@ export class TeachersController {
     @Body() dto: UpdateTeacherAssignmentDto,
   ) {
     return this.teachersService.updateAssignment(school, user, assignmentId, dto);
+  }
+
+  @Patch('assignments/:assignmentId/deactivate')
+  @ApiOperation({ summary: 'Deactivate a teacher assignment while preserving history' })
+  async deactivateAssignment(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
+  ) {
+    return this.teachersService.deactivateAssignment(school, user, assignmentId);
   }
 
   @Delete('assignments/:assignmentId')

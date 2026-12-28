@@ -142,6 +142,7 @@ export class SubmitAssignmentDto {
 }
 
 export class SubmitQuizAttemptDto {
+  @IsOptional() @IsUUID() attemptId?: string;
   @IsObject() answers!: Record<string, unknown>;
 }
 

@@ -344,21 +344,6 @@ export function StudentManagementView({
                           >
                             View
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary sa-btn-sm"
-                            onClick={() => {
-                              setEditAcademic(s);
-                              setAcademicForm({
-                                studentClass: s.studentClass ?? '',
-                                section: s.section ?? '',
-                                academicYear: s.academicYear ?? '',
-                                admissionNumber: s.admissionNumber ?? '',
-                              });
-                            }}
-                          >
-                            Edit Class
-                          </button>
                           {s.status !== 'APPROVED' && (
                             <button
                               type="button"

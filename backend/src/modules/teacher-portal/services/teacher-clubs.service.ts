@@ -41,6 +41,7 @@ export class TeacherClubsService {
         id: c.id,
         name: c.name,
         category: c.category,
+        logoFileId: c.logoFileId,
         description: c.description,
         coordinatorName: teacher.user.fullName || teacher.user.email,
         meetingSchedule: c.meetingSchedule,

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { ClubCoverImage } from '../../school-admin/components/ClubCoverImage';
+import '../../school-admin/modules/clubs-management.css';
 
 interface ClubItem {
   id: string;
   name: string;
   category: string;
+  logoFileId?: string | null;
   meetingSchedule: string | null;
   meetingLocation: string | null;
   status: string;
@@ -18,6 +21,17 @@ interface ClubDetail {
     id: string;
     name: string;
     category: string;
+    logoFileId?: string | null;
+    description?: string | null;
+    membershipType?: string | null;
+    maxMembers?: number | null;
+    eligibleClasses?: string[];
+    eligibleSections?: string[];
+    meetingSchedule?: string | null;
+    meetingLocation?: string | null;
+    meetingMode?: string | null;
+    meetingDetails?: string | null;
+    status?: string;
     memberships: {
       id: string;
       status: string;
@@ -28,6 +42,7 @@ interface ClubDetail {
       title: string;
       activityDate: string;
       startTime: string | null;
+      endTime?: string | null;
       location: string | null;
       status: string;
       attendances: { studentId: string; status: string }[];
@@ -45,6 +60,9 @@ export function ClubManagementView({
 }) {
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [selected, setSelected] = useState<ClubDetail | null>(null);
+  const [manageTab, setManageTab] = useState<'ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS'>('ACTIVITIES');
+  const [studentStatuses, setStudentStatuses] = useState<Record<string, string>>({});
+  const [viewClub, setViewClub] = useState<ClubDetail['club'] | null>(null);
   const [actOpen, setActOpen] = useState(false);
   const [actForm, setActForm] = useState({
     title: '',
@@ -117,8 +135,64 @@ export function ClubManagementView({
     }
   }
 
+  function canMarkAttendance(activity: ClubDetail['club']['activities'][number]): { allowed: boolean; reason?: string } {
+    const now = new Date();
+    const actDate = new Date(activity.activityDate);
+    const sameDay =
+      actDate.getFullYear() === now.getFullYear() &&
+      actDate.getMonth() === now.getMonth() &&
+      actDate.getDate() === now.getDate();
+
+    if (!sameDay) {
+      return { allowed: false, reason: `Attendance can only be marked on ${formatDate(activity.activityDate)}.` };
+    }
+
+    const toMinutes = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+    };
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const startMin = activity.startTime ? toMinutes(activity.startTime) : null;
+    const endMin = activity.endTime ? toMinutes(activity.endTime) : null;
+
+    if (startMin !== null && nowMinutes < startMin) {
+      return { allowed: false, reason: `Attendance opens at ${activity.startTime}.` };
+    }
+    if (endMin !== null && nowMinutes > endMin) {
+      return { allowed: false, reason: `Attendance closed after ${activity.endTime}.` };
+    }
+    return { allowed: true };
+  }
+
+  function canUpdatePerformance(activity?: ClubDetail['club']['activities'][number]): { allowed: boolean; reason?: string } {
+    if (!activity) {
+      return { allowed: false, reason: 'Schedule an activity first. Performance can be updated after the event is completed.' };
+    }
+    const now = new Date();
+    const actDate = new Date(activity.activityDate);
+    const endOfEvent = new Date(actDate.getFullYear(), actDate.getMonth(), actDate.getDate(), 23, 59, 59, 999);
+    if (activity.endTime) {
+      const [h, m] = activity.endTime.split(':').map(Number);
+      if (Number.isFinite(h) && Number.isFinite(m)) {
+        endOfEvent.setHours(h, m, 0, 0);
+      }
+    }
+    if (now < endOfEvent) {
+      return {
+        allowed: false,
+        reason: `Performance can only be updated after the event completes (${formatDate(activity.activityDate)}${activity.endTime ? ` at ${activity.endTime}` : ''}).`,
+      };
+    }
+    return { allowed: true };
+  }
+
   async function reviewMembership(membershipId: string, status: 'APPROVED' | 'REJECTED') {
     if (!selected) return;
+    const approvedCount = selected.club.memberships.filter((m) => m.status === 'APPROVED').length;
+    if (status === 'APPROVED' && selected.club.maxMembers && approvedCount >= selected.club.maxMembers) {
+      onNotify(`Club member limit reached (${selected.club.maxMembers} max)`, 'error');
+      return;
+    }
     try {
       await apiRequest(`/teacher-portal/clubs/${selected.club.id}/memberships/${membershipId}`, accessToken, {
         method: 'PATCH',
@@ -134,8 +208,13 @@ export function ClubManagementView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="sa-panel">
-        <h3 className="sa-panel-title" style={{ marginBottom: 12 }}>Assigned Clubs ({clubs.length})</h3>
+      <div className="sa-panel" style={{ padding: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h3 className="sa-panel-title" style={{ margin: 0 }}>Assigned Clubs</h3>
+            <span className="cm-sa-chip" style={{ padding: '2px 10px', fontSize: '0.75rem' }}>{clubs.length}</span>
+          </div>
+        </div>
         {clubs.length === 0 ? (
           <EmptyState
             title="No clubs assigned"
@@ -144,18 +223,70 @@ export function ClubManagementView({
         ) : (
           <div style={{ overflowX: 'auto' }}>
           <table className="sa-table">
-            <thead><tr><th>Club</th><th>Category</th><th>Schedule</th><th>Location</th><th>Members</th><th>Activities</th><th>Status</th><th>Action</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Club</th>
+                <th>Category</th>
+                <th>Schedule</th>
+                <th>Location</th>
+                <th style={{ textAlign: 'center' }}>Members</th>
+                <th style={{ textAlign: 'center' }}>Activities</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
             <tbody>
               {clubs.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.name}</strong></td>
-                  <td>{c.category}</td>
-                  <td>{c.meetingSchedule ?? '—'}</td>
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      {c.logoFileId ? (
+                        <ClubCoverImage
+                          fileId={c.logoFileId}
+                          accessToken={accessToken}
+                          alt={c.name}
+                          style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }}
+                        />
+                      ) : (
+                        <div className="cm-sa-avatar" style={{ width: 34, height: 34, fontSize: '0.78rem', flexShrink: 0 }}>
+                          {c.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <strong style={{ whiteSpace: 'nowrap' }}>{c.name}</strong>
+                    </div>
+                  </td>
+                  <td>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{c.category}</span>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{c.meetingSchedule ?? '—'}</td>
                   <td>{c.meetingLocation ?? '—'}</td>
-                  <td>{c.memberCount}</td>
-                  <td>{c.activitiesCount}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 600 }}>{c.memberCount}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 600 }}>{c.activitiesCount}</td>
                   <td><StatusBadge status={c.status} /></td>
-                  <td><button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void openClub(c.id)}>Manage</button></td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary sa-btn-sm"
+                        style={{ padding: '6px 14px', fontSize: '0.78rem' }}
+                        onClick={() => {
+                          void apiRequest<ClubDetail>(`/teacher-portal/clubs/${c.id}`, accessToken)
+                            .then((res) => setViewClub(res.club))
+                            .catch((err: Error) => onNotify(err.message, 'error'));
+                        }}
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary sa-btn-sm"
+                        style={{ padding: '6px 14px', fontSize: '0.78rem' }}
+                        onClick={() => void openClub(c.id)}
+                      >
+                        Manage
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -174,58 +305,186 @@ export function ClubManagementView({
             </div>
           </div>
 
-          <h4 style={{ marginBottom: 6 }}>Activities ({selected.club.activities.length})</h4>
-          {selected.club.activities.length === 0 ? (
-            <div style={{ fontSize: '0.84rem', color: 'var(--muted)', marginBottom: 14 }}>No activities scheduled yet.</div>
-          ) : (
-            <table className="sa-table" style={{ marginBottom: 14 }}>
-              <thead><tr><th>Activity</th><th>Date</th><th>Location</th><th>Attendance Marked</th><th>Status</th></tr></thead>
-              <tbody>
-                {selected.club.activities.map((a) => (
-                  <tr key={a.id}>
-                    <td><strong>{a.title}</strong></td>
-                    <td>{formatDate(a.activityDate)}{a.startTime ? ` · ${a.startTime}` : ''}</td>
-                    <td>{a.location ?? '—'}</td>
-                    <td>{a.attendances.length}</td>
-                    <td><StatusBadge status={a.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="cm-sa-tabs" role="tablist" style={{ marginBottom: 14 }}>
+            {(
+              [
+                ['ACTIVITIES', `Activities (${selected.club.activities.length})`],
+                ['REQUESTS', `Requested Students (${selected.club.memberships.filter((m) => m.status === 'PENDING').length})`],
+                ['MEMBERS', `Club Members (${selected.club.memberships.filter((m) => m.status === 'APPROVED').length})`],
+                ['ATTENDANCE', 'Attendance'],
+                ['STATUS', 'Update Status'],
+              ] as ['ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS', string][]
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={manageTab === k}
+                className={`cm-sa-tab ${manageTab === k ? 'active' : ''}`}
+                onClick={() => setManageTab(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {manageTab === 'ACTIVITIES' && (
+            selected.club.activities.length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No activities scheduled yet.</div>
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Activity</th><th>Date</th><th>Location</th><th>Attendance Marked</th><th>Status</th></tr></thead>
+                <tbody>
+                  {selected.club.activities.map((a) => (
+                    <tr key={a.id}>
+                      <td><strong>{a.title}</strong></td>
+                      <td>{formatDate(a.activityDate)}{a.startTime ? ` · ${a.startTime}` : ''}</td>
+                      <td>{a.location ?? '—'}</td>
+                      <td>{a.attendances.length}</td>
+                      <td><StatusBadge status={a.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
           )}
 
-          <h4 style={{ marginBottom: 6 }}>Club Members ({selected.club.memberships.length})</h4>
-          {selected.club.memberships.length === 0 ? (
-            <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No members yet.</div>
-          ) : (
-            <table className="sa-table">
-              <thead><tr><th>Student</th><th>Class</th><th>Membership</th><th>Quick Attendance (Latest Activity)</th></tr></thead>
-              <tbody>
-                {selected.club.memberships.map((m) => {
-                  const latestAct = selected.club.activities[0];
-                  return (
-                    <tr key={m.id}>
-                      <td><strong>{m.student.user.fullName || 'Student'}</strong></td>
-                      <td>{m.student.studentClass}{m.student.section ? `-${m.student.section}` : ''}</td>
-                      <td><StatusBadge status={m.status} /></td>
-                      <td>
-                        {m.status === 'PENDING' ? (
+          {manageTab === 'REQUESTS' && (
+            selected.club.memberships.filter((m) => m.status === 'PENDING').length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No pending student requests.</div>
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Class</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {selected.club.memberships
+                    .filter((m) => m.status === 'PENDING')
+                    .map((m) => (
+                      <tr key={m.id}>
+                        <td>{m.student.user.fullName ?? 'Student'}</td>
+                        <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                        <td><StatusBadge status={m.status} /></td>
+                        <td>
                           <div style={{ display: 'flex', gap: 6 }}>
                             <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'APPROVED')}>Approve</button>
                             <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void reviewMembership(m.id, 'REJECTED')}>Reject</button>
                           </div>
-                        ) : latestAct && m.status === 'APPROVED' ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void markPresent(latestAct.id, m.student.id, 'PRESENT')}>Present</button>
-                            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void markPresent(latestAct.id, m.student.id, 'ABSENT')}>Absent</button>
-                          </div>
-                        ) : '—'}
-                      </td>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )
+          )}
+
+          {manageTab === 'MEMBERS' && (
+            selected.club.memberships.filter((m) => m.status === 'APPROVED').length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No members yet.</div>
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Class</th><th>Membership</th></tr></thead>
+                <tbody>
+                  {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.student.user.fullName ?? 'Student'}</td>
+                      <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                      <td><StatusBadge status={m.status} /></td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            )
+          )}
+
+          {manageTab === 'ATTENDANCE' && (
+            selected.club.activities.length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>Schedule an activity first to mark attendance.</div>
+            ) : selected.club.memberships.filter((m) => m.status === 'APPROVED').length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No approved members to mark attendance for.</div>
+            ) : (() => {
+              const latestAct = selected.club.activities[0];
+              const gate = canMarkAttendance(latestAct);
+              return (
+                <>
+                  {!gate.allowed && (
+                    <div className="alert alert-error" style={{ marginBottom: 10 }}>
+                      {gate.reason}
+                    </div>
+                  )}
+                  <table className="sa-table">
+                    <thead><tr><th>Student</th><th>Class</th><th>Latest Activity ({latestAct.title})</th></tr></thead>
+                    <tbody>
+                      {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => (
+                        <tr key={m.id}>
+                          <td>{m.student.user.fullName ?? 'Student'}</td>
+                          <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button type="button" className="btn btn-primary sa-btn-sm" disabled={!gate.allowed} onClick={() => void markPresent(latestAct.id, m.student.id, 'PRESENT')}>Present</button>
+                              <button type="button" className="btn btn-secondary sa-btn-sm" disabled={!gate.allowed} onClick={() => void markPresent(latestAct.id, m.student.id, 'ABSENT')}>Absent</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              );
+            })()
+          )}
+
+          {manageTab === 'STATUS' && (
+            selected.club.memberships.filter((m) => m.status === 'APPROVED').length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No approved members to update status for.</div>
+            ) : (() => {
+              const gate = canUpdatePerformance(selected.club.activities[0]);
+              return (
+                <>
+                  {!gate.allowed && (
+                    <div className="alert alert-error" style={{ marginBottom: 10 }}>
+                      {gate.reason}
+                    </div>
+                  )}
+                  <table className="sa-table">
+                    <thead><tr><th>Student</th><th>Class</th><th>Performance Description</th><th>Action</th></tr></thead>
+                    <tbody>
+                      {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => {
+                        const key = `skuul_club_status_${selected.club.id}_${m.student.id}`;
+                        const current = studentStatuses[m.student.id] ?? localStorage.getItem(key) ?? '';
+                        return (
+                          <tr key={m.id}>
+                            <td>{m.student.user.fullName ?? 'Student'}</td>
+                            <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                            <td>
+                              <input
+                                className="sa-input"
+                                placeholder="Write student performance description..."
+                                disabled={!gate.allowed}
+                                value={current}
+                                onChange={(e) => setStudentStatuses((prev) => ({ ...prev, [m.student.id]: e.target.value }))}
+                              />
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-primary sa-btn-sm"
+                                disabled={!gate.allowed || !current.trim()}
+                                onClick={() => {
+                                  const trimmed = current.trim();
+                                  localStorage.setItem(key, trimmed);
+                                  onNotify(`Saved performance for ${m.student.user.fullName ?? 'student'}`, 'success');
+                                }}
+                              >
+                                Save
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </>
+              );
+            })()
           )}
         </div>
       )}
@@ -243,6 +502,88 @@ export function ClubManagementView({
             <div className="sa-field"><label>Location</label><input className="sa-input" value={actForm.location} onChange={(e) => setActForm({ ...actForm, location: e.target.value })} /></div>
             <button type="submit" className="btn btn-primary sa-btn-sm">Create Activity</button>
           </form>
+        </Modal>
+      )}
+      {viewClub && (
+        <Modal title={`Club Details — ${viewClub.name}`} onClose={() => setViewClub(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {viewClub.logoFileId && (
+              <ClubCoverImage
+                fileId={viewClub.logoFileId}
+                accessToken={accessToken}
+                alt={viewClub.name}
+                style={{ width: '100%', maxHeight: 190, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--border)' }}
+              />
+            )}
+
+            <div className="cm-sa-section" style={{ padding: 14 }}>
+              <h4 className="cm-sa-section-title" style={{ marginBottom: 10 }}>Basic Information</h4>
+              <div className="sa-form-grid" style={{ gap: 12 }}>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Club Name</label>
+                  <div style={{ fontWeight: 600 }}>{viewClub.name}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Category</label>
+                  <div style={{ fontWeight: 500 }}>{viewClub.category}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Status</label>
+                  <div>{viewClub.status ? <StatusBadge status={viewClub.status} /> : '—'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Membership Type</label>
+                  <div style={{ fontWeight: 500 }}>{viewClub.membershipType?.replace(/_/g, ' ') ?? '—'}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="cm-sa-section" style={{ padding: 14 }}>
+              <h4 className="cm-sa-section-title" style={{ marginBottom: 10 }}>Eligibility &amp; Schedule</h4>
+              <div className="sa-form-grid" style={{ gap: 12 }}>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Max Members</label>
+                  <div style={{ fontWeight: 600 }}>{viewClub.maxMembers ?? 'Unlimited'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Meeting Mode</label>
+                  <div style={{ fontWeight: 500 }}>{viewClub.meetingMode?.replace(/_/g, ' ') ?? '—'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Eligible Classes</label>
+                  <div>{viewClub.eligibleClasses?.length ? viewClub.eligibleClasses.join(', ') : 'All'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Eligible Sections</label>
+                  <div>{viewClub.eligibleSections?.length ? viewClub.eligibleSections.join(', ') : 'All'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Schedule</label>
+                  <div>{viewClub.meetingSchedule ?? '—'}</div>
+                </div>
+                <div className="sa-field">
+                  <label style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Location / Link</label>
+                  <div>{viewClub.meetingLocation ?? '—'}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="cm-sa-section" style={{ padding: 14 }}>
+              <h4 className="cm-sa-section-title" style={{ marginBottom: 6 }}>Description</h4>
+              <div style={{ fontSize: '0.88rem', lineHeight: 1.6, color: 'var(--text)' }}>{viewClub.description ?? '—'}</div>
+            </div>
+
+            {viewClub.meetingDetails && (
+              <div className="cm-sa-section" style={{ padding: 14 }}>
+                <h4 className="cm-sa-section-title" style={{ marginBottom: 6 }}>Meeting Details / Instructions</h4>
+                <div style={{ fontSize: '0.86rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{viewClub.meetingDetails}</div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+              <button type="button" className="btn btn-primary sa-btn-sm" style={{ padding: '7px 18px' }} onClick={() => setViewClub(null)}>Close</button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

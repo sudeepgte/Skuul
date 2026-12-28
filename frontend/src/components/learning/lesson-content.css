@@ -1,0 +1,237 @@
+.lh-lesson-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1080px;
+  width: 100%;
+}
+
+.lh-lesson-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.lh-lesson-hero {
+  background: linear-gradient(145deg, rgba(24, 57, 60, 0.96), rgba(16, 40, 43, 0.96));
+  border: 1px solid rgba(74, 118, 120, 0.45);
+  border-radius: 20px;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lh-lesson-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.lh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe9ea;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.lh-pill.accent {
+  background: rgba(218, 123, 147, 0.18);
+  color: #f4a5b9;
+  border-color: rgba(218, 123, 147, 0.42);
+}
+
+.lh-pill.success {
+  background: rgba(53, 201, 154, 0.16);
+  color: #66e3b9;
+  border-color: rgba(53, 201, 154, 0.4);
+}
+
+.lh-lesson-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.lh-lesson-desc {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: #d4e4e5;
+}
+
+.lh-lesson-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.lh-lesson-card {
+  background: rgba(21, 50, 53, 0.92);
+  border: 1px solid rgba(53, 86, 88, 0.85);
+  border-radius: 18px;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lh-section-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+}
+
+.lh-concept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lh-concept-item {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(14, 36, 38, 0.72);
+  border-left: 3px solid #da7b93;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: #e6f1f1;
+}
+
+.lh-notes-body {
+  font-size: 0.95rem;
+  line-height: 1.72;
+  color: #e0eded;
+  white-space: pre-wrap;
+}
+
+.lh-media-frame {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0b1b1d;
+  overflow: hidden;
+}
+
+.lh-related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.lh-related-card {
+  background: rgba(15, 38, 40, 0.85);
+  border: 1px solid rgba(53, 86, 88, 0.8);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.lh-related-card:hover {
+  border-color: rgba(218, 123, 147, 0.55);
+  transform: translateY(-1px);
+}
+
+/* ---- Super Admin Resource Editor ---- */
+.lh-editor-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lh-editor-section {
+  background: rgba(13, 33, 36, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lh-editor-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 8px;
+}
+
+.lh-editor-section-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #f4a5b9;
+  letter-spacing: 0.02em;
+}
+
+.lh-editor-section-sub {
+  font-size: 0.74rem;
+  color: #9bb4b7;
+}
+
+.lh-class-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lh-class-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbe0e2;
+  cursor: pointer;
+}
+
+.lh-class-chip.active {
+  background: rgba(218, 123, 147, 0.24);
+  border-color: #da7b93;
+  color: #ffffff;
+}
+
+.lh-editor-warn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(244, 182, 93, 0.12);
+  border: 1px solid rgba(244, 182, 93, 0.35);
+  color: #f7c97e;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 860px) {
+  .lh-lesson-grid {
+    grid-template-columns: 1fr;
+  }
+  .lh-lesson-hero {
+    padding: 18px;
+  }
+  .lh-lesson-card {
+    padding: 16px;
+  }
+}

@@ -1,0 +1,41 @@
+Test ID,Role,Page,URL,Expected Result,Actual Result,Status,HTTP Status,Endpoint,Screenshot,Notes
+ENV-01,System,Backend Health,/api/v1/health,HTTP 200 healthy,HTTP 200,PASS,200,GET /api/v1/health,,PostgreSQL connected at localhost:5000
+ENV-02,System,Swagger UI,/api/docs,HTTP 200 Swagger loads with LH routes,HTTP 200 with all LH endpoints present,PASS,200,GET /api/docs-json,,Confirmed admin/student/teacher routes
+ENV-03,System,Frontend Shell,http://localhost:5173,HTTP 200,HTTP 200,PASS,200,GET /,,Vite dev server running
+SEC-UNAUTH-01,Unauth,Student Resources,/api/v1/learning-hub/student/resources,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/student/resources,,
+SEC-UNAUTH-02,Unauth,Student Practice,/api/v1/learning-hub/student/practice-quizzes,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/student/practice-quizzes,,
+SEC-UNAUTH-03,Unauth,Student Pathways,/api/v1/learning-hub/student/pathways,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/student/pathways,,
+SEC-UNAUTH-04,Unauth,Student Careers,/api/v1/learning-hub/student/careers,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/student/careers,,
+SEC-UNAUTH-05,Unauth,Teacher Submissions,/api/v1/learning-hub/teacher/submissions,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/teacher/submissions,,
+SEC-UNAUTH-06,Unauth,Admin Resources,/api/v1/learning-hub/admin/resources,HTTP 401,HTTP 401,PASS,401,GET /learning-hub/admin/resources,,
+SEC-UNAUTH-07,Unauth,School Admin Monitor,/api/v1/school-admin/learning-activities,HTTP 401,HTTP 401,PASS,401,GET /school-admin/learning-activities,,
+SEC-UNAUTH-08,Unauth,Student Classroom,/api/v1/student-portal/learning,HTTP 401,HTTP 401,PASS,401,GET /student-portal/learning,,
+SEC-UNAUTH-09,Unauth,Teacher Content,/api/v1/teacher-portal/learning-content,HTTP 401,HTTP 401,PASS,401,GET /teacher-portal/learning-content,,
+SEC-UNAUTH-10,Unauth,Private File Download,/api/v1/files/:id/download,HTTP 401,HTTP 401,PASS,401,GET /files/00000000-0000-0000-0000-000000000001/download,,
+AUTH-SUP-01,Super Admin,Login,/login,Login succeeds with seeded Super Admin,HTTP 200 & redirected to /super-admin,PASS,200,POST /auth/login,,superadmin@skillskuul.com
+AUTH-REDIRECT-01,Unauth,School Admin Guard,/school-admin/dashboard,Redirect to /login,Redirected to /login,PASS,,/school-admin/dashboard,,Real browser verified
+AUTH-REDIRECT-02,Unauth,Teacher Guard,/teacher/dashboard,Redirect to /login,Redirected to /login,PASS,,/teacher/dashboard,,Real browser verified
+SUP-CAT-01,Super Admin,Categories,/super-admin/learning_hub,Category created & persisted,HTTP 201 & visible in UI + DB,PASS,201,POST /learning-hub/admin/categories,,QA STEM 1798450352274
+SUP-SUB-01,Super Admin,Subjects,/super-admin/learning_hub,Subject created & persisted,HTTP 201 & visible in UI + DB,PASS,201,POST /learning-hub/admin/subjects,,QA Physics 1798450352274
+SEC-XSS-URL,Super Admin,Resources,/learning-hub/admin/resources,Reject javascript: URL with 400,HTTP 400,PASS,400,POST /learning-hub/admin/resources,,
+SUP-RES-01,Super Admin,Resources,/super-admin/learning_hub,Create Draft resource,HTTP 201 & audit logged,PASS,201,POST /learning-hub/admin/resources,,QA Newton Laws Guide 1798450352274
+SUP-RES-02,Super Admin,Resources,/super-admin/learning_hub,Edit & Publish resource,HTTP 200 status=PUBLISHED,PASS,200,PATCH /learning-hub/admin/resources/:id,,Visible in UI
+SUP-VID-01,Super Admin,Resources (Video),/super-admin/learning_hub,Create Published video,HTTP 201 & visible in UI,PASS,201,POST /learning-hub/admin/resources,,QA Motion Video 1798450352274
+SUP-RES-03,Super Admin,Resources,/super-admin/learning_hub,Archive resource,HTTP 200 status=ARCHIVED & restored,PASS,200,PATCH /learning-hub/admin/resources/:id,,Audit logged
+SUP-CRS-01,Super Admin,Courses,/super-admin/learning_hub,Create Course + Module + Lesson,HTTP 201 all 3 & visible in UI,PASS,201,POST /learning-hub/admin/courses,,QA Foundations of Motion
+SUP-PQ-01,Super Admin,Practice Quizzes,/super-admin/learning_hub,Create Practice Quiz + Question + Explanation,HTTP 201 & visible in UI,PASS,201,POST /learning-hub/admin/practice-quizzes,,QA Motion Practice
+SUP-PW-01,Super Admin,Skill Pathways,/super-admin/learning_hub,Create Pathway + 2 ordered steps,HTTP 201 & visible in UI,PASS,201,POST /learning-hub/admin/pathways,,QA Physics Pathway
+SUP-CAR-01,Super Admin,Career Discovery,/super-admin/learning_hub,Create Career Category + Career,HTTP 201 & visible in UI,PASS,201,POST /learning-hub/admin/careers,,QA Aerospace Engineer
+SUP-PERSIST-01,Super Admin,DB Persistence,PostgreSQL,All records & 11 audit logs stored,Verified via Prisma query,PASS,,verify_qa_db.cjs,,11 LearningContentAuditLog entries
+SUP-UI-TABS,Super Admin,All 8 LH Tabs,/super-admin/learning_hub,All 8 tabs render real DB data,All 8 tabs verified with 0 console errors,PASS,,/super-admin/learning_hub,,School Activities Monitor showed 3 real records
+SUP-UI-MODAL,Super Admin,Add Resource Modal,/super-admin/learning_hub,Modal renders & closes cleanly,Opened & closed cleanly (dialog count 0),PASS,,/super-admin/learning_hub,,P3 native light file button noted (DEF-LH-003)
+SEC-RBAC-SA-STU,Super Admin,StudentGuard,/learning-hub/student/resources,HTTP 403 Forbidden,HTTP 403,PASS,403,GET /learning-hub/student/resources,,
+SEC-RBAC-SA-TCH,Super Admin,TeacherGuard,/learning-hub/teacher/submissions,HTTP 403 Forbidden,HTTP 403,PASS,403,GET /learning-hub/teacher/submissions,,
+SEC-UUID-VAL,Super Admin,UUID Validation,/learning-hub/admin/resources/not-a-uuid,HTTP 400 Bad Request,HTTP 400,PASS,400,PATCH /learning-hub/admin/resources/not-a-uuid,,
+API-404,Super Admin,Missing Record,/learning-hub/admin/resources/:missing,HTTP 404 Not Found,HTTP 404,PASS,404,PATCH /learning-hub/admin/resources/:missing,,
+UI-RESP-DESKTOP,Super Admin,Desktop 970x722,/super-admin/learning_hub,No page overflow & 0 console errors,body width 970.4px & 0 errors,PASS,,/super-admin/learning_hub,,
+UI-RESP-MOBILE,Super Admin,Mobile 390x844,/super-admin/learning_hub,Closed drawer completely hidden off-screen,Sidebar peeks ~26-61px overlapping header/cards,FAIL,,/super-admin/learning_hub,QA/LEARNING_HUB_SCREENSHOTS/super_admin_learning_hub_mobile_390x844.png,DEF-LH-001 (P2)
+TCH-LH-LIVE,Teacher,All Teacher LH Workflows,/teacher/learning-content,Verify upload/draft/publish/edit/archive/review/assign/quiz,Blocked: password for qa-teacher@skillskuul.test unavailable,BLOCKED,,/teacher-portal/*,,Unit/security tests passed; live login requires credentials
+STU-LH-LIVE,Student,All 12 Student LH Tabs,/student,Verify tabs/videos/practice/formal quiz/pathways/careers/bookmarks,Blocked: password for qa-student-1@skillskuul.test unavailable,BLOCKED,,/learning-hub/student/*,,Unit tests passed; live login requires credentials
+SA-LH-LIVE,School Admin,Learning Activities,/school-admin/learning-activities,Verify KPIs/filters/late+quiz counts/read-only detail/contact teacher,Blocked: password for qa-school@skillskuul.test unavailable,BLOCKED,,/school-admin/learning-activities,,Security tests passed; live login requires credentials
+WF-CROSS-1..8,All 4 Roles,Cross-Role Workflows 1-8,Multiple,Full live browser flows across all 4 roles,Partially verified (Super Admin side done); Teacher/Student/School Admin blocked on credentials,BLOCKED,,Multiple,,Provide QA account passwords to finish live E2E

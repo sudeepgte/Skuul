@@ -19,6 +19,13 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     subtitle: 'Overview of your assigned classes, submissions, and activities',
   },
   {
+    key: 'my-profile',
+    path: 'my-profile',
+    fullPath: '/teacher/my-profile',
+    label: 'My Profile',
+    subtitle: 'Your official school identity, qualifications, skills, and teaching responsibilities',
+  },
+  {
     key: 'classes',
     path: 'classes',
     fullPath: '/teacher/classes',

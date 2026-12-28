@@ -446,7 +446,8 @@ export class TeacherQuizzesService {
       const given = answers[q.id];
       if (
         q.questionType === QuizQuestionType.MULTIPLE_CHOICE ||
-        q.questionType === QuizQuestionType.TRUE_FALSE
+        q.questionType === QuizQuestionType.TRUE_FALSE ||
+        q.questionType === QuizQuestionType.FILL_IN_THE_BLANKS
       ) {
         const givenStr =
           typeof given === 'string' || typeof given === 'number' || typeof given === 'boolean'

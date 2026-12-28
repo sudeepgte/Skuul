@@ -411,13 +411,21 @@ export class StudentPortalController {
     return this.learningService.submitAssignment(student, user, activityId, dto);
   }
 
+  @Post('learning/:activityId/quiz-start')
+  async startQuizAttempt(
+    @CurrentStudent() student: StudentContext,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+  ) {
+    return this.learningService.startQuizAttempt(student, activityId);
+  }
+
   @Post('learning/:activityId/quiz-attempt')
   async submitQuizAttempt(
     @CurrentStudent() student: StudentContext,
     @Param('activityId', ParseUUIDPipe) activityId: string,
     @Body() dto: SubmitQuizAttemptDto,
   ) {
-    return this.learningService.submitQuizAttempt(student, activityId, dto.answers);
+    return this.learningService.submitQuizAttempt(student, activityId, dto.answers, dto.attemptId);
   }
 
   @Post('learning/:activityId/bookmark')

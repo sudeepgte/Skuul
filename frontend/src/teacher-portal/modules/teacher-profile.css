@@ -1,0 +1,269 @@
+/* =====================================================================
+   Skiilskuul Teacher Portal — My Profile Module
+   ===================================================================== */
+
+.tp-app .tmp-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tp-app .tmp-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 22px 24px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, rgba(28, 51, 52, 0.92) 0%, rgba(36, 62, 74, 0.88) 60%, rgba(46, 21, 27, 0.45) 100%);
+  box-shadow: 0 20px 44px -22px rgba(4, 12, 15, 0.72);
+}
+
+.tp-app .tmp-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.tp-app .tmp-avatar {
+  width: 78px;
+  height: 78px;
+  border-radius: 20px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #2E151B, #376E6F);
+  border: 2px solid rgba(218, 123, 147, 0.5);
+  color: #F4F8F8;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.tp-app .tmp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tp-app .tmp-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tp-app .tmp-name {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #F4F8F8;
+  letter-spacing: -0.02em;
+}
+
+.tp-app .tmp-role-line {
+  margin: 4px 0 8px;
+  font-size: 0.92rem;
+  color: #C7DBDD;
+}
+
+.tp-app .tmp-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tp-app .tmp-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(18, 36, 39, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.78rem;
+  color: #CBE0E2;
+}
+
+.tp-app .tmp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tp-app .tmp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 920px) {
+  .tp-app .tmp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tp-app .tmp-card {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 43, 47, 0.8);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tp-app .tmp-card.full {
+  grid-column: 1 / -1;
+}
+
+.tp-app .tmp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.tp-app .tmp-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #F4F8F8;
+}
+
+.tp-app .tmp-readonly-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(55, 110, 111, 0.35);
+  color: #8ED4CC;
+  border: 1px solid rgba(142, 212, 204, 0.25);
+}
+
+.tp-app .tmp-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+@media (max-width: 560px) {
+  .tp-app .tmp-dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tp-app .tmp-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tp-app .tmp-field-item.full {
+  grid-column: 1 / -1;
+}
+
+.tp-app .tmp-field-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #8FAEB3;
+}
+
+.tp-app .tmp-field-val {
+  font-size: 0.9rem;
+  color: #F4F8F8;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+.tp-app .tmp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tp-app .tmp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(46, 21, 27, 0.75);
+  border: 1px solid rgba(218, 123, 147, 0.38);
+  color: #F7D4DD;
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+
+.tp-app .tmp-tag.teal {
+  background: rgba(55, 110, 111, 0.32);
+  border-color: rgba(142, 212, 204, 0.32);
+  color: #C7EFEA;
+}
+
+.tp-app .tmp-doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tp-app .tmp-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 33, 36, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.tp-app .tmp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 140ms ease;
+}
+
+.tp-app .tmp-btn-primary {
+  background: #DA7B93;
+  color: #1A1114;
+}
+
+.tp-app .tmp-btn-primary:hover:not(:disabled) {
+  background: #E58CA2;
+}
+
+.tp-app .tmp-btn-secondary {
+  background: rgba(55, 110, 111, 0.3);
+  color: #E4F2F2;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.tp-app .tmp-btn-secondary:hover:not(:disabled) {
+  background: rgba(55, 110, 111, 0.48);
+}
+
+.tp-app .tmp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

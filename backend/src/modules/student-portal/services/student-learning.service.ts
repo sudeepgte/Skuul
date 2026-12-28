@@ -358,10 +358,94 @@ export class StudentLearningService {
     return submission;
   }
 
+  async startQuizAttempt(student: StudentContext, activityId: string) {
+    const activity = await this.prisma.learningActivity.findFirst({
+      where: {
+        id: activityId,
+        schoolId: student.school.id,
+        activityType: 'QUIZ',
+        status: { in: [LearningActivityStatus.ACTIVE, LearningActivityStatus.PUBLISHED] },
+      },
+      include: {
+        quizQuestions: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            questionText: true,
+            questionType: true,
+            options: true,
+            marks: true,
+            sortOrder: true,
+          },
+        },
+      },
+    });
+    if (!activity || !this.isStudentTargeted(student, activity)) {
+      throw new NotFoundException('Active quiz not found in your class');
+    }
+    const now = new Date();
+    if (activity.startDate > now) {
+      throw new BadRequestException('This quiz has not started yet');
+    }
+    if (activity.deadline < now) {
+      throw new BadRequestException('Quiz deadline has passed');
+    }
+
+    const existing = await this.prisma.quizAttempt.findFirst({
+      where: { activityId, studentId: student.id, status: 'IN_PROGRESS' },
+      orderBy: { attemptNumber: 'desc' },
+    });
+    if (existing) {
+      return {
+        attempt: {
+          id: existing.id,
+          attemptNumber: existing.attemptNumber,
+          startedAt: existing.startedAt,
+          expiresAt: existing.expiresAt,
+        },
+        questions: activity.quizQuestions,
+      };
+    }
+
+    const count = await this.prisma.quizAttempt.count({
+      where: { activityId, studentId: student.id },
+    });
+    if (count >= activity.maxAttempts) {
+      throw new BadRequestException(`Maximum quiz attempts (${activity.maxAttempts}) reached`);
+    }
+
+    const durationExpires = activity.durationMinutes
+      ? new Date(now.getTime() + activity.durationMinutes * 60_000)
+      : activity.deadline;
+    const expiresAt = durationExpires < activity.deadline ? durationExpires : activity.deadline;
+
+    const attempt = await this.prisma.quizAttempt.create({
+      data: {
+        activityId,
+        studentId: student.id,
+        attemptNumber: count + 1,
+        status: 'IN_PROGRESS',
+        startedAt: now,
+        expiresAt,
+      },
+    });
+
+    return {
+      attempt: {
+        id: attempt.id,
+        attemptNumber: attempt.attemptNumber,
+        startedAt: attempt.startedAt,
+        expiresAt: attempt.expiresAt,
+      },
+      questions: activity.quizQuestions,
+    };
+  }
+
   async submitQuizAttempt(
     student: StudentContext,
     activityId: string,
     answers: Record<string, unknown>,
+    attemptId?: string,
   ) {
     const activity = await this.prisma.learningActivity.findFirst({
       where: {
@@ -386,13 +470,6 @@ export class StudentLearningService {
       throw new BadRequestException('Quiz deadline has passed');
     }
 
-    const count = await this.prisma.quizAttempt.count({
-      where: { activityId, studentId: student.id },
-    });
-    if (count >= activity.maxAttempts) {
-      throw new BadRequestException(`Maximum quiz attempts (${activity.maxAttempts}) reached`);
-    }
-
     const { autoScore, maxPossibleScore, hasSubjective } =
       activity.quizQuestions.length > 0
         ? TeacherQuizzesService.scoreObjectiveAnswers(activity.quizQuestions, answers)
@@ -401,20 +478,52 @@ export class StudentLearningService {
     const immediateRelease =
       !hasSubjective && activity.resultReleasePolicy === QuizResultReleasePolicy.IMMEDIATE;
 
-    const attempt = await this.prisma.quizAttempt.create({
-      data: {
-        activityId,
-        studentId: student.id,
-        attemptNumber: count + 1,
-        answers: answers as Prisma.InputJsonValue,
-        autoScore,
-        maxPossibleScore,
-        score: hasSubjective ? null : autoScore,
-        status: hasSubjective ? 'PENDING_REVIEW' : 'AUTO_GRADED',
-        isReleased: immediateRelease,
-        submittedAt: now,
-      },
-    });
+    let attempt;
+    if (attemptId) {
+      const existing = await this.prisma.quizAttempt.findFirst({
+        where: { id: attemptId, activityId, studentId: student.id },
+      });
+      if (!existing) throw new NotFoundException('Quiz attempt not found');
+      if (existing.status !== 'IN_PROGRESS') {
+        throw new BadRequestException('This quiz attempt has already been submitted');
+      }
+      if (existing.expiresAt && now.getTime() > existing.expiresAt.getTime() + 30_000) {
+        throw new BadRequestException('Quiz time limit has expired');
+      }
+      attempt = await this.prisma.quizAttempt.update({
+        where: { id: existing.id },
+        data: {
+          answers: answers as Prisma.InputJsonValue,
+          autoScore,
+          maxPossibleScore,
+          score: hasSubjective ? null : autoScore,
+          status: hasSubjective ? 'PENDING_REVIEW' : 'AUTO_GRADED',
+          isReleased: immediateRelease,
+          submittedAt: now,
+        },
+      });
+    } else {
+      const count = await this.prisma.quizAttempt.count({
+        where: { activityId, studentId: student.id },
+      });
+      if (count >= activity.maxAttempts) {
+        throw new BadRequestException(`Maximum quiz attempts (${activity.maxAttempts}) reached`);
+      }
+      attempt = await this.prisma.quizAttempt.create({
+        data: {
+          activityId,
+          studentId: student.id,
+          attemptNumber: count + 1,
+          answers: answers as Prisma.InputJsonValue,
+          autoScore,
+          maxPossibleScore,
+          score: hasSubjective ? null : autoScore,
+          status: hasSubjective ? 'PENDING_REVIEW' : 'AUTO_GRADED',
+          isReleased: immediateRelease,
+          submittedAt: now,
+        },
+      });
+    }
 
     await this.notifications.create({
       schoolId: student.school.id,

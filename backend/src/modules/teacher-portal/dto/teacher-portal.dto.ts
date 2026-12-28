@@ -88,6 +88,7 @@ export class UpdateTeacherAnnouncementDto {
 export class CreateLearningContentDto {
   @ApiProperty() @IsString() @MinLength(2) @MaxLength(200) title!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(5000) description?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10000) instructions?: string;
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(100) subject!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) topic?: string;
   @ApiProperty({ example: 'PDF_NOTES' }) @IsString() @MaxLength(50) contentType!: string;
@@ -407,4 +408,29 @@ export class UpdateTeacherSettingsDto {
 export class ChangeTeacherPasswordDto {
   @ApiProperty() @IsString() @MinLength(1) currentPassword!: string;
   @ApiProperty() @IsString() @MinLength(8) newPassword!: string;
+}
+
+// ---- My Profile ----
+export class UpdateTeacherProfileDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) fullName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) mobileNumber?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) city?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1500) bio?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() profilePictureFileId?: string;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  skills?: string[];
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  certifications?: string[];
+}
+
+export class RequestOfficialProfileUpdateDto {
+  @ApiProperty() @IsString() @MinLength(2) @MaxLength(80) field!: string;
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(300) requestedValue!: string;
+  @ApiProperty() @IsString() @MinLength(5) @MaxLength(1000) reason!: string;
 }

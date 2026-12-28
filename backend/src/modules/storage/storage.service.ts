@@ -10,6 +10,7 @@ import {
 import { FileCategory, UserRole } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/types/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { isClassEligible } from '../learning-hub/class-eligibility.util';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB for images/docs
 const MAX_VIDEO_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB for mp4/webm videos
@@ -29,6 +30,10 @@ const ALLOWED_EXTENSIONS = new Set([
   '.txt',
   '.mp4',
   '.webm',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.m4a',
 ]);
 const ALLOWED_MIME_TYPES = new Set([
   'text/csv',
@@ -45,6 +50,12 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'video/mp4',
   'video/webm',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/x-m4a',
   'text/plain', // browsers occasionally send csv/txt as text/plain
 ]);
 
@@ -86,6 +97,26 @@ export class StorageService {
 
     if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
       throw new BadRequestException(`Unsupported MIME type "${file.mimetype}"`);
+    }
+
+    // Basic magic-byte check to reject disguised executables claiming to be PDF or images.
+    if (file.buffer && file.buffer.length >= 4) {
+      const b = file.buffer;
+      if (ext === '.pdf' && b.subarray(0, 4).toString('ascii') !== '%PDF') {
+        throw new BadRequestException('Invalid PDF file signature');
+      }
+      if (ext === '.png' && !(b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)) {
+        throw new BadRequestException('Invalid PNG file signature');
+      }
+      if (
+        (ext === '.jpg' || ext === '.jpeg') &&
+        !(b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
+      ) {
+        throw new BadRequestException('Invalid JPEG file signature');
+      }
+      if (ext === '.webp' && b.length >= 12 && b.subarray(0, 4).toString('ascii') !== 'RIFF') {
+        throw new BadRequestException('Invalid WebP file signature');
+      }
     }
   }
 
@@ -151,7 +182,31 @@ export class StorageService {
     }
 
     if (user.role !== UserRole.SUPER_ADMIN) {
-      if (user.role === UserRole.SCHOOL_ADMIN) {
+      // Platform-wide Learning Hub attachments (schoolId === null, LEARNING_CONTENT)
+      if (!record.schoolId && record.category === FileCategory.LEARNING_CONTENT) {
+        const publishedResource = await this.prisma.learningResource.findFirst({
+          where: { attachmentFileId: record.id, status: 'PUBLISHED' },
+          select: { id: true, targetClasses: true, visibility: true },
+        });
+        if (!publishedResource) {
+          throw new ForbiddenException('This platform resource is not published');
+        }
+        if (user.role === UserRole.USER) {
+          const student = await this.prisma.studentProfile.findUnique({
+            where: { userId: user.id },
+            select: { studentClass: true, status: true },
+          });
+          if (!student || student.status !== 'APPROVED') {
+            throw new ForbiddenException('Access denied to this platform resource');
+          }
+          if (
+            publishedResource.targetClasses.length > 0 &&
+            !isClassEligible(student.studentClass, publishedResource.targetClasses)
+          ) {
+            throw new ForbiddenException('This resource is not eligible for your class');
+          }
+        }
+      } else if (user.role === UserRole.SCHOOL_ADMIN) {
         const school = await this.prisma.school.findFirst({
           where: { adminId: user.id },
           select: { id: true },
@@ -179,6 +234,7 @@ export class StorageService {
             FileCategory.SUBMISSION_ATTACHMENT,
             FileCategory.ACHIEVEMENT_EVIDENCE,
             FileCategory.ANNOUNCEMENT_ATTACHMENT,
+            FileCategory.CLUB_LOGO,
             FileCategory.CLUB_ACTIVITY_ATTACHMENT,
             FileCategory.LEARNING_CONTENT,
             FileCategory.ASSIGNMENT_ATTACHMENT,
@@ -221,6 +277,7 @@ export class StorageService {
             FileCategory.LEARNING_CONTENT,
             FileCategory.ASSIGNMENT_ATTACHMENT,
             FileCategory.ANNOUNCEMENT_ATTACHMENT,
+            FileCategory.CLUB_LOGO,
             FileCategory.CLUB_ACTIVITY_ATTACHMENT,
             FileCategory.COMPETITION_CERTIFICATE,
             FileCategory.PROFILE_PICTURE,
