@@ -196,7 +196,7 @@ export function StudentProfileModal({
   accessToken,
   onClose,
   onChanged,
-  onEditAcademic,
+  onEditAcademic: _onEditAcademic,
   onNotify,
 }: {
   student: StudentRecord;
@@ -303,31 +303,9 @@ export function StudentProfileModal({
     }
   }
 
-  async function handleRequestChanges(e: FormEvent) {
-    e.preventDefault();
-    if (submitting || !requestChangesNote.trim()) return;
-    try {
-      setSubmitting(true);
-      await apiRequest(`/students/${student.id}/status`, accessToken, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'NEEDS_INFO', infoRequestNote: requestChangesNote.trim() }),
-      });
-      setShowRequestChanges(false);
-      setRequestChangesNote('');
-      onNotify('Change request sent to student via notification', 'success');
-      await Promise.all([load(), onChanged()]);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to send change request', 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   const primaryConsent = data?.consents[0] ?? null;
   const effectiveConsentStatus = primaryConsent?.status ?? (data?.consentAccepted ? 'ACCEPTED' : 'PENDING');
   const guardianContact = data?.parentContact ?? primaryConsent?.parentContact ?? null;
-  const guardianEmail = guardianContact && guardianContact.includes('@') ? guardianContact : null;
-  const guardianPhone = guardianContact && !guardianContact.includes('@') ? guardianContact : null;
 
   const timeline = useMemo(() => {
     if (!data) return [];

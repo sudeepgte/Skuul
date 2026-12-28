@@ -35,6 +35,8 @@ interface AuthHandlers {
 let handlers: AuthHandlers = {};
 let inFlightRefresh: Promise<RefreshResult> | null = null;
 let inFlightRestore: Promise<{ session: AuthSession | null; retryableError: boolean }> | null = null;
+let backendUnavailableUntil = 0;
+const BACKEND_COOLDOWN_MS = 5000;
 
 const channel =
   typeof window !== 'undefined' && 'BroadcastChannel' in window
@@ -71,6 +73,10 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
     return inFlightRefresh;
   }
 
+  if (Date.now() < backendUnavailableUntil) {
+    return { ok: false, unauthorized: false, status: 503 };
+  }
+
   inFlightRefresh = (async (): Promise<RefreshResult> => {
     try {
       const res = await fetch('/api/v1/auth/refresh', {
@@ -78,9 +84,10 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
         credentials: 'include',
       });
 
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
+        backendUnavailableUntil = 0;
         handlers.onUnauthorized?.();
-        return { ok: false, unauthorized: true, status: 401 };
+        return { ok: false, unauthorized: true, status: res.status };
       }
 
       if (res.status === 429) {
@@ -92,9 +99,16 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
         };
       }
 
+      if (res.status >= 500) {
+        backendUnavailableUntil = Date.now() + BACKEND_COOLDOWN_MS;
+        return { ok: false, unauthorized: false, status: res.status };
+      }
+
       if (!res.ok) {
         return { ok: false, unauthorized: false, status: res.status };
       }
+
+      backendUnavailableUntil = 0;
 
       const json = (await res.json().catch(() => null)) as {
         data?: { accessToken?: string };
@@ -108,7 +122,8 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
       channel?.postMessage({ type: 'TOKEN_REFRESHED', accessToken } satisfies AuthEventMessage);
       return { ok: true, accessToken };
     } catch {
-      // Network error: preserve recoverable state, do not log out
+      // Network error: preserve recoverable state, do not log out, and back off briefly
+      backendUnavailableUntil = Date.now() + BACKEND_COOLDOWN_MS;
       return { ok: false, unauthorized: false, status: 0 };
     } finally {
       inFlightRefresh = null;
