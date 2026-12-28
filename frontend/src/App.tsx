@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   type AuthSession,
   logoutSession,
@@ -22,8 +23,8 @@ function getInitialPage(): Page {
   const path = window.location.pathname;
   if (path.startsWith('/passport/')) return 'public-passport';
   if (path === '/super-admin' || path.startsWith('/super-admin/')) return 'super-admin';
-  if (path === '/school-admin') return 'school-admin';
-  if (path === '/teacher') return 'teacher';
+  if (path === '/school-admin' || path.startsWith('/school-admin/')) return 'school-admin';
+  if (path === '/teacher' || path.startsWith('/teacher/')) return 'teacher';
   if (path === '/student' || path.startsWith('/student/')) return 'student';
   if (path === '/register') return 'register';
   if (path === '/login') return 'signin';
@@ -53,6 +54,7 @@ function isAuthorizedForPage(targetPage: Page, currentSession: AuthSession | nul
 }
 
 export function App() {
+  const routerNavigate = useNavigate();
   const [page, setPage] = useState<Page>(getInitialPage);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [restoring, setRestoring] = useState<boolean>(() => {
@@ -177,14 +179,14 @@ export function App() {
       register: '/register',
       signin: '/login',
       'super-admin': '/super-admin',
-      'school-admin': '/school-admin',
-      teacher: '/teacher',
+      'school-admin': '/school-admin/dashboard',
+      teacher: '/teacher/dashboard',
       student: '/student',
       'public-passport': window.location.pathname,
     };
     const targetPath = pathMap[nextPage];
     if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+      routerNavigate(targetPath);
     }
   }
 

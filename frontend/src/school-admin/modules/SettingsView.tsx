@@ -4,7 +4,8 @@ import { EmptyState, StatusBadge, formatDate } from '../components/ui';
 import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 import type { AuditLogItem } from '../types';
 
-type Tab = 'PREFERENCES' | 'ACADEMIC_YEARS' | 'ACCOUNT' | 'SESSIONS' | 'AUDIT_LOGS';
+export type SettingsTab = 'PREFERENCES' | 'ACADEMIC_YEARS' | 'ACCOUNT' | 'SESSIONS' | 'AUDIT_LOGS';
+type Tab = SettingsTab;
 
 interface SettingsData {
   settings: {
@@ -33,12 +34,24 @@ export function SettingsView({
   accessToken,
   onNotify,
   onSignOut,
+  activeTab,
+  onTabChange,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
   onSignOut?: () => void;
+  activeTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('PREFERENCES');
+  const [internalTab, setInternalTab] = useState<Tab>(activeTab ?? 'PREFERENCES');
+  const tab = activeTab ?? internalTab;
+  const setTab = useCallback(
+    (next: Tab) => {
+      if (onTabChange) onTabChange(next);
+      else setInternalTab(next);
+    },
+    [onTabChange],
+  );
   const [data, setData] = useState<SettingsData | null>(null);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);

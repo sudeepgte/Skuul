@@ -89,12 +89,20 @@
 .sa-app-shell .sa-nav::-webkit-scrollbar { width: 5px; }
 .sa-app-shell .sa-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 999px; }
 
+@keyframes sa-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .sa-app-shell .sa-nav-btn {
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
   width: 100%;
+  box-sizing: border-box;
+  text-decoration: none;
   text-align: left;
   padding: 8px 11px;
   border-radius: 12px;

@@ -576,7 +576,15 @@ export function TeacherProfileModal({
                     <section className="sam-card sam-card-rose">
                       <div className="sam-card-head">
                         <h3 className="sam-card-title">Verified by School</h3>
-                        <Badge label={data.matchedReferences.length > 0 ? 'MATCHED' : 'PENDING'} />
+                        <Badge
+                          label={
+                            data.status === 'APPROVED'
+                              ? 'APPROVED'
+                              : data.matchedReferences.length > 0
+                                ? 'MATCHED'
+                                : data.status
+                          }
+                        />
                       </div>
                       <div className="sam-fields">
                         <Field
@@ -584,7 +592,11 @@ export function TeacherProfileModal({
                           value={
                             data.matchedReferences.length > 0
                               ? `Matched (${data.matchedReferences[0].matchStatus.replace(/_/g, ' ')})`
-                              : null
+                              : data.status === 'APPROVED'
+                                ? 'Approved by School Admin'
+                                : data.status === 'REJECTED'
+                                  ? 'Rejected'
+                                  : null
                           }
                           fallback="Pending verification"
                         />
@@ -612,17 +624,9 @@ export function TeacherProfileModal({
                     <h3 className="sam-card-title">Personal Information</h3>
                   </div>
                   <div className="sam-fields">
-                    <Field label="Full Name" value={data.user.fullName} />
-                    <Field label="Email Address" value={data.user.email} />
-                    <Field label="Mobile Number" value={data.mobileNumber ?? data.user.mobileNumber} />
-                    <Field label="Account Status" value={data.user.status} />
-                    <Field label="Account Created" value={fmtDateTime(data.user.createdAt)} />
-                    <Field
-                      label="Last Login"
-                      value={data.lastLoginAt ? fmtDateTime(data.lastLoginAt) : null}
-                      fallback="Never signed in"
-                    />
-                    <Field label="Profile Bio" value={data.bio} wide />
+                    <Field label="Full Name" value={data.user.fullName} fallback="Pending" />
+                    <Field label="Email Address" value={data.user.email} fallback="Pending" />
+                    <Field label="Mobile Number" value={data.mobileNumber ?? data.user.mobileNumber} fallback="Pending" />
                   </div>
                 </section>
               )}
@@ -635,19 +639,13 @@ export function TeacherProfileModal({
                     <Badge label={data.status} />
                   </div>
                   <div className="sam-fields">
-                    <Field label="Employee ID" value={data.employeeId} />
-                    <Field label="Designation" value={data.designation} />
-                    <Field label="Department" value={data.department} />
-                    <Field label="Teaching Experience" value={data.experience} />
-                    <Field label="Primary Subject (Submitted)" value={data.subject} />
-                    <Field
-                      label="Employment Status"
-                      value={data.isActiveInSchool ? data.status.replace(/_/g, ' ') : 'INACTIVE'}
-                    />
-                    <Field label="School Name" value={data.school?.name} />
-                    <Field label="Application Date" value={fmtDate(data.createdAt)} />
-                    <Field label="Learning Activities Created" value={String(data._count.learningActivities)} />
-                    <Field label="Coordinated Clubs" value={String(data._count.coordinatedClubs)} />
+                    <Field label="School Code" value={data.school?.code} fallback="Pending" />
+                    <Field label="Employee ID" value={data.employeeId} fallback="Pending" />
+                    <Field label="Designation" value={data.designation} fallback="Pending" />
+                    <Field label="Department" value={data.department} fallback="Pending" />
+                    <Field label="Subject" value={data.subject} fallback="Pending" />
+                    <Field label="Qualification" value={data.qualification} fallback="Pending" />
+                    <Field label="Experience" value={data.experience} fallback="Pending" />
                   </div>
                 </section>
               )}
