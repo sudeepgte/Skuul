@@ -11,6 +11,11 @@ import { AuthenticatedUser } from '../../auth/types/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { StudentContext } from '../student-context.decorators';
+import {
+  formatSharedPreviewLabel,
+  parseSharedMessage,
+  resolveSharedContentForViewer,
+} from '../../social-feed/shared-content.util';
 
 const HASHTAG_RE = /#([a-zA-Z0-9_]{2,40})/g;
 
@@ -888,12 +893,15 @@ export class StudentSocialService {
           participants,
           unreadCount: unreadCounts[idx],
           lastMessage: lastMsg
-            ? {
-                id: lastMsg.id,
-                senderId: lastMsg.senderId,
-                content: lastMsg.content,
-                createdAt: lastMsg.createdAt,
-              }
+            ? (() => {
+                const parsed = parseSharedMessage(lastMsg.content);
+                return {
+                  id: lastMsg.id,
+                  senderId: lastMsg.senderId,
+                  content: parsed ? formatSharedPreviewLabel(parsed) : lastMsg.content,
+                  createdAt: lastMsg.createdAt,
+                };
+              })()
             : null,
         };
       })
@@ -1044,6 +1052,32 @@ export class StudentSocialService {
       data: { lastReadAt: new Date() },
     });
 
+    const resolvedMessages = await Promise.all(
+      messages.map(async (m) => {
+        const sender = userMap.get(m.senderId);
+        const parsed = parseSharedMessage(m.content);
+        const sharedContent = parsed
+          ? await resolveSharedContentForViewer(
+              this.prisma,
+              student.userId,
+              student.school.id,
+              parsed,
+            )
+          : null;
+        return {
+          id: m.id,
+          senderId: m.senderId,
+          senderName: sender?.fullName || 'Member',
+          senderRole: sender?.role === 'TEACHER' ? 'TEACHER' : 'STUDENT',
+          isMine: m.senderId === student.userId,
+          content: parsed ? (parsed.note ?? '') : m.content,
+          attachmentFileId: m.attachmentFileId,
+          sharedContent,
+          createdAt: m.createdAt,
+        };
+      }),
+    );
+
     return {
       conversation: conversation
         ? {
@@ -1062,19 +1096,7 @@ export class StudentSocialService {
             }),
           }
         : null,
-      messages: messages.map((m) => {
-        const sender = userMap.get(m.senderId);
-        return {
-          id: m.id,
-          senderId: m.senderId,
-          senderName: sender?.fullName || 'Member',
-          senderRole: sender?.role === 'TEACHER' ? 'TEACHER' : 'STUDENT',
-          isMine: m.senderId === student.userId,
-          content: m.content,
-          attachmentFileId: m.attachmentFileId,
-          createdAt: m.createdAt,
-        };
-      }),
+      messages: resolvedMessages,
     };
   }
 

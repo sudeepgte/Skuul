@@ -21,6 +21,29 @@ interface ConvItem {
   lastMessage: { id: string; senderId: string; content: string; createdAt: string } | null;
 }
 
+interface SharedContentPayload {
+  available: boolean;
+  entityType: 'POST' | 'REEL' | 'STORY';
+  entityId: string;
+  note?: string;
+  reason?: string;
+  authorId?: string;
+  authorName?: string;
+  authorUsername?: string | null;
+  authorAvatarFileId?: string | null;
+  authorSchool?: string | null;
+  captionPreview?: string;
+  thumbnailFileId?: string | null;
+  isVideo?: boolean;
+  isAudio?: boolean;
+  mediaCount?: number;
+  postType?: string;
+  storyType?: string;
+  backgroundStyle?: string | null;
+  textColor?: string | null;
+  createdAt?: string;
+}
+
 interface MessageItem {
   id: string;
   senderId: string;
@@ -29,6 +52,7 @@ interface MessageItem {
   isMine: boolean;
   content: string;
   attachmentFileId: string | null;
+  sharedContent?: SharedContentPayload | null;
   createdAt: string;
 }
 
@@ -99,12 +123,128 @@ function MessageAttachment({ fileId, accessToken }: { fileId: string; accessToke
   );
 }
 
+function SharedThumb({ fileId, accessToken, isVideo }: { fileId: string; accessToken: string; isVideo?: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let obj: string | null = null;
+    setUrl(null);
+    setFailed(false);
+    fetch(`/api/v1/files/${fileId}/view`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      credentials: 'include',
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!active) return;
+        if (!blob) {
+          setFailed(true);
+          return;
+        }
+        obj = URL.createObjectURL(blob);
+        setUrl(obj);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+      if (obj) URL.revokeObjectURL(obj);
+    };
+  }, [accessToken, fileId]);
+
+  if (failed || !url) return null;
+  return isVideo ? (
+    <video src={url} className="msg-shared-media" muted playsInline />
+  ) : (
+    <img src={url} alt="Shared content preview" className="msg-shared-media" />
+  );
+}
+
+function SharedContentCard({
+  shared,
+  accessToken,
+  onOpenFeed,
+}: {
+  shared: SharedContentPayload;
+  accessToken: string;
+  onOpenFeed?: () => void;
+}) {
+  if (!shared.available) {
+    return (
+      <div className="msg-shared-card unavailable">
+        <div className="msg-shared-badge">{shared.entityType}</div>
+        <div className="msg-shared-unavail">
+          {shared.reason || 'This content is no longer available.'}
+        </div>
+      </div>
+    );
+  }
+  const ctaLabel =
+    shared.entityType === 'REEL'
+      ? 'Watch Reel'
+      : shared.entityType === 'STORY'
+        ? 'View Story'
+        : 'View Post';
+
+  return (
+    <div className="msg-shared-card">
+      <div className="msg-shared-head">
+        <div className="msg-shared-author">
+          <div className="msg-shared-avatar">
+            {(shared.authorName ?? 'S').slice(0, 1).toUpperCase()}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="msg-shared-name">{shared.authorName ?? 'Student'}</div>
+            <div className="msg-shared-sub">
+              {shared.authorSchool || (shared.authorUsername ? `@${shared.authorUsername}` : shared.entityType)}
+            </div>
+          </div>
+        </div>
+        <span className="msg-shared-badge">{shared.entityType}</span>
+      </div>
+      {shared.thumbnailFileId ? (
+        <div className="msg-shared-media-wrap">
+          <SharedThumb
+            fileId={shared.thumbnailFileId}
+            accessToken={accessToken}
+            isVideo={shared.isVideo}
+          />
+          {shared.isVideo && <span className="msg-shared-play">▶</span>}
+        </div>
+      ) : shared.entityType === 'STORY' ? (
+        <div
+          className="msg-shared-text-preview"
+          style={{
+            background: shared.backgroundStyle || 'linear-gradient(135deg, #0D353C, #DA7B93)',
+            color: shared.textColor || '#FFFFFF',
+          }}
+        >
+          {shared.captionPreview || 'Story'}
+        </div>
+      ) : null}
+      {shared.captionPreview && shared.entityType !== 'STORY' && (
+        <div className="msg-shared-caption">{shared.captionPreview}</div>
+      )}
+      {onOpenFeed && (
+        <button type="button" className="msg-shared-cta" onClick={onOpenFeed}>
+          {ctaLabel} →
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function MessagesView({
   accessToken,
   onNotify,
+  onOpenFeed,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  onOpenFeed?: () => void;
 }) {
   const [convs, setConvs] = useState<ConvItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -467,12 +607,23 @@ export function MessagesView({
                           {m.senderName} ({m.senderRole})
                         </span>
                       )}
-                      <div className="msg-bubble">
-                        {m.content}
-                        {m.attachmentFileId && (
-                          <MessageAttachment fileId={m.attachmentFileId} accessToken={accessToken} />
-                        )}
-                      </div>
+                      {m.sharedContent ? (
+                        <div className="msg-shared-wrapper">
+                          <SharedContentCard
+                            shared={m.sharedContent}
+                            accessToken={accessToken}
+                            onOpenFeed={onOpenFeed}
+                          />
+                          {m.content && <div className="msg-bubble" style={{ marginTop: 6 }}>{m.content}</div>}
+                        </div>
+                      ) : (
+                        <div className="msg-bubble">
+                          {m.content}
+                          {m.attachmentFileId && (
+                            <MessageAttachment fileId={m.attachmentFileId} accessToken={accessToken} />
+                          )}
+                        </div>
+                      )}
                       <div className="msg-meta">
                         <span>{fmtShortTime(m.createdAt)}</span>
                         <button
