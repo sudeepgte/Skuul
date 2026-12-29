@@ -8,29 +8,63 @@ export class TeacherEventsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listAssignedEvents(teacher: TeacherContext) {
-    const assignments = await this.prisma.eventCoordinator.findMany({
-      where: { teacherId: teacher.id },
-      include: {
-        event: {
-          include: {
-            school: { select: { id: true, name: true, code: true } },
-            _count: { select: { registrations: true } },
+    const [assignments, teacherEligibleEvents] = await Promise.all([
+      this.prisma.eventCoordinator.findMany({
+        where: { teacherId: teacher.id },
+        include: {
+          event: {
+            include: {
+              school: { select: { id: true, name: true, code: true } },
+              _count: { select: { registrations: true } },
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return {
-      events: assignments.map((a) => ({
-        ...a.event,
-        permissions: {
-          canRecordAttendance: a.canRecordAttendance,
-          canPublishAnnouncements: a.canPublishAnnouncements,
-          canUpdateInstructions: a.canUpdateInstructions,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.schoolEvent.findMany({
+        where: {
+          schoolId: teacher.schoolId,
+          suspended: false,
+          status: { in: ['PUBLISHED', 'ONGOING', 'COMPLETED'] },
+          OR: [
+            { eligibleParticipants: { contains: 'teacher', mode: 'insensitive' } },
+            { eligibleParticipants: { contains: 'both', mode: 'insensitive' } },
+          ],
         },
-      })),
-    };
+        include: {
+          school: { select: { id: true, name: true, code: true } },
+          _count: { select: { registrations: true } },
+        },
+        orderBy: { startDate: 'asc' },
+      }),
+    ]);
+
+    const seenIds = new Set<string>();
+    const combined = [
+      ...assignments.map((a) => {
+        seenIds.add(a.event.id);
+        return {
+          ...a.event,
+          permissions: {
+            canRecordAttendance: a.canRecordAttendance,
+            canPublishAnnouncements: a.canPublishAnnouncements,
+            canUpdateInstructions: a.canUpdateInstructions,
+          },
+        };
+      }),
+      ...teacherEligibleEvents
+        .filter((e) => !seenIds.has(e.id))
+        .map((e) => ({
+          ...e,
+          permissions: {
+            canRecordAttendance: false,
+            canPublishAnnouncements: false,
+            canUpdateInstructions: false,
+          },
+        })),
+    ];
+
+    return { events: combined };
   }
 
   async getAssignedEventDetails(teacher: TeacherContext, eventId: string) {

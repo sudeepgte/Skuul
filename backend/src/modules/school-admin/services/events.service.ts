@@ -821,19 +821,36 @@ export class EventsService {
             name: true,
             category: true,
             description: true,
+            bannerFileId: true,
+            attachmentFileId: true,
             startDate: true,
             endDate: true,
             startTime: true,
             endTime: true,
             venue: true,
             venueType: true,
+            addressLine1: true,
+            addressLine2: true,
+            city: true,
+            state: true,
+            pinCode: true,
+            country: true,
+            meetingPlatform: true,
             onlineLink: true,
+            joiningInstructions: true,
+            registrationRequired: true,
             registrationDeadline: true,
+            approvalMode: true,
+            allowWaitlist: true,
             maxParticipants: true,
             eligibleParticipants: true,
             gradeEligibility: true,
             instructions: true,
             contactPerson: true,
+            contactDesignation: true,
+            contactEmail: true,
+            contactPhone: true,
+            visibility: true,
             status: true,
           },
         },
@@ -1130,9 +1147,6 @@ export class EventsService {
       where: { id: eventId, schoolId: school.id },
     });
     if (!event) throw new NotFoundException('Event not found');
-    if (event.status !== EventStatus.DRAFT) {
-      throw new BadRequestException('Only draft events can be deleted');
-    }
     await this.prisma.schoolEvent.delete({ where: { id: event.id } });
     await this.audit.log({
       schoolId: school.id,

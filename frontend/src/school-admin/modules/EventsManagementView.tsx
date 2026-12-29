@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
+import { ClubCoverImage } from '../components/ClubCoverImage';
 import './events-management.css';
 
 interface EventItem {
@@ -25,19 +26,37 @@ interface IncomingInvite {
     name: string;
     category: string;
     description?: string | null;
+    bannerFileId?: string | null;
+    attachmentFileId?: string | null;
     startDate: string;
     endDate?: string;
     startTime?: string | null;
     endTime?: string | null;
     venue: string | null;
     venueType?: string | null;
+    addressLine1?: string | null;
+    addressLine2?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pinCode?: string | null;
+    country?: string | null;
+    meetingPlatform?: string | null;
     onlineLink?: string | null;
+    joiningInstructions?: string | null;
+    registrationRequired?: boolean | null;
     registrationDeadline?: string | null;
+    approvalMode?: string | null;
+    allowWaitlist?: boolean | null;
     maxParticipants?: number | null;
     eligibleParticipants?: string | null;
     gradeEligibility?: string | null;
     instructions?: string | null;
     contactPerson?: string | null;
+    contactDesignation?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    visibility?: string | null;
+    status?: string | null;
   };
 }
 
@@ -147,6 +166,17 @@ export function EventsManagementView({
       setRegList(full.registrations ?? []);
     } catch {
       setRegList([]);
+    }
+  }
+
+  async function deleteEvent(ev: EventItem) {
+    if (!window.confirm(`Delete "${ev.name}"? This action cannot be undone.`)) return;
+    try {
+      await apiRequest(`/school-admin/events/${ev.id}`, accessToken, { method: 'DELETE' });
+      onNotify('Event deleted', 'success');
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete event', 'error');
     }
   }
 
@@ -334,6 +364,14 @@ export function EventsManagementView({
                         >
                           CSV
                         </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary sa-btn-sm"
+                          style={{ color: '#ef4444', borderColor: 'rgba(239,68,68,0.35)' }}
+                          onClick={() => void deleteEvent(ev)}
+                        >
+                          Delete
+                        </button>
                         
     </div>
                     </td>
@@ -508,49 +546,217 @@ export function EventsManagementView({
       )}
       
     {viewingInvite && (
-        <Modal title={viewingInvite.hostEvent.name} onClose={() => setViewingInvite(null)}>
-          <div style={{ display: 'grid', gap: '0.85rem', maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              <StatusBadge status={viewingInvite.status} />
-              <span style={{ fontSize: '0.84rem', opacity: 0.75 }}>{viewingInvite.hostEvent.category}</span>
-              <span style={{ fontSize: '0.84rem', opacity: 0.75 }}>· Hosted by {viewingInvite.hostSchool.name}</span>
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setViewingInvite(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            background: 'rgba(8, 16, 20, 0.78)',
+            backdropFilter: 'blur(6px)',
+            overflowY: 'auto',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            padding: '24px 16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '96vw',
+              maxWidth: 1280,
+              background: '#16252b',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: 16,
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              boxShadow: '0 24px 64px rgba(0,0,0,0.55)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#f5f8f7' }}>{viewingInvite.hostEvent.name}</h2>
+              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setViewingInvite(null)}>Close</button>
             </div>
+            {viewingInvite.hostEvent.bannerFileId && (
+              <ClubCoverImage
+                fileId={viewingInvite.hostEvent.bannerFileId}
+                accessToken={accessToken}
+                alt={viewingInvite.hostEvent.name}
+                style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)' }}
+              />
+            )}
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <StatusBadge status={viewingInvite.status} />
+              <span style={{ fontSize: '0.78rem', padding: '3px 10px', borderRadius: 999, background: 'rgba(242,139,156,0.14)', color: '#f28b9c', border: '1px solid rgba(242,139,156,0.3)' }}>
+                {viewingInvite.hostEvent.category}
+              </span>
+              {viewingInvite.hostEvent.status && <StatusBadge status={viewingInvite.hostEvent.status} />}
+              <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                Organised by <strong style={{ color: '#f5f8f7' }}>{viewingInvite.hostSchool.name}</strong>
+              </span>
+            </div>
+
             {viewingInvite.hostEvent.description && (
-              <div style={{ padding: '0.75rem', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.9rem', lineHeight: 1.5 }}>
-                {viewingInvite.hostEvent.description}
+              <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 6, color: '#f5f8f7' }}>Event Overview</div>
+                <div style={{ fontSize: '0.88rem', lineHeight: 1.55, color: '#b5c9cb' }}>{viewingInvite.hostEvent.description}</div>
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.65rem', fontSize: '0.88rem' }}>
-              <div><strong>Start Date:</strong> {formatDate(viewingInvite.hostEvent.startDate)}{viewingInvite.hostEvent.startTime ? ` at ${viewingInvite.hostEvent.startTime}` : ''}</div>
-              {viewingInvite.hostEvent.endDate && (
-                <div><strong>End Date:</strong> {formatDate(viewingInvite.hostEvent.endDate)}{viewingInvite.hostEvent.endTime ? ` at ${viewingInvite.hostEvent.endTime}` : ''}</div>
-              )}
-              {viewingInvite.hostEvent.registrationDeadline && (
-                <div><strong>Registration Deadline:</strong> {formatDate(viewingInvite.hostEvent.registrationDeadline)}</div>
-              )}
-              <div><strong>Mode:</strong> {viewingInvite.hostEvent.venueType ?? 'PHYSICAL'}</div>
-              {viewingInvite.hostEvent.venue && <div><strong>Venue:</strong> {viewingInvite.hostEvent.venue}</div>}
-              {viewingInvite.hostEvent.maxParticipants != null && (
-                <div><strong>Max Participants:</strong> {viewingInvite.hostEvent.maxParticipants}</div>
-              )}
-              {viewingInvite.hostEvent.eligibleParticipants && (
-                <div><strong>Eligible:</strong> {viewingInvite.hostEvent.eligibleParticipants}</div>
-              )}
-              {viewingInvite.hostEvent.gradeEligibility && (
-                <div><strong>Grades / Classes:</strong> {viewingInvite.hostEvent.gradeEligibility}</div>
-              )}
-              {viewingInvite.hostEvent.contactPerson && (
-                <div><strong>Contact Person:</strong> {viewingInvite.hostEvent.contactPerson}</div>
-              )}
+
+            <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 10, color: '#f5f8f7' }}>Date &amp; Schedule</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, fontSize: '0.85rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Start Date &amp; Time</div>
+                  <div style={{ fontWeight: 600, marginTop: 2 }}>{formatDate(viewingInvite.hostEvent.startDate)}{viewingInvite.hostEvent.startTime ? ` · ${viewingInvite.hostEvent.startTime}` : ''}</div>
+                </div>
+                {viewingInvite.hostEvent.endDate && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>End Date &amp; Time</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{formatDate(viewingInvite.hostEvent.endDate)}{viewingInvite.hostEvent.endTime ? ` · ${viewingInvite.hostEvent.endTime}` : ''}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.registrationDeadline && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Registration Deadline</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{formatDate(viewingInvite.hostEvent.registrationDeadline)}</div>
+                  </div>
+                )}
+              </div>
             </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f5f8f7' }}>Venue &amp; Mode</div>
+                <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.16)', color: '#b5c9cb' }}>
+                  {viewingInvite.hostEvent.venueType ?? 'PHYSICAL'}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, fontSize: '0.85rem' }}>
+                {viewingInvite.hostEvent.venue && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Venue Name</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.venue}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.addressLine1 && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Address</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>
+                      {[
+                        viewingInvite.hostEvent.addressLine1,
+                        viewingInvite.hostEvent.addressLine2,
+                        viewingInvite.hostEvent.city,
+                        viewingInvite.hostEvent.state,
+                        viewingInvite.hostEvent.pinCode,
+                        viewingInvite.hostEvent.country,
+                      ].filter(Boolean).join(', ')}
+                    </div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.meetingPlatform && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Platform</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.meetingPlatform}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.onlineLink && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Meeting Link</div>
+                    <a href={viewingInvite.hostEvent.onlineLink} target="_blank" rel="noreferrer" style={{ color: '#f28b9c', fontWeight: 600, display: 'inline-block', marginTop: 2, wordBreak: 'break-all' }}>
+                      {viewingInvite.hostEvent.onlineLink}
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 10, color: '#f5f8f7' }}>Eligibility &amp; Registration</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, fontSize: '0.85rem' }}>
+                {viewingInvite.hostEvent.eligibleParticipants && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Eligible Participants</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.eligibleParticipants}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.gradeEligibility && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Eligible Classes / Grades</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.gradeEligibility}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.maxParticipants != null && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Max Participants</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.maxParticipants}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.approvalMode && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Approval Mode</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.approvalMode}</div>
+                  </div>
+                )}
+                {viewingInvite.hostEvent.allowWaitlist != null && (
+                  <div>
+                    <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Waitlist</div>
+                    <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.allowWaitlist ? 'Enabled' : 'Disabled'}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {(viewingInvite.hostEvent.contactPerson || viewingInvite.hostEvent.contactEmail || viewingInvite.hostEvent.contactPhone) && (
+              <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 10, color: '#f5f8f7' }}>Contact Details</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, fontSize: '0.85rem' }}>
+                  {viewingInvite.hostEvent.contactPerson && (
+                    <div>
+                      <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Contact Person</div>
+                      <div style={{ fontWeight: 600, marginTop: 2 }}>
+                        {viewingInvite.hostEvent.contactPerson}
+                        {viewingInvite.hostEvent.contactDesignation ? ` (${viewingInvite.hostEvent.contactDesignation})` : ''}
+                      </div>
+                    </div>
+                  )}
+                  {viewingInvite.hostEvent.contactEmail && (
+                    <div>
+                      <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Email</div>
+                      <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.contactEmail}</div>
+                    </div>
+                  )}
+                  {viewingInvite.hostEvent.contactPhone && (
+                    <div>
+                      <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' }}>Phone</div>
+                      <div style={{ fontWeight: 600, marginTop: 2 }}>{viewingInvite.hostEvent.contactPhone}</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {viewingInvite.hostEvent.joiningInstructions && (
+              <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 6, color: '#f5f8f7' }}>Joining Instructions</div>
+                <div style={{ fontSize: '0.86rem', color: '#b5c9cb', lineHeight: 1.5 }}>{viewingInvite.hostEvent.joiningInstructions}</div>
+              </div>
+            )}
+
             {viewingInvite.hostEvent.instructions && (
-              <div style={{ padding: '0.75rem', borderRadius: 10, background: 'rgba(242,139,156,0.08)', border: '1px solid rgba(242,139,156,0.25)', fontSize: '0.86rem' }}>
+              <div style={{ padding: 14, borderRadius: 12, background: 'rgba(242,139,156,0.08)', border: '1px solid rgba(242,139,156,0.25)', fontSize: '0.86rem' }}>
                 <strong style={{ display: 'block', marginBottom: 4 }}>Participation Instructions</strong>
                 {viewingInvite.hostEvent.instructions}
               </div>
             )}
           </div>
-        </Modal>
+        </div>
       )}
     </div>
   );

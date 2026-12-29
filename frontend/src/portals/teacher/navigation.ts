@@ -92,7 +92,7 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     key: 'events',
     path: 'events',
     fullPath: '/teacher/events',
-    label: 'Assigned Events',
+    label: 'Events',
     subtitle: 'Coordinate assigned school events, attendance, and announcements',
   },
   {

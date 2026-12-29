@@ -557,8 +557,13 @@ export class StudentActivitiesService {
       },
     });
 
+    const visibleEvents = events.filter((e) => {
+      const ep = (e.eligibleParticipants || '').trim().toLowerCase();
+      return ep !== 'teachers' && ep !== 'teachers only';
+    });
+
     return {
-      events: events.map((e) => {
+      events: visibleEvents.map((e) => {
         const elig = this.isStudentEventEligible(student, e);
         return {
           id: e.id,
