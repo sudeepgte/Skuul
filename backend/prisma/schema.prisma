@@ -1320,6 +1320,7 @@ model Competition {
   judgingCriteria        String?                      @map("judging_criteria") @db.Text
   prizes                 String?                      @db.Text
   certificatesInfo       String?                      @map("certificates_info") @db.Text
+  metadata               Json?                        @map("metadata")
   status                 CompetitionStatus            @default(PUBLISHED)
   isResultPublished      Boolean                      @default(false) @map("is_result_published")
   createdAt              DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)

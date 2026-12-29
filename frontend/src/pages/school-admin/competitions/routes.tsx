@@ -1,4 +1,7 @@
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { apiRequest } from '../../../school-admin/api';
+import { CompetitionDetailsModal } from '../../../school-admin/modules/CompetitionDetailsModal';
 import { useSchoolAdminContext } from '../../../layouts/SchoolAdminLayout';
 import {
   CompetitionManagementView,
@@ -49,11 +52,65 @@ function CompetitionDetailRoute({ tab }: { tab: CompetitionTab }) {
   );
 }
 
+function CompetitionDiscoverDetailsPage() {
+  const [searchParams] = useSearchParams();
+  const id = searchParams.get('id');
+  const { accessToken, notify } = useSchoolAdminContext();
+  const navigate = useNavigate();
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
+  if (!id) {
+    return (
+      <NotFoundPage
+        title="Competition Not Found"
+        message="Missing competition identifier in URL."
+        backTo="/school-admin/competitions/discover"
+        backLabel="Back to Discover"
+      />
+    );
+  }
+
+  return (
+    <CompetitionDetailsModal
+      competitionId={id}
+      accessToken={accessToken}
+      confirmingId={confirmingId}
+      asPage
+      onConfirm={async (competitionId) => {
+        setConfirmingId(competitionId);
+        try {
+          await apiRequest(`/school-admin/competitions/${competitionId}/participate`, accessToken, {
+            method: 'POST',
+            body: JSON.stringify({ status: 'CONFIRMED' }),
+          });
+          notify('School participation confirmed', 'success');
+        } finally {
+          setConfirmingId(null);
+        }
+      }}
+      onDecline={async (competitionId) => {
+        setConfirmingId(competitionId);
+        try {
+          await apiRequest(`/school-admin/competitions/${competitionId}/participate`, accessToken, {
+            method: 'POST',
+            body: JSON.stringify({ status: 'WITHDRAWN' }),
+          });
+          notify('Competition declined', 'success');
+        } finally {
+          setConfirmingId(null);
+        }
+      }}
+      onClose={() => navigate('/school-admin/competitions/discover')}
+    />
+  );
+}
+
 export function CompetitionRoutes() {
   return (
     <Routes>
       <Route index element={<Navigate to="/school-admin/competitions/discover" replace />} />
       {/* Static routes declared before :competitionId */}
+      <Route path="discover/view-details" element={<CompetitionDiscoverDetailsPage />} />
       <Route path="discover" element={<CompetitionsTabRoute tab="DISCOVER" />} />
       <Route path="participation" element={<CompetitionsTabRoute tab="PARTICIPATIONS" />} />
       <Route path="results" element={<CompetitionsTabRoute tab="RESULTS" />} />

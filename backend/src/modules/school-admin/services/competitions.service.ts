@@ -16,7 +16,7 @@ export class CompetitionsService {
     params: { search?: string; category?: string; status?: CompetitionStatus },
   ) {
     const where: Prisma.CompetitionWhereInput = {
-      ...(params.status ? { status: params.status } : {}),
+      status: params.status ?? CompetitionStatus.PUBLISHED,
       ...(params.category ? { category: { contains: params.category, mode: 'insensitive' } } : {}),
       ...(params.search
         ? {
@@ -40,6 +40,20 @@ export class CompetitionsService {
       },
     });
     return { competitions };
+  }
+
+  async getCompetitionDetails(schoolId: string, competitionId: string) {
+    const competition = await this.prisma.competition.findFirst({
+      where: { id: competitionId, status: CompetitionStatus.PUBLISHED },
+      include: {
+        participations: {
+          where: { schoolId },
+          select: { id: true, status: true, coordinatorTeacherId: true },
+        },
+      },
+    });
+    if (!competition) throw new NotFoundException('Published competition not found');
+    return { competition };
   }
 
   async listMyParticipations(schoolId: string) {
@@ -79,6 +93,9 @@ export class CompetitionsService {
       where: { id: competitionId },
     });
     if (!competition) throw new NotFoundException('Competition not found');
+    if (competition.status !== CompetitionStatus.PUBLISHED) {
+      throw new BadRequestException('Only published competitions can be confirmed');
+    }
 
     if (input.coordinatorTeacherId) {
       const teacher = await this.prisma.teacherProfile.findFirst({
