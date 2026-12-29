@@ -232,7 +232,7 @@ export function SignInPage({
             </div>
             <div className="sk-auth-benefit">
               <span className="sk-auth-benefit-dot"><CheckMark size={13} /></span>
-              <span>Your verified Talent Passport portfolio</span>
+              <span>Your verified Skillfolio portfolio</span>
             </div>
           </div>
         </section>

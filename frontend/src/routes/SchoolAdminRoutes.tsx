@@ -25,6 +25,9 @@ const LearningActivitiesRoutes = lazy(
 const AchievementsRoutes = lazy(
   () => import('../pages/school-admin/achievements/routes'),
 );
+const SkillfolioRoutes = lazy(
+  () => import('../pages/school-admin/skillfolio/routes'),
+);
 const ReportsRoutes = lazy(() => import('../pages/school-admin/reports/routes'));
 const ParentConsentRoutes = lazy(
   () => import('../pages/school-admin/parent-consent/routes'),
@@ -53,6 +56,7 @@ export function SchoolAdminRoutes(props: SchoolAdminLayoutProps) {
         <Route path="announcements/*" element={<AnnouncementsRoutes />} />
         <Route path="learning-activities/*" element={<LearningActivitiesRoutes />} />
         <Route path="achievements/*" element={<AchievementsRoutes />} />
+        <Route path="skillfolio/*" element={<SkillfolioRoutes />} />
         <Route path="reports/*" element={<ReportsRoutes />} />
         <Route path="parent-consent/*" element={<ParentConsentRoutes />} />
         <Route path="settings/*" element={<SettingsRoutes />} />

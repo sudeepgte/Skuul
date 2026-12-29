@@ -8,6 +8,8 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { dispatchEventLifecycleNotifications } from '../../school-admin/services/event-notifications.util';
 import {
   CreatePlatformCompetitionDto,
   ModeratePostDto,
@@ -22,6 +24,7 @@ export class SuperAdminEcosystemService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: SuperAdminAuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---- PLATFORM CONTENT ----
@@ -521,6 +524,7 @@ export class SuperAdminEcosystemService {
         venueOrLink: dto.venueOrLink?.trim() || null,
         maxTeamSize: dto.maxTeamSize ?? null,
         prizes: dto.prizes?.trim() || null,
+        metadata: (dto.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
         status: dto.status ?? CompetitionStatus.PUBLISHED,
       },
     });
@@ -535,17 +539,46 @@ export class SuperAdminEcosystemService {
     return created;
   }
 
+  async getCompetition(id: string) {
+    const competition = await this.prisma.competition.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { participations: true, results: true } },
+      },
+    });
+    if (!competition) throw new NotFoundException('Competition not found');
+    return competition;
+  }
+
   async updateCompetition(actor: SuperAdminContext, id: string, dto: UpdatePlatformCompetitionDto) {
     const existing = await this.prisma.competition.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Competition not found');
+    const existingMeta =
+      existing.metadata &&
+      typeof existing.metadata === 'object' &&
+      !Array.isArray(existing.metadata)
+        ? (existing.metadata as Record<string, unknown>)
+        : {};
+    const mergedMeta =
+      dto.metadata !== undefined ? { ...existingMeta, ...dto.metadata } : undefined;
     const updated = await this.prisma.competition.update({
       where: { id },
       data: {
+        ...(dto.organiserName ? { organiserName: dto.organiserName.trim() } : {}),
         ...(dto.name ? { name: dto.name.trim() } : {}),
         ...(dto.category ? { category: dto.category.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
         ...(dto.rules !== undefined ? { rules: dto.rules.trim() || null } : {}),
         ...(dto.eligibility !== undefined ? { eligibility: dto.eligibility.trim() || null } : {}),
+        ...(dto.participationType ? { participationType: dto.participationType } : {}),
+        ...(dto.registrationDeadline
+          ? { registrationDeadline: new Date(dto.registrationDeadline) }
+          : {}),
+        ...(dto.competitionDate ? { competitionDate: new Date(dto.competitionDate) } : {}),
+        ...(dto.venueOrLink !== undefined ? { venueOrLink: dto.venueOrLink.trim() || null } : {}),
+        ...(dto.maxTeamSize !== undefined ? { maxTeamSize: dto.maxTeamSize ?? null } : {}),
+        ...(dto.prizes !== undefined ? { prizes: dto.prizes.trim() || null } : {}),
+        ...(mergedMeta !== undefined ? { metadata: mergedMeta as Prisma.InputJsonValue } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         ...(dto.isResultPublished !== undefined
           ? { isResultPublished: dto.isResultPublished }
@@ -612,12 +645,70 @@ export class SuperAdminEcosystemService {
     status: EventStatus,
     reason?: string,
   ) {
-    const existing = await this.prisma.schoolEvent.findUnique({ where: { id: eventId } });
+    const existing = await this.prisma.schoolEvent.findUnique({
+      where: { id: eventId },
+      include: { school: { select: { id: true, name: true, adminId: true } } },
+    });
     if (!existing) throw new NotFoundException('Event not found');
+
+    const approvalPatch =
+      status === EventStatus.PUBLISHED
+        ? {
+            approvalStatus: 'APPROVED' as const,
+            approvalRemarks: reason?.trim() || null,
+            reviewedById: actor.userId,
+            reviewedAt: new Date(),
+          }
+        : status === EventStatus.REJECTED
+          ? {
+              approvalStatus: 'REJECTED' as const,
+              approvalRemarks: reason?.trim() || null,
+              reviewedById: actor.userId,
+              reviewedAt: new Date(),
+            }
+          : {};
+
     const updated = await this.prisma.schoolEvent.update({
       where: { id: eventId },
-      data: { status },
+      data: { status, ...approvalPatch },
     });
+
+    await this.prisma.eventAuditLog.create({
+      data: {
+        eventId,
+        actorId: actor.userId,
+        action: `SUPER_ADMIN_STATUS_${status}`,
+        details: { from: existing.status, to: status, reason: reason ?? null },
+      },
+    });
+
+    if (existing.school?.adminId) {
+      await this.prisma.notification.create({
+        data: {
+          schoolId: existing.school.id,
+          recipientId: existing.school.adminId,
+          type: `EVENT_${status}`,
+          title: `Event ${status === EventStatus.PUBLISHED ? 'Approved & Published' : status}: ${existing.name}`,
+          message:
+            status === EventStatus.REJECTED
+              ? `Your event "${existing.name}" was rejected${reason ? `: ${reason}` : '.'}`
+              : `Super Admin updated "${existing.name}" status to ${status}.`,
+          entityType: 'SchoolEvent',
+          entityId: eventId,
+          actionUrl: '/school-admin/events',
+        },
+      });
+    }
+
+    if (existing.school && existing.status !== status) {
+      await dispatchEventLifecycleNotifications(this.prisma, this.notifications, {
+        event: updated,
+        school: { id: existing.school.id, name: existing.school.name },
+        previousStatus: existing.status,
+        nextStatus: status,
+      });
+    }
+
     await this.audit.log({
       actor,
       action: `EVENT_STATUS_${status}`,
@@ -630,6 +721,108 @@ export class SuperAdminEcosystemService {
       afterData: { status },
     });
     return updated;
+  }
+
+  async getEventPolicy() {
+    const setting = await this.prisma.platformSetting.findUnique({
+      where: { key: 'events.require_approval' },
+    });
+    const val = setting?.value as { requireApproval?: boolean } | boolean | null;
+    const requireApproval =
+      typeof val === 'boolean'
+        ? val
+        : Boolean(val && typeof val === 'object' && val.requireApproval);
+    return { requireApproval };
+  }
+
+  async updateEventPolicy(actor: SuperAdminContext, requireApproval: boolean) {
+    await this.prisma.platformSetting.upsert({
+      where: { key: 'events.require_approval' },
+      update: {
+        value: { requireApproval },
+        updatedById: actor.userId,
+      },
+      create: {
+        category: 'events',
+        key: 'events.require_approval',
+        value: { requireApproval },
+        description: 'Require Super Admin approval before schools can publish events',
+        updatedById: actor.userId,
+      },
+    });
+    await this.audit.log({
+      actor,
+      action: 'EVENT_POLICY_UPDATED',
+      moduleKey: 'events',
+      entityType: 'PlatformSetting',
+      entityId: 'events.require_approval',
+      summary: `Set requireApproval for events to ${requireApproval}`,
+      afterData: { requireApproval },
+    });
+    return { requireApproval };
+  }
+
+  async listGlobalEventCategories() {
+    const categories = await this.prisma.eventCategory.findMany({
+      where: { schoolId: null },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    });
+    return { categories };
+  }
+
+  async createGlobalEventCategory(actor: SuperAdminContext, rawName: string) {
+    const name = rawName.trim();
+    if (name.length < 2 || name.length > 80) {
+      throw new BadRequestException('Category name must be between 2 and 80 characters');
+    }
+    const existing = await this.prisma.eventCategory.findFirst({
+      where: { schoolId: null, name: { equals: name, mode: 'insensitive' } },
+    });
+    if (existing) {
+      throw new BadRequestException(`Global category "${existing.name}" already exists`);
+    }
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 90);
+    const category = await this.prisma.eventCategory.create({
+      data: {
+        name,
+        slug,
+        schoolId: null,
+        createdById: actor.userId,
+        isDefault: false,
+        isActive: true,
+      },
+    });
+    await this.audit.log({
+      actor,
+      action: 'GLOBAL_EVENT_CATEGORY_CREATED',
+      moduleKey: 'events',
+      entityType: 'EventCategory',
+      entityId: category.id,
+      summary: `Created global event category "${category.name}"`,
+    });
+    return { category };
+  }
+
+  async toggleGlobalEventCategory(actor: SuperAdminContext, id: string, isActive: boolean) {
+    const cat = await this.prisma.eventCategory.findFirst({ where: { id, schoolId: null } });
+    if (!cat) throw new NotFoundException('Global category not found');
+    const updated = await this.prisma.eventCategory.update({
+      where: { id },
+      data: { isActive },
+    });
+    await this.audit.log({
+      actor,
+      action: 'GLOBAL_EVENT_CATEGORY_UPDATED',
+      moduleKey: 'events',
+      entityType: 'EventCategory',
+      entityId: id,
+      summary: `${isActive ? 'Enabled' : 'Disabled'} global event category "${cat.name}"`,
+    });
+    return { category: updated };
   }
 
   async listOrganisers(status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED') {

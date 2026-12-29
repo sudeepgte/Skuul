@@ -14,9 +14,11 @@ const LearningContentRoutes = lazy(() => import('../modules/learning-content/rou
 const AssignmentsRoutes = lazy(() => import('../modules/assignments/routes'));
 const QuizzesRoutes = lazy(() => import('../modules/quizzes/routes'));
 const ClubsRoutes = lazy(() => import('../modules/clubs/routes'));
+const EventsPage = lazy(() => import('../modules/events/EventsPage'));
 const CompetitionsRoutes = lazy(() => import('../modules/competitions/routes'));
 const StudentProgressPage = lazy(() => import('../modules/student-progress/StudentProgressPage'));
 const AchievementsRoutes = lazy(() => import('../modules/achievements/routes'));
+const SkillfolioRoutes = lazy(() => import('../modules/skillfolio/routes'));
 const ReportsRoutes = lazy(() => import('../modules/reports/routes'));
 const SettingsRoutes = lazy(() => import('../modules/settings/routes'));
 
@@ -42,9 +44,11 @@ export function TeacherRoutes(props: TeacherLayoutProps) {
         <Route path="assignments/*" element={<AssignmentsRoutes />} />
         <Route path="quizzes/*" element={<QuizzesRoutes />} />
         <Route path="clubs/*" element={<ClubsRoutes />} />
+        <Route path="events" element={<EventsPage />} />
         <Route path="competitions/*" element={<CompetitionsRoutes />} />
         <Route path="student-progress" element={<StudentProgressPage />} />
         <Route path="achievements/*" element={<AchievementsRoutes />} />
+        <Route path="skillfolio/*" element={<SkillfolioRoutes />} />
         <Route path="reports/*" element={<ReportsRoutes />} />
         <Route path="settings/*" element={<SettingsRoutes />} />
         <Route path="*" element={<TeacherNotFoundPage />} />

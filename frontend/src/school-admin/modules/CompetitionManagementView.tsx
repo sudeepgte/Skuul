@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api';
+import { CompetitionDetailsModal } from './CompetitionDetailsModal';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
 import type { StudentRecord, TeacherRecord } from '../types';
 
@@ -59,7 +61,9 @@ export function CompetitionManagementView({
   activeTab?: CompetitionTab;
   onTabChange?: (tab: CompetitionTab) => void;
 }) {
+  const navigate = useNavigate();
   const [internalTab, setInternalTab] = useState<CompetitionTab>(activeTab ?? 'DISCOVER');
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const tab = activeTab ?? internalTab;
   const setTab = useCallback(
     (next: CompetitionTab) => {
@@ -75,6 +79,8 @@ export function CompetitionManagementView({
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teamModal, setTeamModal] = useState<ParticipationItem | null>(null);
+  const [detailComp, setDetailComp] = useState<CompetitionItem | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [teamName, setTeamName] = useState('');
   const [teamStudents, setTeamStudents] = useState<string[]>([]);
 
@@ -102,6 +108,8 @@ export function CompetitionManagementView({
   }, [load]);
 
   async function confirmParticipation(competitionId: string) {
+    if (confirmingId) return;
+    setConfirmingId(competitionId);
     try {
       await apiRequest(`/school-admin/competitions/${competitionId}/participate`, accessToken, {
         method: 'POST',
@@ -114,6 +122,8 @@ export function CompetitionManagementView({
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to confirm participation', 'error');
+    } finally {
+      setConfirmingId(null);
     }
   }
 
@@ -160,46 +170,179 @@ export function CompetitionManagementView({
             description="When platform organisers publish competitions, they will appear here for school nomination. Official rules and results are organiser-controlled."
           />
         ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Competition</th>
-                  <th>Organiser</th>
-                  <th>Deadline</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {competitions.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.name}</strong>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-                        {c.category} · {c.participationType}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 20 }}>
+            {competitions.map((c) => {
+              const meta = (c as { metadata?: Record<string, unknown> | null }).metadata;
+              const bannerUrl = typeof meta?.bannerUrl === 'string' ? meta.bannerUrl.trim() : '';
+              const partStatus = c.participations[0]?.status;
+              const partLabel =
+                partStatus === 'CONFIRMED' || partStatus === 'APPROVED' || partStatus === 'SUBMITTED'
+                  ? 'Participation Confirmed'
+                  : partStatus === 'WITHDRAWN' || partStatus === 'REJECTED'
+                    ? 'Declined'
+                    : partStatus === 'INTERESTED'
+                      ? 'Pending Approval'
+                      : 'Not Responded';
+              const locationVal = (typeof meta?.city === 'string' && meta.city.trim()) || c.venueOrLink || '';
+              const entryFeeVal =
+                meta?.feeMode === 'Paid' && meta?.feeAmount
+                  ? `₹${String(meta.feeAmount)} / ${String(meta.feeType ?? 'Student')}`
+                  : meta?.feeMode === 'Free'
+                    ? 'Free'
+                    : '';
+              const eligibilityVal =
+                meta?.minClass || meta?.maxClass
+                  ? `${String(meta.minClass ?? 'Any')} – ${String(meta.maxClass ?? 'Any')}`
+                  : (typeof meta?.eligibilityInstructions === 'string' && meta.eligibilityInstructions.trim()) ||
+                    c.eligibility ||
+                    '';
+              const isExpanded = Boolean(expandedIds[c.id]);
+              const desc = c.description ?? '';
+
+              return (
+                <div
+                  key={c.id}
+                  style={{
+                    borderRadius: 14,
+                    overflow: 'hidden',
+                    border: '1px solid #e5e7eb',
+                    background: '#ffffff',
+                    color: '#111827',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      aspectRatio: '16 / 9',
+                      background: bannerUrl
+                        ? `url(${bannerUrl}) center/cover no-repeat`
+                        : 'linear-gradient(135deg, #1e293b, #334155)',
+                      position: 'relative',
+                    }}
+                  >
+                    <div style={{ position: 'absolute', top: 10, right: 10 }}>
+                      <StatusBadge status={c.status} />
+                    </div>
+                  </div>
+
+                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, lineHeight: 1.3, color: '#111827' }}>
+                        {c.name}
+                      </h3>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#dbeafe', color: '#1d4ed8' }}>
+                        {c.category}
+                      </span>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: '#f3f4f6', color: '#374151' }}>
+                        {c.participationType}
+                      </span>
+                    </div>
+
+                    {desc && (
+                      <div style={{ fontSize: '0.84rem', color: '#4b5563', lineHeight: 1.45 }}>
+                        <div
+                          style={
+                            isExpanded
+                              ? undefined
+                              : {
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 3,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                }
+                          }
+                        >
+                          {desc}
+                        </div>
+                        {desc.length > 130 && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedIds((prev) => ({ ...prev, [c.id]: !isExpanded }))}
+                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', marginTop: 2 }}
+                          >
+                            {isExpanded ? 'Show less' : 'Read more'}
+                          </button>
+                        )}
                       </div>
-                    </td>
-                    <td>{c.organiserName}</td>
-                    <td>{formatDate(c.registrationDeadline)}</td>
-                    <td>{formatDate(c.competitionDate)}</td>
-                    <td>
-                      <StatusBadge status={c.participations[0]?.status ?? c.status} />
-                    </td>
-                    <td>
-                      {c.participations.length === 0 ? (
-                        <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void confirmParticipation(c.id)}>
-                          Confirm Entry
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Joined</span>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px', paddingTop: 6, borderTop: '1px solid #f3f4f6' }}>
+                      <div>
+                        <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Organiser</div>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{c.organiserName}</div>
+                      </div>
+                      {locationVal && (
+                        <div>
+                          <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Location</div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{locationVal}</div>
+                        </div>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <div>
+                        <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Competition Date</div>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{formatDate(c.competitionDate)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Registration Deadline</div>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{formatDate(c.registrationDeadline)}</div>
+                      </div>
+                      {eligibilityVal && (
+                        <div>
+                          <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Eligibility</div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{eligibilityVal}</div>
+                        </div>
+                      )}
+                      {entryFeeVal && (
+                        <div>
+                          <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Entry Fee</div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#111827' }}>{entryFeeVal}</div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #f3f4f6', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem' }}>
+                        <span style={{ color: '#6b7280' }}>School participation</span>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: partLabel === 'Participation Confirmed' ? '#dcfce7' : partLabel === 'Declined' ? '#fee2e2' : '#fef3c7',
+                            color: partLabel === 'Participation Confirmed' ? '#166534' : partLabel === 'Declined' ? '#991b1b' : '#92400e',
+                          }}
+                        >
+                          {partLabel}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/school-admin/competitions/discover/view-details?id=${c.id}`)}
+                        style={{
+                          width: '100%',
+                          padding: '10px 14px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: '#111827',
+                          color: '#ffffff',
+                          fontWeight: 600,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        View Competition Details →
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ))}
 
@@ -207,35 +350,55 @@ export function CompetitionManagementView({
         (participations.length === 0 ? (
           <EmptyState title="No school participations" description="Confirm participation from the Discover tab to nominate teams." />
         ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Competition</th>
-                  <th>Coordinator</th>
-                  <th>Teams</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {participations.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.competition.name}</td>
-                    <td>{p.coordinator?.user.fullName || p.coordinator?.user.email || 'Unassigned'}</td>
-                    <td>{p.teams.length}</td>
-                    <td>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+            {participations.map((p) => {
+              const meta = (p.competition as { metadata?: Record<string, unknown> | null }).metadata;
+              const bannerUrl = typeof meta?.bannerUrl === 'string' ? meta.bannerUrl.trim() : '';
+              return (
+                <div
+                  key={p.id}
+                  style={{
+                    borderRadius: 12,
+                    overflow: 'hidden',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    background: 'rgba(255,255,255,0.02)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: 120,
+                      background: bannerUrl
+                        ? `linear-gradient(to top, rgba(12,18,22,0.75), rgba(12,18,22,0.2)), url(${bannerUrl}) center/cover no-repeat`
+                        : 'linear-gradient(135deg, rgba(236,106,142,0.28), rgba(56,189,248,0.22))',
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      padding: 12,
+                    }}
+                  >
+                    <span className="sa-badge" style={{ fontSize: '0.7rem' }}>
+                      Teams: {p.teams.length}
+                    </span>
+                    <div style={{ position: 'absolute', top: 10, right: 10 }}>
                       <StatusBadge status={p.status} />
-                    </td>
-                    <td>
-                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setTeamModal(p)}>
+                    </div>
+                  </div>
+                  <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{p.competition.name}</div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      Coordinator: {p.coordinator?.user.fullName || p.coordinator?.user.email || 'Unassigned'}
+                    </div>
+                    <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      <button type="button" className="btn btn-secondary sa-btn-sm" style={{ width: '100%' }} onClick={() => setTeamModal(p)}>
                         + Create Team
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ))}
 
@@ -352,6 +515,23 @@ export function CompetitionManagementView({
             )}
           </div>
         </Modal>
+      )}
+      {detailComp && (
+        <CompetitionDetailsModal
+          competitionId={detailComp.id}
+          accessToken={accessToken}
+          confirmingId={confirmingId}
+          onConfirm={confirmParticipation}
+          onDecline={async (competitionId) => {
+            await apiRequest(`/school-admin/competitions/${competitionId}/participate`, accessToken, {
+              method: 'POST',
+              body: JSON.stringify({ status: 'WITHDRAWN' }),
+            });
+            onNotify('Competition declined', 'success');
+            await load();
+          }}
+          onClose={() => setDetailComp(null)}
+        />
       )}
     </div>
   );

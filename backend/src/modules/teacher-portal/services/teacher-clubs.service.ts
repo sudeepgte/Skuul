@@ -102,7 +102,72 @@ export class TeacherClubsService {
           })
         : [];
 
-    return { club, projects: clubProjects };
+    const announcements = club
+      ? await this.prisma.schoolAnnouncement.findMany({
+          where: {
+            schoolId: teacher.schoolId,
+            status: 'PUBLISHED',
+            targetAudience: { in: ['ALL', 'TEACHERS', 'STUDENTS'] },
+            title: { startsWith: `[${club.name}]` },
+          },
+          orderBy: { publishedAt: 'desc' },
+          take: 25,
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            priority: true,
+            publishedAt: true,
+            targetAudience: true,
+          },
+        })
+      : [];
+
+    const achievements = club
+      ? await this.prisma.achievement.findMany({
+          where: {
+            schoolId: teacher.schoolId,
+            category: 'CLUB',
+            issuingOrganization: club.name,
+            NOT: { title: { startsWith: '[CERTIFICATE] ' } },
+          },
+          orderBy: { achievementDate: 'desc' },
+          include: {
+            student: {
+              select: {
+                id: true,
+                studentClass: true,
+                section: true,
+                user: { select: { fullName: true } },
+              },
+            },
+          },
+        })
+      : [];
+
+    const certificates = club
+      ? await this.prisma.achievement.findMany({
+          where: {
+            schoolId: teacher.schoolId,
+            category: 'CLUB',
+            issuingOrganization: club.name,
+            title: { startsWith: '[CERTIFICATE] ' },
+          },
+          orderBy: { achievementDate: 'desc' },
+          include: {
+            student: {
+              select: {
+                id: true,
+                studentClass: true,
+                section: true,
+                user: { select: { fullName: true } },
+              },
+            },
+          },
+        })
+      : [];
+
+    return { club, projects: clubProjects, announcements, achievements, certificates };
   }
 
   async createActivity(
@@ -160,6 +225,41 @@ export class TeacherClubsService {
     return activity;
   }
 
+  async deleteActivity(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    clubId: string,
+    activityId: string,
+  ) {
+    const club = await this.scope.assertClubCoordinator(teacher, clubId);
+    const activity = await this.prisma.clubActivity.findFirst({
+      where: { id: activityId, clubId: club.id, schoolId: teacher.schoolId },
+    });
+    if (!activity) throw new NotFoundException('Club activity not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.clubAttendance.deleteMany({
+        where: { activityId: activity.id, schoolId: teacher.schoolId },
+      });
+      await tx.clubActivity.delete({
+        where: { id: activity.id },
+      });
+    });
+
+    await this.audit.log({
+      schoolId: teacher.schoolId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'CLUB_ACTIVITY_DELETED',
+      entityType: 'ClubActivity',
+      entityId: activity.id,
+      summary: `Deleted club activity "${activity.title}" from "${club.name}"`,
+    });
+
+    return { deleted: true, id: activity.id };
+  }
+
   async recordAttendance(
     teacher: TeacherContext,
     actor: AuthenticatedUser,
@@ -215,6 +315,203 @@ export class TeacherClubsService {
     });
 
     return { recordedCount: saved.length, records: saved };
+  }
+
+  async updateMemberPerformance(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    clubId: string,
+    studentId: string,
+    remarks: string,
+  ) {
+    const club = await this.scope.assertClubCoordinator(teacher, clubId);
+    const membership = await this.prisma.clubMembership.findFirst({
+      where: {
+        clubId: club.id,
+        studentId,
+        schoolId: teacher.schoolId,
+        status: ClubMembershipStatus.APPROVED,
+      },
+    });
+    if (!membership) throw new NotFoundException('Approved club member not found');
+
+    const updated = await this.prisma.clubMembership.update({
+      where: { id: membership.id },
+      data: {
+        remarks: remarks.trim() || null,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+      },
+    });
+
+    await this.audit.log({
+      schoolId: teacher.schoolId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'CLUB_MEMBER_PERFORMANCE_UPDATED',
+      entityType: 'ClubMembership',
+      entityId: membership.id,
+      summary: `Updated performance status for member in "${club.name}"`,
+    });
+
+    return updated;
+  }
+
+  async recordAchievement(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    clubId: string,
+    dto: {
+      studentId: string;
+      title: string;
+      position?: string;
+      description?: string;
+      achievementDate?: string;
+    },
+  ) {
+    const club = await this.scope.assertClubCoordinator(teacher, clubId);
+    const membership = await this.prisma.clubMembership.findFirst({
+      where: {
+        clubId: club.id,
+        studentId: dto.studentId,
+        schoolId: teacher.schoolId,
+        status: ClubMembershipStatus.APPROVED,
+      },
+      include: { student: { select: { userId: true, user: { select: { fullName: true } } } } },
+    });
+    if (!membership) throw new NotFoundException('Approved club member not found');
+
+    const titleBase = dto.title.trim();
+    const pos = dto.position?.trim();
+    const fullTitle = pos ? `${titleBase} (${pos})` : titleBase;
+
+    const achievement = await this.prisma.achievement.create({
+      data: {
+        schoolId: teacher.schoolId,
+        studentId: dto.studentId,
+        title: fullTitle,
+        category: 'CLUB',
+        achievementDate: dto.achievementDate ? new Date(dto.achievementDate) : new Date(),
+        description: dto.description?.trim() || null,
+        issuingOrganization: club.name,
+        submittedById: actor.id,
+        verificationLevel: 'SCHOOL_LEVEL',
+        status: 'VERIFIED',
+        verifiedAt: new Date(),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    await this.notifications.create({
+      schoolId: teacher.schoolId,
+      recipientId: membership.student.userId,
+      type: 'CLUB_ACHIEVEMENT_AWARDED',
+      title: `Club Achievement: ${club.name}`,
+      message: `Congratulations! You received "${fullTitle}" in ${club.name}.`,
+      entityType: 'Achievement',
+      entityId: achievement.id,
+    });
+
+    await this.audit.log({
+      schoolId: teacher.schoolId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'CLUB_ACHIEVEMENT_RECORDED',
+      entityType: 'Achievement',
+      entityId: achievement.id,
+      summary: `Recorded club achievement "${fullTitle}" for ${membership.student.user.fullName || 'student'} in "${club.name}"`,
+    });
+
+    return achievement;
+  }
+
+  async issueCertificate(
+    teacher: TeacherContext,
+    actor: AuthenticatedUser,
+    clubId: string,
+    dto: {
+      studentId: string;
+      title: string;
+      activityId?: string;
+      description?: string;
+      achievementDate?: string;
+      evidenceFileId?: string;
+    },
+  ) {
+    const club = await this.scope.assertClubCoordinator(teacher, clubId);
+    const membership = await this.prisma.clubMembership.findFirst({
+      where: {
+        clubId: club.id,
+        studentId: dto.studentId,
+        schoolId: teacher.schoolId,
+        status: ClubMembershipStatus.APPROVED,
+      },
+      include: { student: { select: { userId: true, user: { select: { fullName: true } } } } },
+    });
+    if (!membership) throw new NotFoundException('Approved club member not found');
+
+    const title = `[CERTIFICATE] ${dto.title.trim()}`;
+    const certificate = await this.prisma.achievement.create({
+      data: {
+        schoolId: teacher.schoolId,
+        studentId: dto.studentId,
+        title,
+        category: 'CLUB',
+        relatedEventId: dto.activityId || null,
+        evidenceFileId: dto.evidenceFileId || null,
+        achievementDate: dto.achievementDate ? new Date(dto.achievementDate) : new Date(),
+        description: dto.description?.trim() || null,
+        issuingOrganization: club.name,
+        submittedById: actor.id,
+        verificationLevel: 'SCHOOL_LEVEL',
+        status: 'VERIFIED',
+        verifiedAt: new Date(),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    await this.notifications.create({
+      schoolId: teacher.schoolId,
+      recipientId: membership.student.userId,
+      type: 'CLUB_CERTIFICATE_ISSUED',
+      title: `Certificate Awarded: ${club.name}`,
+      message: `You have been awarded a certificate: "${dto.title.trim()}" in ${club.name}.`,
+      entityType: 'Achievement',
+      entityId: certificate.id,
+    });
+
+    await this.audit.log({
+      schoolId: teacher.schoolId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'CLUB_CERTIFICATE_ISSUED',
+      entityType: 'Achievement',
+      entityId: certificate.id,
+      summary: `Issued club certificate "${dto.title.trim()}" to ${membership.student.user.fullName || 'student'} in "${club.name}"`,
+    });
+
+    return certificate;
   }
 
   async reviewMembership(

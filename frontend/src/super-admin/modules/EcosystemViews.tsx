@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
 import { EmptyPanel, ErrorPanel, LoadingPanel, Pager, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
+import { CreateCompetitionWizardModal } from './CreateCompetitionWizardModal';
 import { MediaTableThumb, SocialPostReviewModal, type PostMediaRef } from './SocialPostReviewModal';
 import type { NotifyFn, PaginationMeta } from '../types';
 
@@ -339,10 +340,10 @@ export function LearningHubOverviewView({ accessToken }: { accessToken: string }
 }
 
 export function CompetitionsMgmtView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {
-  const [items, setItems] = useState<{ id: string; name: string; organiserName: string; category: string; competitionDate: string; registrationDeadline: string; status: string; isResultPublished: boolean; _count: { participations: number; results: number } }[]>([]);
+  const [items, setItems] = useState<{ id: string; name: string; organiserName: string; category: string; competitionDate: string; registrationDeadline: string; status: string; isResultPublished: boolean; metadata?: Record<string, unknown> | null; _count: { participations: number; results: number } }[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', organiserName: 'Skiilskuul Platform', category: 'STEM', description: '', registrationDeadline: '2027-02-01', competitionDate: '2027-02-20', status: 'PUBLISHED' });
+  const [editingCompetition, setEditingCompetition] = useState<(typeof items)[number] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -356,16 +357,6 @@ export function CompetitionsMgmtView({ accessToken, onNotify }: { accessToken: s
   }, [accessToken]);
 
   useEffect(() => { void load(1); }, [load]);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    try {
-      await apiRequest('/super-admin/competitions', accessToken, { method: 'POST', body: JSON.stringify(form) });
-      setOpen(false);
-      onNotify('Competition created', 'success');
-      await load(1);
-    } catch (err) { onNotify(err instanceof Error ? err.message : 'Failed to create competition', 'error'); }
-  }
 
   async function updateStatus(id: string, status: string) {
     try {
@@ -385,40 +376,50 @@ export function CompetitionsMgmtView({ accessToken, onNotify }: { accessToken: s
       </div>
       {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No competitions yet" description="Publish competitions for students and schools to join." /> : (
         <>
-          <div className="sap-table-wrap">
-            <table className="sap-table">
-              <thead><tr><th>Name</th><th>Organiser</th><th>Category</th><th>Deadline</th><th>Entries</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody>
-                {items.map((c) => (
-                  <tr key={c.id}>
-                    <td style={{ fontWeight: 700 }}>{c.name}</td><td>{c.organiserName}</td><td>{c.category}</td>
-                    <td>{fmtDate(c.registrationDeadline)}</td><td>{c._count.participations}</td><td><Pill label={c.status} /></td>
-                    <td>
-                      <select className="sap-select" style={{ height: 30, fontSize: '0.72rem' }} value={c.status} onChange={(e) => void updateStatus(c.id, e.target.value)}>
-                        <option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option><option value="COMPLETED">Completed</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+            {items.map((c) => {
+              const bannerUrl = typeof c.metadata?.bannerUrl === 'string' ? c.metadata.bannerUrl.trim() : '';
+              return (
+              <div key={c.id} style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.02)', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ height: 130, background: bannerUrl ? `linear-gradient(to top, rgba(12,18,22,0.75), rgba(12,18,22,0.2)), url(${bannerUrl}) center/cover no-repeat` : 'linear-gradient(135deg, rgba(236,106,142,0.28), rgba(56,189,248,0.22))', position: 'relative', display: 'flex', alignItems: 'flex-end', padding: 12 }}>
+                  <span className="sap-pill" style={{ fontSize: '0.7rem' }}>{c.category}</span>
+                  <div style={{ position: 'absolute', top: 10, right: 10 }}><Pill label={c.status} /></div>
+                </div>
+                <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{c.name || 'Untitled Competition'}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Organiser: {c.organiserName}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--muted)' }}>
+                    <span>Deadline: {fmtDate(c.registrationDeadline)}</span>
+                    <span>Entries: {c._count.participations}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 'auto', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                    <button type="button" className="sap-btn" style={{ height: 30, padding: '0 12px', fontSize: '0.72rem' }} onClick={() => setEditingCompetition(c)}>
+                      Edit
+                    </button>
+                    <select className="sap-select" style={{ height: 30, fontSize: '0.72rem', flex: 1 }} value={c.status} onChange={(e) => void updateStatus(c.id, e.target.value)}>
+                      <option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option><option value="COMPLETED">Completed</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              );
+            })}
           </div>
           <Pager meta={meta} onPage={(p) => void load(p)} />
         </>
       )}
-      {open && (
-        <SaModal title="Create Platform Competition" onClose={() => setOpen(false)}>
-          <form onSubmit={(e) => void submit(e)} className="sap-grid-2">
-            <div className="sap-field"><label>Competition Name *</label><input className="sap-input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-            <div className="sap-field"><label>Organiser *</label><input className="sap-input" required value={form.organiserName} onChange={(e) => setForm({ ...form, organiserName: e.target.value })} /></div>
-            <div className="sap-field"><label>Category *</label><input className="sap-input" required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
-            <div className="sap-field"><label>Status</label><select className="sap-select" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option></select></div>
-            <div className="sap-field"><label>Registration Deadline *</label><input type="date" className="sap-input" required value={form.registrationDeadline} onChange={(e) => setForm({ ...form, registrationDeadline: e.target.value })} /></div>
-            <div className="sap-field"><label>Competition Date *</label><input type="date" className="sap-input" required value={form.competitionDate} onChange={(e) => setForm({ ...form, competitionDate: e.target.value })} /></div>
-            <div className="sap-field" style={{ gridColumn: '1 / -1' }}><label>Description</label><textarea className="sap-textarea" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}><button type="submit" className="sap-btn sap-btn-primary">Create Competition</button></div>
-          </form>
-        </SaModal>
+      {(open || editingCompetition) && (
+        <CreateCompetitionWizardModal
+          accessToken={accessToken}
+          competitionId={editingCompetition?.id}
+          initialCompetition={editingCompetition}
+          onClose={() => {
+            setOpen(false);
+            setEditingCompetition(null);
+          }}
+          onCreated={() => load(editingCompetition ? meta.page : 1)}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );
@@ -429,31 +430,75 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [categories, setCategories] = useState<{ id: string; name: string; isDefault: boolean; isActive: boolean }[]>([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const load = useCallback(async (page = 1) => {
     try {
       setLoading(true); setError(null);
-      const res = await apiRequest<{ items: typeof items; pagination: PaginationMeta }>(`/super-admin/events?page=${page}`, accessToken);
+      const [res, polRes, catRes] = await Promise.all([
+        apiRequest<{ items: typeof items; pagination: PaginationMeta }>(`/super-admin/events?page=${page}`, accessToken),
+        apiRequest<{ requireApproval: boolean }>('/super-admin/events/policy', accessToken).catch(() => ({ requireApproval: false })),
+        apiRequest<{ categories: typeof categories }>('/super-admin/events/categories', accessToken).catch(() => ({ categories: [] })),
+      ]);
       setItems(res.items); setMeta(res.pagination);
+      setRequireApproval(polRes.requireApproval);
+      setCategories(catRes.categories);
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to load events'); }
     finally { setLoading(false); }
   }, [accessToken]);
 
   useEffect(() => { void load(1); }, [load]);
 
-  async function setStatus(id: string, status: string) {
+  async function setStatus(id: string, status: string, reason?: string) {
     try {
-      await apiRequest(`/super-admin/events/${id}/status`, accessToken, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiRequest(`/super-admin/events/${id}/status`, accessToken, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       onNotify(`Event status updated to ${status}`, 'success');
+      setRejectTarget(null);
+      setRejectReason('');
       await load(meta.page);
     } catch (err) { onNotify(err instanceof Error ? err.message : 'Update failed', 'error'); }
+  }
+
+  async function togglePolicy(next: boolean) {
+    try {
+      await apiRequest('/super-admin/events/policy', accessToken, { method: 'PATCH', body: JSON.stringify({ requireApproval: next }) });
+      setRequireApproval(next);
+      onNotify(`Event approval policy ${next ? 'enabled' : 'disabled'}`, 'success');
+    } catch (err) { onNotify(err instanceof Error ? err.message : 'Policy update failed', 'error'); }
+  }
+
+  async function addGlobalCategory() {
+    if (!newCategory.trim()) return;
+    try {
+      await apiRequest('/super-admin/events/categories', accessToken, { method: 'POST', body: JSON.stringify({ name: newCategory.trim() }) });
+      setNewCategory('');
+      onNotify('Global category created', 'success');
+      await load(meta.page);
+    } catch (err) { onNotify(err instanceof Error ? err.message : 'Failed to create category', 'error'); }
   }
 
   if (error) return <ErrorPanel message={error} onRetry={() => void load(1)} />;
 
   return (
     <div className="sap-panel">
-      <div className="sap-panel-head"><div><h2 className="sap-panel-title">Event Management</h2><div className="sap-panel-sub">School and inter-school events across the platform</div></div></div>
+      <div className="sap-panel-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div><h2 className="sap-panel-title">Event Management</h2><div className="sap-panel-sub">School and inter-school events, approval policy, and global categories</div></div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
+          <input type="checkbox" checked={requireApproval} onChange={(e) => void togglePolicy(e.target.checked)} />
+          <span>Require Super Admin approval before publishing</span>
+        </label>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+        <input className="sap-input" style={{ maxWidth: 240 }} placeholder="Add global event category..." value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+        <button type="button" className="sap-btn sap-btn-secondary" onClick={() => void addGlobalCategory()}>Add Global Category</button>
+        <span style={{ fontSize: '0.78rem', opacity: 0.7 }}>{categories.filter((c) => c.isActive).length} active global categories</span>
+      </div>
+
       {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No events found" description="Events published by schools appear here." /> : (
         <>
           <div className="sap-table-wrap">
@@ -465,9 +510,15 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
                     <td style={{ fontWeight: 700 }}>{ev.name}</td><td>{ev.school.name}</td><td>{ev.category}</td>
                     <td>{ev.visibility.replace(/_/g, ' ')}</td><td>{fmtDate(ev.startDate)}</td><td>{ev._count.registrations}</td>
                     <td><Pill label={ev.status} /></td>
-                    <td>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {ev.status === 'PENDING_APPROVAL' && (
+                        <>
+                          <button type="button" className="sap-btn sap-btn-primary" style={{ padding: '4px 10px', fontSize: '0.72rem' }} onClick={() => void setStatus(ev.id, 'PUBLISHED')}>Approve</button>
+                          <button type="button" className="sap-btn sap-btn-secondary" style={{ padding: '4px 10px', fontSize: '0.72rem' }} onClick={() => setRejectTarget({ id: ev.id, name: ev.name })}>Reject</button>
+                        </>
+                      )}
                       <select className="sap-select" style={{ height: 30, fontSize: '0.72rem' }} value={ev.status} onChange={(e) => void setStatus(ev.id, e.target.value)}>
-                        <option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
+                        <option value="DRAFT">Draft</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="PUBLISHED">Published</option><option value="REJECTED">Rejected</option><option value="ONGOING">Ongoing</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
                       </select>
                     </td>
                   </tr>
@@ -477,6 +528,17 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
           </div>
           <Pager meta={meta} onPage={(p) => void load(p)} />
         </>
+      )}
+
+      {rejectTarget && (
+        <div style={{ marginTop: 14, padding: 14, borderRadius: 10, border: '1px solid rgba(248,113,113,0.4)', background: 'rgba(248,113,113,0.08)' }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Reject Event: {rejectTarget.name}</div>
+          <input className="sap-input" placeholder="Reason / remarks for School Admin..." value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="sap-btn sap-btn-primary" onClick={() => void setStatus(rejectTarget.id, 'REJECTED', rejectReason)}>Confirm Reject</button>
+            <button type="button" className="sap-btn sap-btn-secondary" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>Cancel</button>
+          </div>
+        </div>
       )}
     </div>
   );

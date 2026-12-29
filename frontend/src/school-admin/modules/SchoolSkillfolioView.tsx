@@ -1,0 +1,443 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { apiDownload, apiRequest } from '../api';
+import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
+
+type SchoolTab = 'OVERVIEW' | 'PORTFOLIOS' | 'VERIFICATION' | 'CERTIFICATES' | 'REPORTS';
+
+interface SchoolOverviewPayload {
+  kpis: {
+    totalPortfolios: number;
+    totalProjects: number;
+    pendingVerification: number;
+    verifiedAchievements: number;
+    certificatesSubmitted: number;
+    activeStudentPortfolios: number;
+  };
+  recentProjects: { id: string; title: string; category: string; verificationStatus: string; student: { user: { fullName: string | null } } }[];
+  pendingItems: { id: string; title: string; category: string; achievementDate: string; student: { user: { fullName: string | null } } }[];
+  recentAchievements: { id: string; title: string; category: string; verifiedAt: string | null; student: { user: { fullName: string | null } } }[];
+  updatedPortfolios: { id: string; studentClass: string | null; section: string | null; portfolioUpdatedAt: string | null; user: { fullName: string | null } }[];
+  achievementTrends: { category: string; count: number }[];
+}
+
+interface SchoolPortfolioRow {
+  id: string;
+  fullName: string;
+  email: string;
+  admissionNumber: string | null;
+  studentClass: string | null;
+  section: string | null;
+  completionPercent: number;
+  skillsCount: number;
+  projectsCount: number;
+  certificatesCount: number;
+  verifiedAchievementCount: number;
+  visibility: string;
+  lastUpdated: string;
+}
+
+interface SchoolPortfolioDetail {
+  id: string;
+  admissionNumber: string | null;
+  studentClass: string | null;
+  section: string | null;
+  profileVisibility: string;
+  user: { fullName: string | null; email: string };
+  skills: { id: string; name: string; status: string; isVerified: boolean }[];
+  projects: { id: string; title: string; category: string; verificationStatus: string }[];
+  certificates: { id: string; title: string; issuingOrganization: string; status: string }[];
+  achievements: { id: string; title: string; category: string; status: string; verificationLevel: string }[];
+  badgeAwards: { id: string; badge: { name: string } }[];
+}
+
+export function SchoolSkillfolioView({
+  accessToken,
+  onNotify,
+}: {
+  accessToken: string;
+  onNotify: (msg: string, tone: 'success' | 'error') => void;
+}) {
+  const [tab, setTab] = useState<SchoolTab>('OVERVIEW');
+  const [overview, setOverview] = useState<SchoolOverviewPayload | null>(null);
+  const [portfolios, setPortfolios] = useState<SchoolPortfolioRow[]>([]);
+  const [detail, setDetail] = useState<SchoolPortfolioDetail | null>(null);
+
+  const [queue, setQueue] = useState<{
+    achievements: { id: string; title: string; category: string; verificationLevel: string; status: string; evidenceFileId: string | null; achievementDate: string; student: { user: { fullName: string | null } } }[];
+    projects: { id: string; title: string; category: string; projectSource: string; verificationStatus: string; docFileIds: string[]; student: { user: { fullName: string | null } } }[];
+    certificates: { id: string; title: string; issuingOrganization: string; credentialId: string | null; issueDate: string; status: string; certificateFileId: string | null; competitionResultId: string | null; student: { user: { fullName: string | null } } }[];
+  }>({ achievements: [], projects: [], certificates: [] });
+
+  const [search, setSearch] = useState('');
+  const [filterClass, setFilterClass] = useState('');
+  const [queueFilter, setQueueFilter] = useState('');
+
+  const [reviewTarget, setReviewTarget] = useState<{
+    kind: 'ACHIEVEMENT' | 'PROJECT' | 'CERTIFICATE';
+    id: string;
+    title: string;
+  } | null>(null);
+  const [reviewAction, setReviewAction] = useState<'VERIFIED' | 'REJECTED' | 'ADDITIONAL_EVIDENCE_REQUIRED'>('VERIFIED');
+  const [reviewRemarks, setReviewRemarks] = useState('');
+
+  const [reportType, setReportType] = useState<'student-portfolio' | 'project-participation' | 'verified-achievements' | 'certificates' | 'class-summary' | 'achievement-categories'>('student-portfolio');
+  const [report, setReport] = useState<{ title: string; totalRecords: number; columns: string[]; rows: Record<string, string | number | null>[] } | null>(null);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const pQs = new URLSearchParams();
+      if (search.trim()) pQs.set('search', search.trim());
+      if (filterClass.trim()) pQs.set('studentClass', filterClass.trim());
+
+      const qQs = new URLSearchParams();
+      if (queueFilter) qQs.set('status', queueFilter);
+      if (search.trim()) qQs.set('search', search.trim());
+
+      const [ov, pRes, vRes] = await Promise.all([
+        apiRequest<SchoolOverviewPayload>('/skillfolio/school/overview', accessToken),
+        apiRequest<{ portfolios: SchoolPortfolioRow[] }>(`/skillfolio/school/students?${pQs}`, accessToken),
+        apiRequest<typeof queue>(`/skillfolio/school/verification-queue?${qQs}`, accessToken),
+      ]);
+      setOverview(ov);
+      setPortfolios(pRes.portfolios);
+      setQueue(vRes);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to load School Skillfolio', 'error');
+    }
+  }, [accessToken, filterClass, onNotify, queueFilter, search]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const loadReport = useCallback(async () => {
+    try {
+      const res = await apiRequest<typeof report>(`/skillfolio/school/reports/${reportType}`, accessToken);
+      setReport(res);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to load report', 'error');
+    }
+  }, [accessToken, onNotify, reportType]);
+
+  useEffect(() => {
+    if (tab === 'REPORTS') void loadReport();
+  }, [tab, loadReport]);
+
+  async function inspectStudent(id: string) {
+    try {
+      const res = await apiRequest<SchoolPortfolioDetail>(`/skillfolio/school/students/${id}`, accessToken);
+      setDetail(res);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to load student Skillfolio', 'error');
+    }
+  }
+
+  async function submitReview(e: FormEvent) {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      if (reviewTarget.kind === 'ACHIEVEMENT') {
+        await apiRequest(`/school-admin/achievements/${reviewTarget.id}/verify`, accessToken, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: reviewAction === 'VERIFIED' ? 'VERIFIED' : reviewAction === 'REJECTED' ? 'REJECTED' : 'PENDING',
+            remarks: reviewRemarks,
+          }),
+        });
+      } else if (reviewTarget.kind === 'PROJECT') {
+        await apiRequest(`/skillfolio/school/projects/${reviewTarget.id}/review`, accessToken, {
+          method: 'POST',
+          body: JSON.stringify({ action: reviewAction, remarks: reviewRemarks }),
+        });
+      } else {
+        await apiRequest(`/skillfolio/school/certificates/${reviewTarget.id}/review`, accessToken, {
+          method: 'POST',
+          body: JSON.stringify({ action: reviewAction, remarks: reviewRemarks }),
+        });
+      }
+      setReviewTarget(null);
+      setReviewRemarks('');
+      onNotify('Verification decision saved & student notified', 'success');
+      await loadAll();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Review failed', 'error');
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="sa-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', color: '#F5F7F6' }}>School Skillfolio Oversight</h2>
+          <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#DA7B93' }}>
+            Monitor student portfolios, school-level verifications, certificates & reports
+          </p>
+        </div>
+        <div className="sa-tabs">
+          <button type="button" className={`sa-tab ${tab === 'OVERVIEW' ? 'active' : ''}`} onClick={() => setTab('OVERVIEW')}>Overview</button>
+          <button type="button" className={`sa-tab ${tab === 'PORTFOLIOS' ? 'active' : ''}`} onClick={() => setTab('PORTFOLIOS')}>Student Portfolios ({portfolios.length})</button>
+          <button type="button" className={`sa-tab ${tab === 'VERIFICATION' ? 'active' : ''}`} onClick={() => setTab('VERIFICATION')}>Verification Queue ({overview?.kpis.pendingVerification ?? 0})</button>
+          <button type="button" className={`sa-tab ${tab === 'CERTIFICATES' ? 'active' : ''}`} onClick={() => setTab('CERTIFICATES')}>Certificates ({queue.certificates.length})</button>
+          <button type="button" className={`sa-tab ${tab === 'REPORTS' ? 'active' : ''}`} onClick={() => setTab('REPORTS')}>Reports</button>
+        </div>
+      </div>
+
+      {tab === 'OVERVIEW' && overview && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="tp-kpi-grid">
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.kpis.totalPortfolios}</div><div className="tp-kpi-label">Student Portfolios</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.kpis.totalProjects}</div><div className="tp-kpi-label">Student Projects</div></div>
+            <div className="tp-kpi accent"><div className="tp-kpi-val">{overview.kpis.pendingVerification}</div><div className="tp-kpi-label">Pending Verification</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.kpis.verifiedAchievements}</div><div className="tp-kpi-label">Verified Achievements</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.kpis.certificatesSubmitted}</div><div className="tp-kpi-label">Certificates Submitted</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.kpis.activeStudentPortfolios}</div><div className="tp-kpi-label">Active Portfolios</div></div>
+          </div>
+
+          <div className="sa-grid-2">
+            <div className="sa-panel">
+              <h3 className="sa-panel-title">Recently Added Projects</h3>
+              {overview.recentProjects.length === 0 ? <EmptyState title="No projects yet" description="Student portfolio projects appear here." /> : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {overview.recentProjects.map((p) => (
+                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 10, borderRadius: 10, background: 'rgba(16,42,44,0.65)' }}>
+                      <div><strong>{p.title}</strong><div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{p.student.user.fullName} · {p.category}</div></div>
+                      <StatusBadge status={p.verificationStatus} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="sa-panel">
+              <h3 className="sa-panel-title">Achievement Category Breakdown</h3>
+              {overview.achievementTrends.length === 0 ? <EmptyState title="No achievement trends yet" description="Verified and pending achievements by category appear here." /> : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {overview.achievementTrends.map((t) => (
+                    <span key={t.category} className="tp-tag">{t.category}: <strong>{t.count}</strong></span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'PORTFOLIOS' && (
+        <div className="sa-panel">
+          <div className="sa-toolbar" style={{ marginBottom: 14 }}>
+            <input className="sa-input" style={{ maxWidth: 240 }} placeholder="Search name or admission no..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="sa-input" style={{ maxWidth: 160 }} placeholder="Class..." value={filterClass} onChange={(e) => setFilterClass(e.target.value)} />
+          </div>
+          {portfolios.length === 0 ? (
+            <EmptyState title="No student portfolios found" description="Approved students in your school appear here." />
+          ) : (
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Admission No.</th><th>Class</th><th>Completion</th><th>Skills</th><th>Projects</th><th>Certs</th><th>Verified Ach.</th><th>Visibility</th><th>Action</th></tr></thead>
+                <tbody>
+                  {portfolios.map((p) => (
+                    <tr key={p.id}>
+                      <td><strong>{p.fullName}</strong><div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>{p.email}</div></td>
+                      <td>{p.admissionNumber || '—'}</td>
+                      <td>{p.studentClass || '—'}{p.section ? `-${p.section}` : ''}</td>
+                      <td><strong>{p.completionPercent}%</strong></td>
+                      <td>{p.skillsCount}</td>
+                      <td>{p.projectsCount}</td>
+                      <td>{p.certificatesCount}</td>
+                      <td>{p.verifiedAchievementCount}</td>
+                      <td><StatusBadge status={p.visibility} /></td>
+                      <td><button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void inspectStudent(p.id)}>View Portfolio</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'VERIFICATION' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="sa-panel" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input className="sa-input" style={{ maxWidth: 240 }} placeholder="Search records..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <select className="sa-select" style={{ maxWidth: 200 }} value={queueFilter} onChange={(e) => setQueueFilter(e.target.value)}>
+              <option value="">All Statuses</option>
+              <option value="PENDING">Pending Achievements</option>
+              <option value="PENDING_REVIEW">Pending Projects</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          </div>
+
+          <div className="sa-panel">
+            <h3 className="sa-panel-title">School Achievements Verification ({queue.achievements.length})</h3>
+            {queue.achievements.length === 0 ? <EmptyState title="No school achievements" description="Achievements appear here; external organiser awards remain locked." /> : (
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead><tr><th>Achievement</th><th>Student</th><th>Category</th><th>Authority</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {queue.achievements.map((a) => (
+                      <tr key={a.id}>
+                        <td><strong>{a.title}</strong></td>
+                        <td>{a.student.user.fullName || 'Student'}</td>
+                        <td>{a.category}</td>
+                        <td><StatusBadge status={a.verificationLevel} /></td>
+                        <td>{formatDate(a.achievementDate)}</td>
+                        <td><StatusBadge status={a.status} /></td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {a.evidenceFileId && <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${a.evidenceFileId}/download`, accessToken, 'evidence')}>Evidence</button>}
+                            {a.verificationLevel === 'EXTERNAL_ORGANISER' ? (
+                              <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>Organiser Locked</span>
+                            ) : (
+                              <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => { setReviewTarget({ kind: 'ACHIEVEMENT', id: a.id, title: a.title }); setReviewAction('VERIFIED'); setReviewRemarks(''); }}>Review</button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="sa-panel">
+            <h3 className="sa-panel-title">School Projects Verification ({queue.projects.length})</h3>
+            {queue.projects.length === 0 ? <EmptyState title="No school projects pending review" description="Submitted projects appear here." /> : (
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead><tr><th>Project</th><th>Student</th><th>Category</th><th>Source</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {queue.projects.map((p) => (
+                      <tr key={p.id}>
+                        <td><strong>{p.title}</strong></td>
+                        <td>{p.student.user.fullName || 'Student'}</td>
+                        <td>{p.category}</td>
+                        <td>{p.projectSource}</td>
+                        <td><StatusBadge status={p.verificationStatus} /></td>
+                        <td><button type="button" className="btn btn-primary sa-btn-sm" onClick={() => { setReviewTarget({ kind: 'PROJECT', id: p.id, title: p.title }); setReviewAction('VERIFIED'); setReviewRemarks(''); }}>Review</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'CERTIFICATES' && (
+        <div className="sa-panel">
+          <h3 className="sa-panel-title">School Certificate Monitoring ({queue.certificates.length})</h3>
+          {queue.certificates.length === 0 ? <EmptyState title="No submitted certificates" description="Student and official competition certificates appear here." /> : (
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead><tr><th>Student</th><th>Certificate</th><th>Issuer</th><th>Credential ID</th><th>Issue Date</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {queue.certificates.map((c) => (
+                    <tr key={c.id}>
+                      <td><strong>{c.student.user.fullName || 'Student'}</strong></td>
+                      <td>{c.title}</td>
+                      <td>{c.issuingOrganization}</td>
+                      <td>{c.credentialId || '—'}</td>
+                      <td>{formatDate(c.issueDate)}</td>
+                      <td><StatusBadge status={c.status} /></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {c.certificateFileId && <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${c.certificateFileId}/download`, accessToken, `cert-${c.id}`)}>Download</button>}
+                          {c.competitionResultId ? (
+                            <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>Official Award</span>
+                          ) : (
+                            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => { setReviewTarget({ kind: 'CERTIFICATE', id: c.id, title: c.title }); setReviewAction('VERIFIED'); setReviewRemarks(''); }}>Review</button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'REPORTS' && (
+        <div className="sa-panel">
+          <div className="sa-toolbar" style={{ marginBottom: 14 }}>
+            <select className="sa-select" style={{ maxWidth: 260 }} value={reportType} onChange={(e) => setReportType(e.target.value as typeof reportType)}>
+              <option value="student-portfolio">Student Portfolio Report</option>
+              <option value="project-participation">Project Participation Report</option>
+              <option value="verified-achievements">Verified Achievement Report</option>
+              <option value="certificates">Certificate Report</option>
+              <option value="class-summary">Class-wise Portfolio Summary</option>
+              <option value="achievement-categories">Achievement Category Report</option>
+            </select>
+            {(['csv', 'xlsx', 'pdf'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                className="btn btn-primary sa-btn-sm"
+                onClick={() => void apiDownload(`/skillfolio/school/reports/${reportType}/export?format=${fmt}`, accessToken, `school-skillfolio-${reportType}.${fmt}`)}
+              >
+                Export {fmt.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          {!report || report.rows.length === 0 ? <EmptyState title="No report records" description="Data populates as students build their Skillfolios." /> : (
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    {report.columns.map((c) => (
+                      <th key={c}>{c.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (m) => m.toUpperCase())}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.rows.map((r, idx) => <tr key={idx}>{report.columns.map((c) => <td key={c}>{String(r[c] ?? '—')}</td>)}</tr>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {detail && (
+        <Modal title={`Student Skillfolio (Read-Only): ${detail.user.fullName || detail.user.email}`} onClose={() => setDetail(null)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+              Admission: {detail.admissionNumber || '—'} · Class {detail.studentClass || '—'}{detail.section ? `-${detail.section}` : ''} · Visibility: <StatusBadge status={detail.profileVisibility} />
+            </div>
+            <div><strong>Skills ({detail.skills.length}):</strong> {detail.skills.map((s) => `${s.name} [${s.status}]`).join(', ') || 'None'}</div>
+            <div><strong>Projects ({detail.projects.length}):</strong> {detail.projects.map((p) => `${p.title} [${p.verificationStatus}]`).join(', ') || 'None'}</div>
+            <div><strong>Certificates ({detail.certificates.length}):</strong> {detail.certificates.map((c) => `${c.title} [${c.status}]`).join(', ') || 'None'}</div>
+            <div><strong>Achievements ({detail.achievements.length}):</strong> {detail.achievements.map((a) => `${a.title} [${a.status}]`).join(', ') || 'None'}</div>
+            <div><strong>Badges ({detail.badgeAwards.length}):</strong> {detail.badgeAwards.map((b) => b.badge.name).join(', ') || 'None'}</div>
+          </div>
+        </Modal>
+      )}
+
+      {reviewTarget && (
+        <Modal title={`School Review (${reviewTarget.kind}): ${reviewTarget.title}`} onClose={() => setReviewTarget(null)}>
+          <form onSubmit={(e) => void submitReview(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="sa-field">
+              <label>Decision</label>
+              <select className="sa-select" value={reviewAction} onChange={(e) => setReviewAction(e.target.value as typeof reviewAction)}>
+                <option value="VERIFIED">Verify</option>
+                {reviewTarget.kind !== 'ACHIEVEMENT' && (
+                  <option value="ADDITIONAL_EVIDENCE_REQUIRED">Request Additional Evidence</option>
+                )}
+                <option value="REJECTED">Reject (Remarks Required)</option>
+              </select>
+            </div>
+            <div className="sa-field">
+              <label>Remarks</label>
+              <textarea className="sa-textarea" required={reviewAction !== 'VERIFIED'} value={reviewRemarks} onChange={(e) => setReviewRemarks(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn-primary sa-btn-sm">Save Decision</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}

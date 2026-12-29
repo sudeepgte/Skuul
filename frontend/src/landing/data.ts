@@ -17,7 +17,7 @@ export const OLD_VS_NEW = {
   ],
   skiilskuul: [
     'One shared digital campus connecting students, teachers, and school administrators',
-    'Structured Talent Passport uniting skills, projects, participation, and verified achievements',
+    'Structured Skillfolio uniting skills, projects, participation, and verified achievements',
     'Class-targeted announcements, learning content, assignments, and quizzes in one hub',
     'Verifiable records backed by role-based approval and shared school workflows',
   ],
@@ -44,13 +44,13 @@ export const ECOSYSTEM_ROLES: EcosystemRoleData[] = [
     tagline: 'Learn, discover & grow',
     tone: 'burgundy',
     description:
-      'A dedicated personal campus where students study, collaborate with peers, join clubs, compete, and turn everyday effort into a verified Talent Passport.',
+      'A dedicated personal campus where students study, collaborate with peers, join clubs, compete, and turn everyday effort into a verified Skillfolio.',
     capabilities: [
       'Learning Hub with assignments & quizzes',
       'School-safe Social Feed & Messages',
       'Communities & club participation',
       'Competition Arena & team entries',
-      'Structured Talent Passport portfolio',
+      'Structured Skillfolio portfolio',
       'Verified achievements & certificates',
       'Events discovery & registration',
       'Special interactive experiences',
@@ -59,7 +59,7 @@ export const ECOSYSTEM_ROLES: EcosystemRoleData[] = [
     previewStats: [
       { label: 'Modules', value: '13 Spaces' },
       { label: 'Privacy', value: 'School-Safe' },
-      { label: 'Portfolio', value: 'Talent Passport' },
+      { label: 'Portfolio', value: 'Skillfolio' },
     ],
     registerRole: 'USER',
     ctaLabel: 'Register as Student',
@@ -207,7 +207,7 @@ export const STUDENT_DIMENSIONS: StudentDimension[] = [
   },
   {
     id: 'talent-passport',
-    label: 'Talent Passport',
+    label: 'Skillfolio',
     category: 'Identity',
     title: 'A living portfolio of everything you build and earn',
     description:
@@ -253,7 +253,7 @@ export const STUDENT_DIMENSIONS: StudentDimension[] = [
     category: 'Hands-on',
     title: 'Turn interests into collaborative club projects',
     description:
-      'Coordinate with club members, attend teacher-scheduled workshops, and build projects that strengthen your Talent Passport.',
+      'Coordinate with club members, attend teacher-scheduled workshops, and build projects that strengthen your Skillfolio.',
     highlights: [
       'Structured club membership states',
       'Recorded attendance by assigned coordinators',
@@ -272,7 +272,7 @@ export const STUDENT_DIMENSIONS: StudentDimension[] = [
       'School-level verification by authorised reviewers',
       'External organiser records locked from edits',
       'Full review and remarks history preserved',
-      'Verified items appear automatically in Talent Passport',
+      'Verified items appear automatically in Skillfolio',
     ],
   },
   {
@@ -320,7 +320,7 @@ export const LEARNING_STEPS = [
   {
     num: '06',
     title: 'Verified Achievement Recognition',
-    description: 'Student milestones undergo authorised school-level review before appearing permanently inside the Talent Passport.',
+    description: 'Student milestones undergo authorised school-level review before appearing permanently inside the Skillfolio.',
   },
 ];
 
@@ -411,7 +411,7 @@ export const WHY_ITEMS = [
   {
     num: '02',
     title: 'Structured Talent Visibility',
-    description: 'Interests, projects, verified achievements, and certificates live in a single Talent Passport instead of disappearing each term.',
+    description: 'Interests, projects, verified achievements, and certificates live in a single Skillfolio instead of disappearing each term.',
   },
   {
     num: '03',

@@ -39,5 +39,6 @@ import { TeacherGuard } from './teacher.guard';
     TeacherSettingsService,
     TeacherMessagesService,
   ],
+  exports: [TeacherGuard, TeacherScopeService, TeacherAchievementsService],
 })
 export class TeacherPortalModule {}

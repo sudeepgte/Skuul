@@ -20,5 +20,6 @@ import { StudentPortalController } from './student-portal.controller';
     StudentActivitiesService,
     StudentLearningService,
   ],
+  exports: [StudentGuard, StudentProfileService, StudentSocialService],
 })
 export class StudentPortalModule {}

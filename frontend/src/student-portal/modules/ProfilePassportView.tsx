@@ -203,7 +203,7 @@ export function ProfilePassportView({
           <button type="submit" className="btn btn-primary sa-btn-sm">Add Skill</button>
         </form>
         {data.skills.length === 0 ? (
-          <EmptyState title="No skills added" description="Add skills to build your Talent Passport. Self-declared skills stay unverified until reviewed." />
+          <EmptyState title="No skills added" description="Add skills to build your Skillfolio. Self-declared skills stay unverified until reviewed." />
         ) : (
           <div className="st-chip-list">
             {data.skills.map((s) => (

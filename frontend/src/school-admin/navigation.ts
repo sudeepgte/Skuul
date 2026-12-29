@@ -104,6 +104,15 @@ export const SCHOOL_ADMIN_NAV_ITEMS: readonly SchoolAdminNavItem[] = [
     code: 'AC',
   },
   {
+    key: 'skillfolio',
+    path: 'skillfolio',
+    fullPath: '/school-admin/skillfolio',
+    label: 'Skillfolio',
+    pageTitle: 'School Skillfolio Oversight',
+    subtitle: 'Student portfolios, school verifications, certificates, and reports',
+    code: 'SF',
+  },
+  {
     key: 'reports',
     path: 'reports',
     fullPath: '/school-admin/reports',

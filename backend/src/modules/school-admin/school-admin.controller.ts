@@ -45,7 +45,9 @@ import {
   CreateClubActivityDto,
   CreateClubDto,
   CreateCompetitionTeamDto,
+  CreateEventCategoryDto,
   CreateEventDto,
+  SaveEventDraftDto,
   CreateProfileChangeRequestDto,
   InviteSchoolsToEventDto,
   ParticipateCompetitionDto,
@@ -283,6 +285,44 @@ export class SchoolAdminController {
     return this.eventsService.getOverview(school.id);
   }
 
+  @Get('events/form-config')
+  async getEventFormConfig(@CurrentSchool() school: School) {
+    return this.eventsService.getFormConfig(school);
+  }
+
+  @Get('events/categories')
+  async listEventCategories(@CurrentSchool() school: School) {
+    return this.eventsService.listCategories(school.id);
+  }
+
+  @Post('events/categories')
+  async createEventCategory(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateEventCategoryDto,
+  ) {
+    return this.eventsService.createCategory(school, user, dto.name);
+  }
+
+  @Post('events/draft')
+  async createEventDraft(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SaveEventDraftDto,
+  ) {
+    return this.eventsService.saveDraft(school, user, undefined, dto);
+  }
+
+  @Patch('events/:id/draft')
+  async updateEventDraft(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveEventDraftDto,
+  ) {
+    return this.eventsService.saveDraft(school, user, id, dto);
+  }
+
   @Get('events/schools-directory')
   async schoolsDirectory(@CurrentSchool() school: School) {
     return this.eventsService.listSchoolsDirectory(school.id);
@@ -484,6 +524,14 @@ export class SchoolAdminController {
   @Get('competitions/participations/mine')
   async myParticipations(@CurrentSchool() school: School) {
     return this.competitionsService.listMyParticipations(school.id);
+  }
+
+  @Get('competitions/:id')
+  async getCompetitionDetails(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.competitionsService.getCompetitionDetails(school.id, id);
   }
 
   @Get('competitions/results/mine')

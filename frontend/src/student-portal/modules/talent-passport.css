@@ -4,6 +4,29 @@
   gap: 16px;
 }
 
+.tp-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 2px 4px;
+}
+
+.tp-page-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f5f7f6;
+}
+
+.tp-page-tagline {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #da7b93;
+  letter-spacing: 0.01em;
+}
+
 .tp-hero {
   background: linear-gradient(135deg, rgba(29, 65, 67, 0.94), rgba(21, 54, 56, 0.98));
   border: 1px solid rgba(218, 123, 147, 0.25);

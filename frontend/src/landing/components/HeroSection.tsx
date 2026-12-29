@@ -11,7 +11,7 @@ const HIGHLIGHT_TILES = [
   { label: 'Competitions', val: 'Arena', sub: 'Individual & Team Entries', tone: 'skl-tile-teal' },
   { label: 'School Events', val: 'Campus', sub: 'School & Inter-School', tone: 'skl-tile-pink' },
   { label: 'Clubs & Groups', val: 'Active', sub: 'Teacher-Led Communities', tone: 'skl-tile-dark-teal' },
-  { label: 'Achievements', val: 'Verified', sub: 'Talent Passport Ready', tone: 'skl-tile-mint' },
+  { label: 'Achievements', val: 'Verified', sub: 'Skillfolio Ready', tone: 'skl-tile-mint' },
 ] as const;
 
 export function HeroSection({ onNavigateRegister }: HeroSectionProps) {
@@ -64,7 +64,7 @@ export function HeroSection({ onNavigateRegister }: HeroSectionProps) {
 
               <div className="skl-hero-pills">
                 <span className="skl-hero-chip">4 Connected Roles</span>
-                <span className="skl-hero-chip">Talent Passport</span>
+                <span className="skl-hero-chip">Skillfolio</span>
                 <span className="skl-hero-chip">Shared School Records</span>
               </div>
             </div>

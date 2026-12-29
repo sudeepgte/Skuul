@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRealtimeNotifications } from '../hooks/useRealtimeNotifications';
 import { MenuIcon, SearchIcon } from '../landing/icons';
 import { LandingLogoMark } from '../landing/LandingIcons';
 import { apiRequest } from '../school-admin/api';
@@ -102,6 +103,20 @@ export function SuperAdminDashboard({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GlobalSearchResult | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const {
+    notifications,
+    unreadCount,
+    reload: loadNotifications,
+    markRead: markNotificationReadApi,
+    markAllRead: markAllReadApi,
+  } = useRealtimeNotifications({
+    accessToken,
+    limit: 25,
+    onIncoming: (item) => {
+      notify(item.title, 'success');
+    },
+  });
 
   const notify = useCallback((msg: string, tone: 'success' | 'error') => {
     setToast({ msg, tone });
@@ -294,6 +309,33 @@ export function SuperAdminDashboard({
           <div className="sap-top-right">
             <button
               type="button"
+              className="sap-collapse-btn"
+              aria-label="Platform Notifications"
+              title="Notifications"
+              onClick={() => {
+                setNotifOpen(true);
+                void loadNotifications();
+              }}
+              style={{ position: 'relative', width: 'auto', padding: '0 10px', gap: 6, display: 'inline-flex', alignItems: 'center' }}
+            >
+              <span>🔔</span>
+              {unreadCount > 0 && (
+                <span
+                  style={{
+                    background: '#DA7B93',
+                    color: '#2E151B',
+                    borderRadius: 999,
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                  }}
+                >
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               className="sap-search-trigger"
               onClick={() => {
                 setSearchOpen(true);
@@ -328,7 +370,7 @@ export function SuperAdminDashboard({
           {section === 'learning_hub' && <LearningHubMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'competitions' && <CompetitionsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'events' && <EventsMgmtView accessToken={accessToken} onNotify={notify} />}
-          {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} />}
+          {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'leaderboards' && <LeaderboardsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'special_experiences' && <SpecialExperiencesMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'notifications' && <NotificationsMgmtView accessToken={accessToken} onNotify={notify} />}
@@ -402,6 +444,69 @@ export function SuperAdminDashboard({
             </div>
           ) : (
             <div style={{ fontSize: '0.82rem', color: 'var(--sap-muted)' }}>Type at least 2 characters to search across permitted modules.</div>
+          )}
+        </SaModal>
+      )}
+
+      {notifOpen && (
+        <SaModal title="Platform Notifications" onClose={() => setNotifOpen(false)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--sap-muted)' }}>
+              {unreadCount} unread notification{unreadCount === 1 ? '' : 's'}
+            </span>
+            <button
+              type="button"
+              className="sap-btn sap-btn-secondary"
+              style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+              onClick={() => void markAllReadApi()}
+            >
+              Mark All Read
+            </button>
+          </div>
+          {notifications.length === 0 ? (
+            <div style={{ color: 'var(--sap-muted)', fontSize: '0.88rem' }}>No notifications yet.</div>
+          ) : (
+            <div style={{ display: 'grid', gap: 8, maxHeight: '60vh', overflowY: 'auto' }}>
+              {notifications.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    if (!n.isRead) {
+                      void markNotificationReadApi(n.id);
+                    }
+                    setNotifOpen(false);
+                    if (n.type.toUpperCase().includes('EVENT') || n.actionUrl?.includes('events')) {
+                      selectSection('events');
+                    } else if (
+                      n.actionUrl?.includes('talent_passport') ||
+                      ['DISPUTE', 'SKILLFOLIO', 'CERTIFICATE', 'ACHIEVEMENT'].some((k) =>
+                        n.type.toUpperCase().includes(k),
+                      )
+                    ) {
+                      selectSection('talent_passport');
+                    }
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    background: n.isRead ? 'rgba(255,255,255,0.03)' : 'rgba(218, 123, 147, 0.16)',
+                    cursor: 'pointer',
+                    color: '#F5F9F9',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                    <strong style={{ fontSize: '0.86rem' }}>{n.title}</strong>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--sap-muted)', whiteSpace: 'nowrap' }}>
+                      {new Date(n.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--sap-muted)', marginTop: 3 }}>{n.message}</div>
+                </button>
+              ))}
+            </div>
           )}
         </SaModal>
       )}

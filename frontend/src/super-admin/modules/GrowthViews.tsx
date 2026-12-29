@@ -1,59 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
-import { EmptyPanel, ErrorPanel, LoadingPanel, Pager, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
-import type { NotifyFn, PaginationMeta } from '../types';
+import { EmptyPanel, ErrorPanel, LoadingPanel, Pill, SaModal, fmtDate } from '../components/SuperAdminUi';
+import type { NotifyFn } from '../types';
+import { SuperAdminSkillfolioView } from './SuperAdminSkillfolioView';
 
-export function TalentPassportMgmtView({ accessToken }: { accessToken: string }) {
-  const [items, setItems] = useState<{ id: string; title: string; category: string; verificationLevel: string; status: string; achievementDate: string; school: { name: string }; student: { studentClass: string | null; user: { fullName: string | null; email: string } } }[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [status, setStatus] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async (page = 1) => {
-    try {
-      setLoading(true); setError(null);
-      const q = new URLSearchParams({ page: String(page) });
-      if (status) q.set('status', status);
-      const res = await apiRequest<{ items: typeof items; pagination: PaginationMeta }>(`/super-admin/talent-passports?${q}`, accessToken);
-      setItems(res.items); setMeta(res.pagination);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to load Talent Passports'); }
-    finally { setLoading(false); }
-  }, [accessToken, status]);
-
-  useEffect(() => { void load(1); }, [load]);
-  if (error) return <ErrorPanel message={error} onRetry={() => void load(1)} />;
-
-  return (
-    <div className="sap-panel">
-      <div className="sap-panel-head"><div><h2 className="sap-panel-title">Talent Passport Management</h2><div className="sap-panel-sub">Audit verified and pending student achievements while preserving teacher/organiser verification authority</div></div></div>
-      <div className="sap-toolbar">
-        <select className="sap-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All Statuses</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option>
-        </select>
-      </div>
-      {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No achievement records" description="Achievements submitted by students appear here for audit." /> : (
-        <>
-          <div className="sap-table-wrap">
-            <table className="sap-table">
-              <thead><tr><th>Achievement</th><th>Student</th><th>School</th><th>Category</th><th>Level</th><th>Status</th><th>Date</th></tr></thead>
-              <tbody>
-                {items.map((a) => (
-                  <tr key={a.id}>
-                    <td style={{ fontWeight: 700 }}>{a.title}</td>
-                    <td>{a.student.user.fullName ?? a.student.user.email}</td>
-                    <td>{a.school.name}</td><td>{a.category}</td><td>{a.verificationLevel.replace(/_/g, ' ')}</td>
-                    <td><Pill label={a.status} /></td><td>{fmtDate(a.achievementDate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pager meta={meta} onPage={(p) => void load(p)} />
-        </>
-      )}
-    </div>
-  );
+export function TalentPassportMgmtView({
+  accessToken,
+  onNotify,
+}: {
+  accessToken: string;
+  onNotify?: NotifyFn;
+}) {
+  return <SuperAdminSkillfolioView accessToken={accessToken} onNotify={onNotify} />;
 }
 
 export function LeaderboardsMgmtView({ accessToken, onNotify }: { accessToken: string; onNotify: NotifyFn }) {

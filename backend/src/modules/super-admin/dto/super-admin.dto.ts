@@ -15,6 +15,7 @@ import {
   VisibilityScope,
 } from '@prisma/client';
 import {
+  IsObject,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -171,15 +172,26 @@ export class CreatePlatformCompetitionDto {
   @IsOptional() @IsString() @MaxLength(255) venueOrLink?: string;
   @IsOptional() @IsInt() @Min(1) maxTeamSize?: number;
   @IsOptional() @IsString() prizes?: string;
+  @IsOptional() @IsObject() metadata?: Record<string, unknown>;
   @IsOptional() @IsEnum(CompetitionStatus) status?: CompetitionStatus;
 }
 
 export class UpdatePlatformCompetitionDto {
+  @IsOptional() @IsString() @MaxLength(180) organiserName?: string;
   @IsOptional() @IsString() @MaxLength(200) name?: string;
   @IsOptional() @IsString() @MaxLength(80) category?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsString() rules?: string;
   @IsOptional() @IsString() eligibility?: string;
+  @IsOptional()
+  @IsEnum(CompetitionParticipationType)
+  participationType?: CompetitionParticipationType;
+  @IsOptional() @IsDateString() registrationDeadline?: string;
+  @IsOptional() @IsDateString() competitionDate?: string;
+  @IsOptional() @IsString() @MaxLength(255) venueOrLink?: string;
+  @IsOptional() @IsInt() @Min(1) maxTeamSize?: number;
+  @IsOptional() @IsString() prizes?: string;
+  @IsOptional() @IsObject() metadata?: Record<string, unknown>;
   @IsOptional() @IsEnum(CompetitionStatus) status?: CompetitionStatus;
   @IsOptional() @IsBoolean() isResultPublished?: boolean;
 }

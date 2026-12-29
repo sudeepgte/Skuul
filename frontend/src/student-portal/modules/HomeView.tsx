@@ -104,12 +104,13 @@ export function HomeView({
   const [data, setData] = useState<HomeData | null>(null);
   const [myRank, setMyRank] = useState<number | null>(null);
   const [myClubsCount, setMyClubsCount] = useState<number>(0);
+  const [skillfolioBadgesCount, setSkillfolioBadgesCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [homeRes, lbRes, clubsRes] = await Promise.all([
+      const [homeRes, lbRes, clubsRes, sfRes] = await Promise.all([
         apiRequest<HomeData>('/student-portal/home', accessToken),
         apiRequest<{ myRank: number | null }>('/student-portal/leaderboard?scope=SCHOOL', accessToken).catch(
           () => ({ myRank: null }),
@@ -118,11 +119,17 @@ export function HomeView({
           '/student-portal/communities',
           accessToken,
         ).catch(() => ({ communities: [] })),
+        apiRequest<{ stats?: { badgesEarned?: number } }>('/skillfolio/student/overview', accessToken).catch(
+          () => ({ stats: undefined }),
+        ),
       ]);
       setData(homeRes);
       setMyRank(lbRes.myRank);
       setMyClubsCount(
         clubsRes.communities.filter((c) => c.membershipStatus === 'APPROVED').length,
+      );
+      setSkillfolioBadgesCount(
+        typeof sfRes.stats?.badgesEarned === 'number' ? sfRes.stats.badgesEarned : null,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load home');
@@ -207,7 +214,7 @@ export function HomeView({
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 5.9L12 16.6 6.7 19.4l1-5.9-4.3-4.2 6-.9L12 3Z" />
                 </svg>
-                <span>Talent Passport</span>
+                <span>My Skillfolio</span>
               </button>
               <button type="button" className="sp-hero-btn-outline" onClick={() => onNavigate('competitions')}>
                 <NavIcon name="competitions" size={14} />
@@ -256,7 +263,7 @@ export function HomeView({
             <div>
               <div className="sp-points-label">Badges</div>
               <div className="sp-points-val-sm">
-                {verifiedCount}
+                {skillfolioBadgesCount ?? verifiedCount}
                 <span>Earned</span>
               </div>
             </div>
@@ -484,12 +491,12 @@ export function HomeView({
             <div className="sp-section-head">
               <h3 className="sp-section-title">Recent Achievements</h3>
               <button type="button" className="sp-view-all-btn" onClick={() => onNavigate('passport')}>
-                <span>Talent Passport</span>
+                <span>My Skillfolio</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
             {data.recentAchievements.length === 0 ? (
-              <EmptyState title="No achievements yet" description="Submit milestones in your Talent Passport." />
+              <EmptyState title="No achievements yet" description="Submit milestones in your Skillfolio." />
             ) : (
               <div className="sp-item-list">
                 {data.recentAchievements.slice(0, 3).map((a) => (

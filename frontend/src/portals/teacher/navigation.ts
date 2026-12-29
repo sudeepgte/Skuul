@@ -89,6 +89,13 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     subtitle: 'Manage assigned clubs, schedule activities, and track attendance',
   },
   {
+    key: 'events',
+    path: 'events',
+    fullPath: '/teacher/events',
+    label: 'Assigned Events',
+    subtitle: 'Coordinate assigned school events, attendance, and announcements',
+  },
+  {
     key: 'competitions',
     path: 'competitions',
     fullPath: '/teacher/competitions',
@@ -108,6 +115,13 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     fullPath: '/teacher/achievements',
     label: 'Achievement Verification',
     subtitle: 'Review and verify eligible student achievements',
+  },
+  {
+    key: 'skillfolio',
+    path: 'skillfolio',
+    fullPath: '/teacher/skillfolio',
+    label: 'Skillfolio',
+    subtitle: 'Student portfolios, project reviews, certificates, recommendations & reports',
   },
   {
     key: 'reports',

@@ -125,8 +125,8 @@
 
 .sa-sidebar-orbs {
   position: relative;
-  height: 92px;
-  margin: -10px -14px -18px;
+  height: 76px;
+  margin: 4px -14px -18px;
   overflow: hidden;
   pointer-events: none;
   flex-shrink: 0;
