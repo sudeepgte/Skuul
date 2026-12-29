@@ -137,7 +137,7 @@ export function LearningHubView({
   const [practiceQuizzes, setPracticeQuizzes] = useState<PracticeQuiz[]>([]);
   const [pathways, setPathways] = useState<SkillPathway[]>([]);
   const [careers, setCareers] = useState<CareerItem[]>([]);
-  const [activeResource, setActiveResource] = useState<PlatformResource | null>(null);
+  const [activeResource, setActiveResource] = useState<LessonResourceData | null>(null);
 
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('');

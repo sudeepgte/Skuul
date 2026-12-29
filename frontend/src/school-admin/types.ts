@@ -54,6 +54,7 @@ export interface TeacherAssignment {
   subject: string;
   roleLabel: string;
   isActive: boolean;
+  updatedAt?: string;
   teacher?: { user: { fullName: string | null; email: string } };
   academicYear?: { id: string; name: string } | null;
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiDownload, apiRequest } from '../../../school-admin/api';
+import { apiRequest } from '../../../school-admin/api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../../../school-admin/components/ui';
 
 export interface PlatformResource {
