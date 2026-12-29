@@ -5,8 +5,9 @@ import {
   type EventsTab,
 } from '../../../school-admin/modules/EventsManagementView';
 import { NotFoundPage } from '../_shared/NotFoundPage';
+import { EventFormPage } from './EventFormPage';
 
-function EventsTabRoute({ tab, openCreate = false }: { tab: EventsTab; openCreate?: boolean }) {
+function EventsTabRoute({ tab }: { tab: EventsTab }) {
   const { accessToken, notify } = useSchoolAdminContext();
   const navigate = useNavigate();
   return (
@@ -17,8 +18,6 @@ function EventsTabRoute({ tab, openCreate = false }: { tab: EventsTab; openCreat
       onTabChange={(next) =>
         navigate(next === 'INVITATIONS' ? '/school-admin/events/invitations' : '/school-admin/events')
       }
-      openCreate={openCreate}
-      onCloseCreate={() => navigate('/school-admin/events')}
     />
   );
 }
@@ -55,13 +54,13 @@ export function EventsRoutes() {
       <Route index element={<EventsTabRoute tab="EVENTS" />} />
       {/* Static routes declared before :eventId */}
       <Route path="invitations" element={<EventsTabRoute tab="INVITATIONS" />} />
-      <Route path="create" element={<EventsTabRoute tab="EVENTS" openCreate />} />
+      <Route path="create" element={<EventFormPage key="create" />} />
       {/* Dynamic event detail routes */}
       <Route path=":eventId" element={<EventDetailRoute />} />
       <Route path=":eventId/participants" element={<EventDetailRoute />} />
       <Route path=":eventId/registrations" element={<EventDetailRoute />} />
       <Route path=":eventId/attendance" element={<EventDetailRoute />} />
-      <Route path=":eventId/edit" element={<EventDetailRoute />} />
+      <Route path=":eventId/edit" element={<EventFormPage />} />
       <Route
         path="*"
         element={

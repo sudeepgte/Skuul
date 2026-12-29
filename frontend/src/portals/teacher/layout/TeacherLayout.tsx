@@ -9,9 +9,10 @@ import {
   useState,
 } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { useRealtimeNotifications } from '../../../hooks/useRealtimeNotifications';
 import { apiRequest } from '../../../school-admin/api';
 import '../../../school-admin/school-admin.css';
-import type { NotificationItem, SchoolSummary } from '../../../school-admin/types';
+import type { SchoolSummary } from '../../../school-admin/types';
 import '../../../teacher-portal/modules/teacher-inbox.css';
 import '../../../teacher-portal/teacher-theme.css';
 import type { TeacherSection } from '../../../teacher-portal/types';
@@ -113,8 +114,6 @@ export function TeacherLayout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [messagesUnread, setMessagesUnread] = useState(0);
   const [inboxUnread, setInboxUnread] = useState(0);
 
@@ -133,18 +132,17 @@ export function TeacherLayout({
     [navigate],
   );
 
-  const loadNotifications = useCallback(async () => {
-    try {
-      const res = await apiRequest<{ items: NotificationItem[]; unreadCount: number }>(
-        '/notifications?limit=20',
-        accessToken,
-      );
-      setNotifications(res.items);
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // ignore transient error
-    }
-  }, [accessToken]);
+  const {
+    notifications,
+    unreadCount,
+    reload: loadNotifications,
+  } = useRealtimeNotifications({
+    accessToken,
+    limit: 25,
+    onIncoming: (item) => {
+      notify(item.title, 'success');
+    },
+  });
 
   const loadMessagesUnread = useCallback(async () => {
     try {
@@ -171,10 +169,9 @@ export function TeacherLayout({
   }, [accessToken]);
 
   useEffect(() => {
-    void loadNotifications();
     void loadMessagesUnread();
     void loadInboxUnread();
-  }, [loadNotifications, loadMessagesUnread, loadInboxUnread]);
+  }, [loadMessagesUnread, loadInboxUnread]);
 
   const activeMeta = findTeacherNavItem(location.pathname);
   const todayLabel = useMemo(

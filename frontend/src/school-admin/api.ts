@@ -110,3 +110,27 @@ export async function apiDownload(
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function apiFetchBlobUrl(path: string, accessToken: string): Promise<string> {
+  let res = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    credentials: 'include',
+  });
+
+  if (res.status === 401) {
+    const refresh = await refreshAccessToken();
+    if (refresh.ok) {
+      res = await fetch(`${API_BASE}${path}`, {
+        headers: { Authorization: `Bearer ${refresh.accessToken}` },
+        credentials: 'include',
+      });
+    }
+  }
+
+  if (!res.ok) {
+    throw new ApiError(`Failed to load file (HTTP ${res.status})`, res.status);
+  }
+
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}

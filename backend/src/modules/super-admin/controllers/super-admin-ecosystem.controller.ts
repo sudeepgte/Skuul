@@ -219,6 +219,46 @@ export class SuperAdminEcosystemController {
     });
   }
 
+  @RequireSuperAdminPermission('events', AdminPermissionAction.VIEW)
+  @Get('events/policy')
+  getEventPolicy() {
+    return this.ecosystem.getEventPolicy();
+  }
+
+  @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
+  @Patch('events/policy')
+  updateEventPolicy(
+    @Req() req: RequestWithSuperAdmin,
+    @Body() body: { requireApproval: boolean },
+  ) {
+    return this.ecosystem.updateEventPolicy(req.superAdminContext!, Boolean(body.requireApproval));
+  }
+
+  @RequireSuperAdminPermission('events', AdminPermissionAction.VIEW)
+  @Get('events/categories')
+  listGlobalEventCategories() {
+    return this.ecosystem.listGlobalEventCategories();
+  }
+
+  @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
+  @Post('events/categories')
+  createGlobalEventCategory(
+    @Req() req: RequestWithSuperAdmin,
+    @Body() body: { name: string },
+  ) {
+    return this.ecosystem.createGlobalEventCategory(req.superAdminContext!, body.name);
+  }
+
+  @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
+  @Patch('events/categories/:id')
+  toggleGlobalEventCategory(
+    @Req() req: RequestWithSuperAdmin,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { isActive: boolean },
+  ) {
+    return this.ecosystem.toggleGlobalEventCategory(req.superAdminContext!, id, body.isActive);
+  }
+
   @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
   @Patch('events/:id/status')
   updateEventStatus(

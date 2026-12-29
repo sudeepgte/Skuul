@@ -457,11 +457,59 @@ export class StudentActivitiesService {
 
   // ---- Module 10: Events ----
 
+  private isStudentEventEligible(
+    student: StudentContext,
+    event: { eligibleParticipants?: string | null; gradeEligibility?: string | null },
+  ): { eligible: boolean; reason?: string } {
+    const ep = (event.eligibleParticipants || '').trim().toLowerCase();
+    if (ep === 'teachers' || ep === 'teachers only') {
+      return { eligible: false, reason: 'This event is for teachers only' };
+    }
+    const gradesRaw = (event.gradeEligibility || '').trim();
+    if (gradesRaw && gradesRaw.toLowerCase() !== 'all' && gradesRaw.toLowerCase() !== 'all grades') {
+      if (!student.studentClass) {
+        return { eligible: false, reason: `Restricted to ${gradesRaw}` };
+      }
+      const tokens = gradesRaw
+        .split(/[,;/]+/)
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+      const studentCls = student.studentClass.trim().toLowerCase();
+      const studentNum = studentCls.replace(/\D/g, '');
+      const matched = tokens.some((tok) => {
+        if (tok === studentCls || (studentNum && tok === studentNum)) return true;
+        // Support ranges like "Grades 8-12" or "8-12"
+        const rangeMatch = tok.match(/(\d+)\s*[-–to]+\s*(\d+)/);
+        if (rangeMatch && studentNum) {
+          const min = Number(rangeMatch[1]);
+          const max = Number(rangeMatch[2]);
+          const num = Number(studentNum);
+          return num >= min && num <= max;
+        }
+        return studentCls.includes(tok) || tok.includes(studentCls);
+      });
+      if (!matched) {
+        return { eligible: false, reason: `Eligible for ${gradesRaw}` };
+      }
+    }
+    return { eligible: true };
+  }
+
   async listEvents(student: StudentContext) {
     const events = await this.prisma.schoolEvent.findMany({
       where: {
-        status: { in: [EventStatus.PUBLISHED, EventStatus.COMPLETED] },
-        OR: [{ schoolId: student.school.id }, { visibility: EventVisibility.INTER_SCHOOL }],
+        status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING, EventStatus.COMPLETED] },
+        suspended: false,
+        OR: [
+          { schoolId: student.school.id },
+          { visibility: EventVisibility.WIDER_AUDIENCE },
+          {
+            visibility: EventVisibility.INTER_SCHOOL,
+            invitations: {
+              some: { invitedSchoolId: student.school.id, status: 'ACCEPTED' },
+            },
+          },
+        ],
       },
       orderBy: { startDate: 'asc' },
       include: {
@@ -474,33 +522,51 @@ export class StudentActivitiesService {
     });
 
     return {
-      events: events.map((e) => ({
-        id: e.id,
-        name: e.name,
-        category: e.category,
-        description: e.description,
-        organisingSchool: e.school.name,
-        startDate: e.startDate,
-        endDate: e.endDate,
-        startTime: e.startTime,
-        endTime: e.endTime,
-        venue: e.venue,
-        venueType: e.venueType,
-        onlineLink: e.onlineLink,
-        eligibleParticipants: e.eligibleParticipants,
-        gradeEligibility: e.gradeEligibility,
-        registrationRequired: e.registrationRequired,
-        approvalMode: e.approvalMode,
-        allowWaitlist: e.allowWaitlist,
-        instructions: e.instructions,
-        contactPerson: e.contactPerson,
-        visibility: e.visibility,
-        registrationDeadline: e.registrationDeadline,
-        maxParticipants: e.maxParticipants,
-        participantCount: e._count.registrations,
-        status: e.status,
-        myRegistration: e.registrations[0] ?? null,
-      })),
+      events: events.map((e) => {
+        const elig = this.isStudentEventEligible(student, e);
+        return {
+          id: e.id,
+          name: e.name,
+          category: e.category,
+          description: e.description,
+          bannerFileId: e.bannerFileId,
+          attachmentFileId: e.attachmentFileId,
+          organisingSchool: e.school.name,
+          startDate: e.startDate,
+          endDate: e.endDate,
+          startTime: e.startTime,
+          endTime: e.endTime,
+          venue: e.venue,
+          addressLine1: e.addressLine1,
+          addressLine2: e.addressLine2,
+          city: e.city,
+          state: e.state,
+          pinCode: e.pinCode,
+          country: e.country,
+          venueType: e.venueType,
+          meetingPlatform: e.meetingPlatform,
+          onlineLink: e.onlineLink,
+          joiningInstructions: e.joiningInstructions,
+          eligibleParticipants: e.eligibleParticipants,
+          gradeEligibility: e.gradeEligibility,
+          isEligible: elig.eligible,
+          eligibilityReason: elig.reason ?? null,
+          registrationRequired: e.registrationRequired,
+          approvalMode: e.approvalMode,
+          allowWaitlist: e.allowWaitlist,
+          instructions: e.instructions,
+          contactPerson: e.contactPerson,
+          contactDesignation: e.contactDesignation,
+          contactEmail: e.contactEmail,
+          contactPhone: e.contactPhone,
+          visibility: e.visibility,
+          registrationDeadline: e.registrationDeadline,
+          maxParticipants: e.maxParticipants,
+          participantCount: e._count.registrations,
+          status: e.status,
+          myRegistration: e.registrations[0] ?? null,
+        };
+      }),
     };
   }
 
@@ -508,8 +574,18 @@ export class StudentActivitiesService {
     const event = await this.prisma.schoolEvent.findFirst({
       where: {
         id: eventId,
-        status: EventStatus.PUBLISHED,
-        OR: [{ schoolId: student.school.id }, { visibility: EventVisibility.INTER_SCHOOL }],
+        status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING] },
+        suspended: false,
+        OR: [
+          { schoolId: student.school.id },
+          { visibility: EventVisibility.WIDER_AUDIENCE },
+          {
+            visibility: EventVisibility.INTER_SCHOOL,
+            invitations: {
+              some: { invitedSchoolId: student.school.id, status: 'ACCEPTED' },
+            },
+          },
+        ],
       },
       include: {
         _count: {
@@ -518,20 +594,38 @@ export class StudentActivitiesService {
       },
     });
     if (!event) throw new NotFoundException('Eligible published event not found');
+    if (!event.registrationRequired) {
+      throw new BadRequestException('Registration is not required for this event');
+    }
+
+    const elig = this.isStudentEventEligible(student, event);
+    if (!elig.eligible) {
+      throw new ForbiddenException(elig.reason || 'You are not eligible for this event');
+    }
 
     if (event.registrationDeadline && event.registrationDeadline < new Date()) {
       throw new BadRequestException('Event registration deadline has passed');
     }
-    if (event.maxParticipants && event._count.registrations >= event.maxParticipants) {
-      throw new BadRequestException('Event has reached maximum participant capacity');
-    }
 
     const existing = await this.prisma.eventRegistration.findFirst({
-      where: { eventId, studentId: student.id, status: { in: ['PENDING', 'APPROVED'] } },
+      where: { eventId, studentId: student.id, status: { in: ['PENDING', 'APPROVED', 'WAITLISTED'] } },
     });
     if (existing) {
       throw new ConflictException('You are already registered for this event');
     }
+
+    const isAtCapacity = Boolean(
+      event.maxParticipants && event._count.registrations >= event.maxParticipants,
+    );
+    if (isAtCapacity && !event.allowWaitlist) {
+      throw new BadRequestException('Event has reached maximum participant capacity');
+    }
+
+    const nextStatus = isAtCapacity
+      ? EventRegistrationStatus.WAITLISTED
+      : event.approvalMode === 'AUTOMATIC'
+        ? EventRegistrationStatus.APPROVED
+        : EventRegistrationStatus.PENDING;
 
     const user = await this.prisma.user.findUnique({
       where: { id: student.userId },
@@ -541,11 +635,11 @@ export class StudentActivitiesService {
     const reg = await this.prisma.eventRegistration.create({
       data: {
         eventId,
-        schoolId: event.schoolId,
+        schoolId: student.school.id,
         studentId: student.id,
         participantName: user?.fullName || user?.email || 'Student',
         participantType: ParticipantType.STUDENT,
-        status: EventRegistrationStatus.PENDING,
+        status: nextStatus,
       },
     });
 
@@ -554,7 +648,12 @@ export class StudentActivitiesService {
       recipientId: student.userId,
       type: 'EVENT_REGISTERED',
       title: `Registered for ${event.name}`,
-      message: `Your registration request for "${event.name}" has been submitted.`,
+      message:
+        nextStatus === EventRegistrationStatus.APPROVED
+          ? `Your registration for "${event.name}" is confirmed.`
+          : nextStatus === EventRegistrationStatus.WAITLISTED
+            ? `You have been added to the waitlist for "${event.name}".`
+            : `Your registration request for "${event.name}" has been submitted for approval.`,
       entityType: 'EventRegistration',
       entityId: reg.id,
     });
@@ -567,7 +666,7 @@ export class StudentActivitiesService {
       action: 'STUDENT_EVENT_REGISTERED',
       entityType: 'EventRegistration',
       entityId: reg.id,
-      summary: `Student registered for event "${event.name}"`,
+      summary: `Student registered for event "${event.name}" (${nextStatus})`,
     });
 
     return reg;

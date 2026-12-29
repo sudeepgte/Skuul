@@ -211,8 +211,37 @@ export class StorageService {
           where: { adminId: user.id },
           select: { id: true },
         });
-        if (!school || (record.schoolId && record.schoolId !== school.id)) {
+        if (!school) {
           throw new ForbiddenException('Access denied to this file');
+        }
+        if (record.schoolId && record.schoolId !== school.id) {
+          const isEventAsset =
+            record.category === FileCategory.EVENT_BANNER ||
+            record.category === FileCategory.EVENT_ATTACHMENT;
+          if (!isEventAsset) {
+            throw new ForbiddenException('Access denied to this file');
+          }
+          const sharedEvent = await this.prisma.schoolEvent.findFirst({
+            where: {
+              OR: [{ bannerFileId: record.id }, { attachmentFileId: record.id }],
+              status: { in: ['PUBLISHED', 'ONGOING', 'COMPLETED'] },
+              AND: [
+                {
+                  OR: [
+                    { visibility: 'WIDER_AUDIENCE' },
+                    {
+                      visibility: 'INTER_SCHOOL',
+                      invitations: { some: { invitedSchoolId: school.id } },
+                    },
+                  ],
+                },
+              ],
+            },
+            select: { id: true },
+          });
+          if (!sharedEvent) {
+            throw new ForbiddenException('Access denied to this file');
+          }
         }
       } else if (user.role === UserRole.TEACHER) {
         if (record.uploadedById !== user.id) {
@@ -236,6 +265,8 @@ export class StorageService {
             FileCategory.ANNOUNCEMENT_ATTACHMENT,
             FileCategory.CLUB_LOGO,
             FileCategory.CLUB_ACTIVITY_ATTACHMENT,
+            FileCategory.EVENT_BANNER,
+            FileCategory.EVENT_ATTACHMENT,
             FileCategory.LEARNING_CONTENT,
             FileCategory.ASSIGNMENT_ATTACHMENT,
             FileCategory.COMPETITION_CERTIFICATE,
@@ -265,51 +296,82 @@ export class StorageService {
             where: { userId: user.id },
             select: { id: true, schoolId: true, studentClass: true, section: true, status: true },
           });
-          if (
-            !student ||
-            student.status !== 'APPROVED' ||
-            !record.schoolId ||
-            record.schoolId !== student.schoolId
-          ) {
+          if (!student || student.status !== 'APPROVED') {
             throw new ForbiddenException('Access denied to this file');
           }
-          const studentReadable = new Set<FileCategory>([
-            FileCategory.LEARNING_CONTENT,
-            FileCategory.ASSIGNMENT_ATTACHMENT,
-            FileCategory.ANNOUNCEMENT_ATTACHMENT,
-            FileCategory.CLUB_LOGO,
-            FileCategory.CLUB_ACTIVITY_ATTACHMENT,
-            FileCategory.COMPETITION_CERTIFICATE,
-            FileCategory.PROFILE_PICTURE,
-            FileCategory.SOCIAL_MEDIA,
-            FileCategory.SOCIAL_IMAGE,
-            FileCategory.SOCIAL_VIDEO,
-            FileCategory.PROJECT_IMAGE,
-            FileCategory.PROJECT_VIDEO,
-          ]);
-          if (!studentReadable.has(record.category)) {
-            throw new ForbiddenException('Access denied to this file');
-          }
-          if (
-            record.category === FileCategory.LEARNING_CONTENT ||
-            record.category === FileCategory.ASSIGNMENT_ATTACHMENT
-          ) {
-            const activity = await this.prisma.learningActivity.findFirst({
+          const isEventAsset =
+            record.category === FileCategory.EVENT_BANNER ||
+            record.category === FileCategory.EVENT_ATTACHMENT;
+          if (isEventAsset) {
+            const visibleEvent = await this.prisma.schoolEvent.findFirst({
               where: {
-                attachmentFileId: record.id,
-                schoolId: student.schoolId,
-                status: { in: ['ACTIVE', 'PUBLISHED', 'CLOSED', 'EVALUATED', 'RESULTS_RELEASED'] },
-                ...(student.studentClass ? { targetClass: student.studentClass } : {}),
+                AND: [
+                  { OR: [{ bannerFileId: record.id }, { attachmentFileId: record.id }] },
+                  { status: { in: ['PUBLISHED', 'ONGOING', 'COMPLETED'] } },
+                  {
+                    OR: [
+                      { schoolId: student.schoolId ?? undefined },
+                      { visibility: 'WIDER_AUDIENCE' },
+                      {
+                        visibility: 'INTER_SCHOOL',
+                        invitations: {
+                          some: {
+                            invitedSchoolId: student.schoolId ?? undefined,
+                            status: 'ACCEPTED',
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
               },
-              select: { id: true, targetSection: true },
+              select: { id: true },
             });
+            if (!visibleEvent) {
+              throw new ForbiddenException('Access denied to this event file');
+            }
+          } else {
+            if (!record.schoolId || record.schoolId !== student.schoolId) {
+              throw new ForbiddenException('Access denied to this file');
+            }
+            const studentReadable = new Set<FileCategory>([
+              FileCategory.LEARNING_CONTENT,
+              FileCategory.ASSIGNMENT_ATTACHMENT,
+              FileCategory.ANNOUNCEMENT_ATTACHMENT,
+              FileCategory.CLUB_LOGO,
+              FileCategory.CLUB_ACTIVITY_ATTACHMENT,
+              FileCategory.COMPETITION_CERTIFICATE,
+              FileCategory.PROFILE_PICTURE,
+              FileCategory.SOCIAL_MEDIA,
+              FileCategory.SOCIAL_IMAGE,
+              FileCategory.SOCIAL_VIDEO,
+              FileCategory.PROJECT_IMAGE,
+              FileCategory.PROJECT_VIDEO,
+            ]);
+            if (!studentReadable.has(record.category)) {
+              throw new ForbiddenException('Access denied to this file');
+            }
             if (
-              !activity ||
-              (activity.targetSection &&
-                student.section &&
-                activity.targetSection.toLowerCase() !== student.section.toLowerCase())
+              record.category === FileCategory.LEARNING_CONTENT ||
+              record.category === FileCategory.ASSIGNMENT_ATTACHMENT
             ) {
-              throw new ForbiddenException('Access denied to this learning resource');
+              const activity = await this.prisma.learningActivity.findFirst({
+                where: {
+                  attachmentFileId: record.id,
+                  schoolId: student.schoolId,
+                  status: { in: ['ACTIVE', 'PUBLISHED', 'CLOSED', 'EVALUATED', 'RESULTS_RELEASED'] },
+                  ...(student.studentClass ? { targetClass: student.studentClass } : {}),
+                },
+                select: { id: true, targetSection: true },
+              });
+              if (
+                !activity ||
+                (activity.targetSection &&
+                  student.section &&
+                  activity.targetSection.toLowerCase() !== student.section.toLowerCase())
+              ) {
+                throw new ForbiddenException('Access denied to this learning resource');
+              }
             }
           }
         }
