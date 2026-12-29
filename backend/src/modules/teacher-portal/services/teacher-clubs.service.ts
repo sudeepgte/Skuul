@@ -133,7 +133,14 @@ export class TeacherClubsService {
           },
           orderBy: { achievementDate: 'desc' },
           include: {
-            student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+            student: {
+              select: {
+                id: true,
+                studentClass: true,
+                section: true,
+                user: { select: { fullName: true } },
+              },
+            },
           },
         })
       : [];
@@ -148,7 +155,14 @@ export class TeacherClubsService {
           },
           orderBy: { achievementDate: 'desc' },
           include: {
-            student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+            student: {
+              select: {
+                id: true,
+                studentClass: true,
+                section: true,
+                user: { select: { fullName: true } },
+              },
+            },
           },
         })
       : [];
@@ -348,7 +362,13 @@ export class TeacherClubsService {
     teacher: TeacherContext,
     actor: AuthenticatedUser,
     clubId: string,
-    dto: { studentId: string; title: string; position?: string; description?: string; achievementDate?: string },
+    dto: {
+      studentId: string;
+      title: string;
+      position?: string;
+      description?: string;
+      achievementDate?: string;
+    },
   ) {
     const club = await this.scope.assertClubCoordinator(teacher, clubId);
     const membership = await this.prisma.clubMembership.findFirst({
@@ -381,7 +401,14 @@ export class TeacherClubsService {
         verifiedAt: new Date(),
       },
       include: {
-        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
       },
     });
 
@@ -413,7 +440,14 @@ export class TeacherClubsService {
     teacher: TeacherContext,
     actor: AuthenticatedUser,
     clubId: string,
-    dto: { studentId: string; title: string; activityId?: string; description?: string; achievementDate?: string; evidenceFileId?: string },
+    dto: {
+      studentId: string;
+      title: string;
+      activityId?: string;
+      description?: string;
+      achievementDate?: string;
+      evidenceFileId?: string;
+    },
   ) {
     const club = await this.scope.assertClubCoordinator(teacher, clubId);
     const membership = await this.prisma.clubMembership.findFirst({
@@ -445,7 +479,14 @@ export class TeacherClubsService {
         verifiedAt: new Date(),
       },
       include: {
-        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
       },
     });
 

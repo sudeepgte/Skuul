@@ -198,7 +198,14 @@ export class ClubsService {
       },
       orderBy: { achievementDate: 'desc' },
       include: {
-        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
       },
     });
     const certificates = await this.prisma.achievement.findMany({
@@ -210,7 +217,14 @@ export class ClubsService {
       },
       orderBy: { achievementDate: 'desc' },
       include: {
-        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+        student: {
+          select: {
+            id: true,
+            studentClass: true,
+            section: true,
+            user: { select: { fullName: true } },
+          },
+        },
       },
     });
     return { ...club, achievements, certificates };

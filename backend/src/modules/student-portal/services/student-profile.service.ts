@@ -344,8 +344,9 @@ export class StudentProfileService {
         publishedProjects: publishedProjectsCount,
         totalAchievements: regularAchievements.length,
         verifiedAchievements: verifiedAchievementsCount,
-        pendingAchievements: regularAchievements.filter((a) => a.status === AchievementStatus.PENDING)
-          .length,
+        pendingAchievements: regularAchievements.filter(
+          (a) => a.status === AchievementStatus.PENDING,
+        ).length,
         totalCertificates: mergedCertificates.length,
         totalMilestones: milestones.length,
       },
