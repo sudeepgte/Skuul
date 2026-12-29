@@ -58,7 +58,7 @@ describe('NotificationGateway & NotificationsService', () => {
       emit: jest.fn(),
       disconnect: jest.fn(),
     };
-    await gateway.handleConnection(client);
+    await gateway.handleConnection(client as never);
     expect(client.disconnect).toHaveBeenCalledWith(true);
     expect(client.join).not.toHaveBeenCalled();
   });
@@ -72,7 +72,7 @@ describe('NotificationGateway & NotificationsService', () => {
       emit: jest.fn(),
       disconnect: jest.fn(),
     };
-    await gateway.handleConnection(client);
+    await gateway.handleConnection(client as never);
     expect(client.disconnect).toHaveBeenCalledWith(true);
     expect(client.join).not.toHaveBeenCalled();
   });
@@ -94,7 +94,7 @@ describe('NotificationGateway & NotificationsService', () => {
       disconnect: jest.fn(),
     };
 
-    await gateway.handleConnection(client);
+    await gateway.handleConnection(client as never);
     expect(client.disconnect).not.toHaveBeenCalled();
     expect(client.join).toHaveBeenCalledWith('user:user-123');
     expect(client.join).not.toHaveBeenCalledWith('user:attacker-999');
