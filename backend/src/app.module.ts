@@ -17,6 +17,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
 import { SchoolContextModule } from './modules/school-context/school-context.module';
 import { SchoolsModule } from './modules/schools/schools.module';
+import { SocialFeedModule } from './modules/social-feed/social-feed.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { StudentPortalModule } from './modules/student-portal/student-portal.module';
 import { StudentsModule } from './modules/students/students.module';
@@ -50,6 +51,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     HealthModule,
     JudgeModule,
     SchoolsModule,
+    SocialFeedModule,
     StudentsModule,
     TeachersModule,
     SchoolAdminModule,

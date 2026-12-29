@@ -1713,6 +1713,11 @@ enum PostModerationStatus {
   UNDER_REVIEW
   HIDDEN
   REMOVED
+  DRAFT
+  PENDING_REVIEW
+  REJECTED
+  ARCHIVED
+  DELETED
 
   @@map("post_moderation_status")
 }
@@ -1836,6 +1841,18 @@ model SocialPost {
   content          String               @db.Text
   postType         String               @default("TEXT") @map("post_type") @db.VarChar(40)
   mediaFileIds     String[]             @default([]) @map("media_file_ids")
+  categoryId       String?              @map("category_id") @db.Uuid
+  hashtags         String[]             @default([])
+  taggedUserIds    String[]             @default([]) @map("tagged_user_ids")
+  relatedProjectId String?              @map("related_project_id") @db.Uuid
+  altText          String?              @map("alt_text") @db.Text
+  allowComments    Boolean              @default(true) @map("allow_comments")
+  allowSharing     Boolean              @default(true) @map("allow_sharing")
+  hideLikeCount    Boolean              @default(false) @map("hide_like_count")
+  isArchived       Boolean              @default(false) @map("is_archived")
+  isDraft          Boolean              @default(false) @map("is_draft")
+  deletedAt        DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  rejectionReason  String?              @map("rejection_reason") @db.Text
   visibility       VisibilityScope      @default(SCHOOL)
   moderationStatus PostModerationStatus @default(ACTIVE) @map("moderation_status")
   createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1847,21 +1864,27 @@ model SocialPost {
 
   @@index([schoolId, visibility, moderationStatus, createdAt])
   @@index([authorId, createdAt])
+  @@index([categoryId])
   @@map("social_posts")
 }
 
 model SocialComment {
-  id        String   @id @default(uuid()) @db.Uuid
-  postId    String   @map("post_id") @db.Uuid
-  authorId  String   @map("author_id") @db.Uuid
-  parentId  String?  @map("parent_id") @db.Uuid
-  content   String   @db.Text
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id        String    @id @default(uuid()) @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  parentId  String?   @map("parent_id") @db.Uuid
+  content   String    @db.Text
+  isPinned  Boolean   @default(false) @map("is_pinned")
+  isHidden  Boolean   @default(false) @map("is_hidden")
+  editedAt  DateTime? @map("edited_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  post SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post  SocialPost          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  likes SocialCommentLike[]
 
   @@index([postId, createdAt])
+  @@index([parentId])
   @@map("social_comments")
 }
 
@@ -1924,6 +1947,274 @@ model ContentReport {
   @@index([entityType, entityId])
   @@index([status, priority])
   @@map("content_reports")
+}
+
+model SocialCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  slug        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(240)
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+  @@map("social_categories")
+}
+
+model SocialCommentLike {
+  id        String   @id @default(uuid()) @db.Uuid
+  commentId String   @map("comment_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  comment SocialComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+  @@map("social_comment_likes")
+}
+
+model SocialFollowRequest {
+  id          String   @id @default(uuid()) @db.Uuid
+  requesterId String   @map("requester_id") @db.Uuid
+  targetId    String   @map("target_id") @db.Uuid
+  status      String   @default("PENDING") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([requesterId, targetId])
+  @@index([targetId, status])
+  @@map("social_follow_requests")
+}
+
+model SocialMute {
+  id          String   @id @default(uuid()) @db.Uuid
+  muterId     String   @map("muter_id") @db.Uuid
+  mutedId     String   @map("muted_id") @db.Uuid
+  muteStories Boolean  @default(true) @map("mute_stories")
+  mutePosts   Boolean  @default(true) @map("mute_posts")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([muterId, mutedId])
+  @@map("social_mutes")
+}
+
+model SocialReel {
+  id               String               @id @default(uuid()) @db.Uuid
+  schoolId         String?              @map("school_id") @db.Uuid
+  authorId         String               @map("author_id") @db.Uuid
+  videoFileId      String               @map("video_file_id") @db.VarChar(255)
+  coverFileId      String?              @map("cover_file_id") @db.VarChar(255)
+  caption          String?              @db.Text
+  categoryId       String?              @map("category_id") @db.Uuid
+  hashtags         String[]             @default([])
+  audioTitle       String?              @map("audio_title") @db.VarChar(160)
+  taggedUserIds    String[]             @default([]) @map("tagged_user_ids")
+  visibility       VisibilityScope      @default(SCHOOL)
+  allowComments    Boolean              @default(true) @map("allow_comments")
+  allowSharing     Boolean              @default(true) @map("allow_sharing")
+  showInMainFeed   Boolean              @default(true) @map("show_in_main_feed")
+  durationSeconds  Int                  @default(15) @map("duration_seconds")
+  moderationStatus PostModerationStatus @default(ACTIVE) @map("moderation_status")
+  rejectionReason  String?              @map("rejection_reason") @db.Text
+  isArchived       Boolean              @default(false) @map("is_archived")
+  deletedAt        DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  likes    SocialReelLike[]
+  comments SocialReelComment[]
+  saves    SocialReelSave[]
+
+  @@index([schoolId, moderationStatus, createdAt])
+  @@index([authorId, createdAt])
+  @@map("social_reels")
+}
+
+model SocialStory {
+  id               String               @id @default(uuid()) @db.Uuid
+  schoolId         String?              @map("school_id") @db.Uuid
+  authorId         String               @map("author_id") @db.Uuid
+  storyType        String               @default("TEXT") @map("story_type") @db.VarChar(20)
+  mediaFileId      String?              @map("media_file_id") @db.VarChar(255)
+  textContent      String?              @map("text_content") @db.Text
+  textFont         String?              @map("text_font") @db.VarChar(60)
+  textColor        String?              @map("text_color") @db.VarChar(30)
+  backgroundStyle  String?              @map("background_style") @db.VarChar(120)
+  visibility       VisibilityScope      @default(SCHOOL)
+  allowReplies     Boolean              @default(true) @map("allow_replies")
+  allowReactions   Boolean              @default(true) @map("allow_reactions")
+  moderationStatus PostModerationStatus @default(ACTIVE) @map("moderation_status")
+  expiresAt        DateTime             @map("expires_at") @db.Timestamptz(6)
+  isArchived       Boolean              @default(false) @map("is_archived")
+  deletedAt        DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  views     SocialStoryView[]
+  reactions SocialStoryReaction[]
+  comments  SocialStoryComment[]
+
+  @@index([schoolId, expiresAt])
+  @@index([authorId, expiresAt])
+  @@map("social_stories")
+}
+
+model SocialStoryView {
+  id       String   @id @default(uuid()) @db.Uuid
+  storyId  String   @map("story_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(6)
+
+  story SocialStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, viewerId])
+  @@map("social_story_views")
+}
+
+model SocialStoryReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  storyId   String   @map("story_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  story SocialStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, userId])
+  @@map("social_story_reactions")
+}
+
+model SocialHighlight {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  title       String   @db.VarChar(80)
+  coverFileId String?  @map("cover_file_id") @db.VarChar(255)
+  storyIds    String[] @default([]) @map("story_ids")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("social_highlights")
+}
+
+model SocialCollection {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String   @db.VarChar(80)
+  coverFileId String?  @map("cover_file_id") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  items SocialCollectionItem[]
+
+  @@index([userId])
+  @@map("social_collections")
+}
+
+model SocialCollectionItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  collectionId String   @map("collection_id") @db.Uuid
+  entityType   String   @default("POST") @map("entity_type") @db.VarChar(20)
+  entityId     String   @map("entity_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  collection SocialCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, entityType, entityId])
+  @@map("social_collection_items")
+}
+
+model SocialRestriction {
+  id              String    @id @default(uuid()) @db.Uuid
+  studentId       String    @map("student_id") @db.Uuid
+  schoolId        String?   @map("school_id") @db.Uuid
+  restrictionType String    @map("restriction_type") @db.VarChar(60)
+  reason          String    @db.Text
+  adminRemarks    String?   @map("admin_remarks") @db.Text
+  startsAt        DateTime  @default(now()) @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime? @map("ends_at") @db.Timestamptz(6)
+  isActive        Boolean   @default(true) @map("is_active")
+  createdById     String    @map("created_by_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([studentId, isActive])
+  @@map("social_restrictions")
+}
+
+model SocialSettings {
+  id                     String   @id @default(uuid()) @db.Uuid
+  maxImageSizeMb         Int      @default(10) @map("max_image_size_mb")
+  maxVideoSizeMb         Int      @default(100) @map("max_video_size_mb")
+  maxMediaPerPost        Int      @default(10) @map("max_media_per_post")
+  minReelDurationSec     Int      @default(5) @map("min_reel_duration_sec")
+  maxReelDurationSec     Int      @default(90) @map("max_reel_duration_sec")
+  storyDurationHours     Int      @default(24) @map("story_duration_hours")
+  captionCharLimit       Int      @default(2200) @map("caption_char_limit")
+  commentCharLimit       Int      @default(500) @map("comment_char_limit")
+  hashtagLimit           Int      @default(15) @map("hashtag_limit")
+  restrictedWords        String[] @default([]) @map("restricted_words")
+  defaultAudience        String   @default("SCHOOL") @map("default_audience") @db.VarChar(40)
+  allowCrossSchool       Boolean  @default(false) @map("allow_cross_school")
+  requirePostApproval    Boolean  @default(false) @map("require_post_approval")
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("social_settings")
+}
+
+model SocialReelLike {
+  id        String   @id @default(uuid()) @db.Uuid
+  reelId    String   @map("reel_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reel SocialReel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@unique([reelId, userId])
+  @@map("social_reel_likes")
+}
+
+model SocialReelComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  reelId    String   @map("reel_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  parentId  String?  @map("parent_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reel SocialReel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@index([reelId, createdAt])
+  @@index([parentId])
+  @@map("social_reel_comments")
+}
+
+model SocialReelSave {
+  id        String   @id @default(uuid()) @db.Uuid
+  reelId    String   @map("reel_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reel SocialReel @relation(fields: [reelId], references: [id], onDelete: Cascade)
+
+  @@unique([reelId, userId])
+  @@map("social_reel_saves")
+}
+
+model SocialStoryComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  storyId   String   @map("story_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  parentId  String?  @map("parent_id") @db.Uuid
+  content   String   @db.Text
+  isPrivate Boolean  @default(false) @map("is_private")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  story SocialStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  @@index([storyId, createdAt])
+  @@map("social_story_comments")
 }
 
 // ---- Shared Safe Messaging ----

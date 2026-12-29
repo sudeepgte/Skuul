@@ -1,4 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Aperture,
+  Bell,
+  ChevronDown,
+  Film,
+  LayoutGrid,
+  Newspaper,
+  PlusSquare,
+  Users,
+} from 'lucide-react';
 import sidebarOrbsImg from '../assets/student/sidebar-orbs.jpg';
 import { MenuIcon, SearchIcon } from '../landing/icons';
 import { LandingLogoMark } from '../landing/LandingIcons';
@@ -29,6 +39,30 @@ interface StudentDashboardProps {
   onSignOut: () => void;
 }
 
+export type SocialFeedSubpage =
+  | 'feed'
+  | 'explore'
+  | 'create'
+  | 'create-post'
+  | 'reels'
+  | 'create-reel'
+  | 'stories'
+  | 'create-story'
+  | 'my-content'
+  | 'saved'
+  | 'connections'
+  | 'activity';
+
+const SOCIAL_FEED_SUBMENU: { key: SocialFeedSubpage; label: string; icon: typeof Newspaper }[] = [
+  { key: 'feed', label: 'Feed', icon: Newspaper },
+  { key: 'explore', label: 'Explore', icon: Users },
+  { key: 'reels', label: 'Reels', icon: Film },
+  { key: 'stories', label: 'Stories', icon: Aperture },
+  { key: 'create', label: 'Create', icon: PlusSquare },
+  { key: 'activity', label: 'Notifications', icon: Bell },
+  { key: 'my-content', label: 'Social Profile', icon: LayoutGrid },
+];
+
 const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = [
   { key: 'home', label: 'Home', subtitle: 'Your learning hub, activities and opportunities' },
   { key: 'profile', label: 'My Profile', subtitle: 'Your student identity, bio, interests and skills' },
@@ -47,6 +81,7 @@ const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = 
 
 function sectionFromPath(pathname: string): StudentSection {
   if (pathname === '/student/my-profile') return 'profile';
+  if (pathname === '/student/feed' || pathname.startsWith('/student/feed/')) return 'feed';
   const match = pathname.match(/^\/student\/([a-z-]+)$/);
   if (match) {
     const candidate = match[1] as StudentSection;
@@ -57,9 +92,23 @@ function sectionFromPath(pathname: string): StudentSection {
   return 'home';
 }
 
-function pathFromSection(section: StudentSection): string {
+function socialSubpageFromPath(pathname: string): SocialFeedSubpage {
+  const match = pathname.match(/^\/student\/feed\/([a-z-]+)$/);
+  if (match) {
+    const candidate = match[1] as SocialFeedSubpage;
+    if (SOCIAL_FEED_SUBMENU.some((item) => item.key === candidate)) {
+      return candidate;
+    }
+  }
+  return 'feed';
+}
+
+function pathFromSection(section: StudentSection, socialSubpage?: SocialFeedSubpage): string {
   if (section === 'home') return '/student';
   if (section === 'profile') return '/student/my-profile';
+  if (section === 'feed' && socialSubpage && socialSubpage !== 'feed') {
+    return `/student/feed/${socialSubpage}`;
+  }
   return `/student/${section}`;
 }
 
@@ -70,6 +119,12 @@ export function StudentDashboard({
   onSignOut,
 }: StudentDashboardProps) {
   const [section, setSection] = useState<StudentSection>(() => sectionFromPath(window.location.pathname));
+  const [socialSubpage, setSocialSubpage] = useState<SocialFeedSubpage>(() =>
+    socialSubpageFromPath(window.location.pathname),
+  );
+  const [socialFeedExpanded, setSocialFeedExpanded] = useState<boolean>(
+    () => sectionFromPath(window.location.pathname) === 'feed',
+  );
   const [selectedExpType, setSelectedExpType] = useState<string>('CLASSMATE_MYSTERY');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
@@ -141,7 +196,12 @@ export function StudentDashboard({
 
   useEffect(() => {
     const onPopState = () => {
-      setSection(sectionFromPath(window.location.pathname));
+      const nextSection = sectionFromPath(window.location.pathname);
+      setSection(nextSection);
+      if (nextSection === 'feed') {
+        setSocialSubpage(socialSubpageFromPath(window.location.pathname));
+        setSocialFeedExpanded(true);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -149,7 +209,22 @@ export function StudentDashboard({
 
   function selectSection(next: StudentSection) {
     setSection(next);
-    const targetPath = pathFromSection(next);
+    if (next === 'feed') {
+      setSocialFeedExpanded(true);
+    }
+    const targetPath = pathFromSection(next, next === 'feed' ? socialSubpage : undefined);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function selectSocialSubpage(nextSub: SocialFeedSubpage) {
+    setSection('feed');
+    setSocialSubpage(nextSub);
+    setSocialFeedExpanded(true);
+    const targetPath = pathFromSection('feed', nextSub);
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -186,24 +261,67 @@ export function StudentDashboard({
           </div>
 
           <nav className="sp-nav">
-            {STUDENT_NAV.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={`sp-nav-item ${section === item.key ? 'active' : ''}`}
-                onClick={() => selectSection(item.key)}
-              >
-                <span className="sp-nav-item-left">
-                  <span className="sp-nav-icon">
-                    <NavIcon name={item.key} size={17} />
+            {STUDENT_NAV.map((item) => {
+              if (item.key === 'feed') {
+                return (
+                  <div key={item.key} className="sp-nav-group">
+                    <button
+                      type="button"
+                      className={`sp-nav-item ${section === 'feed' ? 'active' : ''}`}
+                      aria-expanded={socialFeedExpanded}
+                      onClick={() => setSocialFeedExpanded((prev) => !prev)}
+                    >
+                      <span className="sp-nav-item-left">
+                        <span className="sp-nav-icon">
+                          <NavIcon name={item.key} size={17} />
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span className={`sp-nav-chevron ${socialFeedExpanded ? 'expanded' : ''}`}>
+                        <ChevronDown size={15} />
+                      </span>
+                    </button>
+                    <div className={`sp-nav-submenu-wrap ${socialFeedExpanded ? 'expanded' : ''}`}>
+                      <div className="sp-nav-submenu">
+                        {SOCIAL_FEED_SUBMENU.map((sub) => {
+                          const SubIcon = sub.icon;
+                          const isSubActive = section === 'feed' && socialSubpage === sub.key;
+                          return (
+                            <button
+                              key={sub.key}
+                              type="button"
+                              className={`sp-nav-subitem ${isSubActive ? 'active' : ''}`}
+                              onClick={() => selectSocialSubpage(sub.key)}
+                            >
+                              <SubIcon size={15} />
+                              <span>{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`sp-nav-item ${section === item.key ? 'active' : ''}`}
+                  onClick={() => selectSection(item.key)}
+                >
+                  <span className="sp-nav-item-left">
+                    <span className="sp-nav-icon">
+                      <NavIcon name={item.key} size={17} />
+                    </span>
+                    <span>{item.label}</span>
                   </span>
-                  <span>{item.label}</span>
-                </span>
-                {item.key === 'messages' && unreadMessageCount > 0 && (
-                  <span className="sp-nav-badge">{unreadMessageCount}</span>
-                )}
-              </button>
-            ))}
+                  {item.key === 'messages' && unreadMessageCount > 0 && (
+                    <span className="sp-nav-badge">{unreadMessageCount}</span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           <div className="sp-sidebar-orbs" aria-hidden="true">
@@ -300,9 +418,26 @@ export function StudentDashboard({
             />
           )}
           {section === 'profile' && <ProfilePassportView accessToken={accessToken} mode="profile" onNotify={notify} />}
-          {section === 'feed' && <SocialFeedView accessToken={accessToken} onNotify={notify} />}
+          {section === 'feed' && (
+            <SocialFeedView
+              accessToken={accessToken}
+              onNotify={notify}
+              activeSubpage={socialSubpage}
+              onNavigateSubpage={selectSocialSubpage}
+              onOpenMessages={() => selectSection('messages')}
+            />
+          )}
           {section === 'explore' && <ExploreView accessToken={accessToken} onNotify={notify} />}
-          {section === 'messages' && <MessagesView accessToken={accessToken} onNotify={notify} />}
+          {section === 'messages' && (
+            <MessagesView
+              accessToken={accessToken}
+              onNotify={notify}
+              onOpenFeed={() => {
+                selectSection('feed');
+                selectSocialSubpage('feed');
+              }}
+            />
+          )}
           {section === 'communities' && <CommunitiesView accessToken={accessToken} onNotify={notify} />}
           {section === 'competitions' && <StudentCompetitionsView accessToken={accessToken} onNotify={notify} />}
           {section === 'passport' && <ProfilePassportView accessToken={accessToken} mode="passport" onNotify={notify} />}
