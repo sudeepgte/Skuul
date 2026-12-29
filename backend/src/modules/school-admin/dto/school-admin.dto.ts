@@ -270,17 +270,31 @@ export class RecordClubAttendanceDto {
   entries!: AttendanceEntryDto[];
 }
 
+export class CreateEventCategoryDto {
+  @IsString() @MinLength(2) @MaxLength(80) name!: string;
+}
+
 export class CreateEventDto {
   @IsString() @MinLength(2) @MaxLength(200) name!: string;
   @IsString() @MinLength(2) @MaxLength(80) category!: string;
   @IsOptional() @IsString() @MaxLength(3000) description?: string;
+  @IsOptional() @IsUUID() bannerFileId?: string | null;
+  @IsOptional() @IsUUID() attachmentFileId?: string | null;
   @IsString() startDate!: string;
   @IsString() endDate!: string;
   @IsOptional() @IsString() @MaxLength(20) startTime?: string;
   @IsOptional() @IsString() @MaxLength(20) endTime?: string;
   @IsOptional() @IsString() @MaxLength(200) venue?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine1?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine2?: string;
+  @IsOptional() @IsString() @MaxLength(100) city?: string;
+  @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @IsOptional() @IsString() @MaxLength(20) pinCode?: string;
+  @IsOptional() @IsString() @MaxLength(100) country?: string;
   @IsOptional() @IsString() @MaxLength(20) venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+  @IsOptional() @IsString() @MaxLength(80) meetingPlatform?: string;
   @IsOptional() @IsString() @MaxLength(500) onlineLink?: string;
+  @IsOptional() @IsString() @MaxLength(3000) joiningInstructions?: string;
   @IsOptional() @IsString() @MaxLength(200) eligibleParticipants?: string;
   @IsOptional() @IsString() @MaxLength(200) gradeEligibility?: string;
   @IsOptional() @IsBoolean() registrationRequired?: boolean;
@@ -290,14 +304,65 @@ export class CreateEventDto {
   @IsOptional() @IsString() registrationDeadline?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxParticipants?: number;
   @IsOptional() @IsEnum(EventVisibility) visibility?: EventVisibility;
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) invitedSchoolIds?: string[];
   @IsOptional() @IsString() @MaxLength(150) contactPerson?: string;
+  @IsOptional() @IsString() @MaxLength(120) contactDesignation?: string;
+  @IsOptional() @IsString() @MaxLength(180) contactEmail?: string;
+  @IsOptional() @IsString() @MaxLength(40) contactPhone?: string;
   @IsOptional() @IsEnum(EventStatus) status?: EventStatus;
+}
+
+export class SaveEventDraftDto {
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsString() @MaxLength(80) category?: string;
+  @IsOptional() @IsString() @MaxLength(3000) description?: string;
+  @IsOptional() @IsUUID() bannerFileId?: string | null;
+  @IsOptional() @IsUUID() attachmentFileId?: string | null;
+  @IsOptional() @IsString() startDate?: string;
+  @IsOptional() @IsString() endDate?: string;
+  @IsOptional() @IsString() @MaxLength(20) startTime?: string;
+  @IsOptional() @IsString() @MaxLength(20) endTime?: string;
+  @IsOptional() @IsString() @MaxLength(200) venue?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine1?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine2?: string;
+  @IsOptional() @IsString() @MaxLength(100) city?: string;
+  @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @IsOptional() @IsString() @MaxLength(20) pinCode?: string;
+  @IsOptional() @IsString() @MaxLength(100) country?: string;
+  @IsOptional() @IsString() @MaxLength(20) venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+  @IsOptional() @IsString() @MaxLength(80) meetingPlatform?: string;
+  @IsOptional() @IsString() @MaxLength(500) onlineLink?: string;
+  @IsOptional() @IsString() @MaxLength(3000) joiningInstructions?: string;
+  @IsOptional() @IsString() @MaxLength(200) eligibleParticipants?: string;
+  @IsOptional() @IsString() @MaxLength(200) gradeEligibility?: string;
+  @IsOptional() @IsBoolean() registrationRequired?: boolean;
+  @IsOptional() @IsString() @MaxLength(20) approvalMode?: 'AUTOMATIC' | 'MANUAL';
+  @IsOptional() @IsBoolean() allowWaitlist?: boolean;
+  @IsOptional() @IsString() @MaxLength(3000) instructions?: string;
+  @IsOptional() @IsString() registrationDeadline?: string | null;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxParticipants?: number | null;
+  @IsOptional() @IsEnum(EventVisibility) visibility?: EventVisibility;
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) invitedSchoolIds?: string[];
+  @IsOptional() @IsString() @MaxLength(150) contactPerson?: string;
+  @IsOptional() @IsString() @MaxLength(120) contactDesignation?: string;
+  @IsOptional() @IsString() @MaxLength(180) contactEmail?: string;
+  @IsOptional() @IsString() @MaxLength(40) contactPhone?: string;
 }
 
 export class UpdateEventDto {
   @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsUUID() bannerFileId?: string | null;
+  @IsOptional() @IsUUID() attachmentFileId?: string | null;
   @IsOptional() @IsString() @MaxLength(20) venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
+  @IsOptional() @IsString() @MaxLength(80) meetingPlatform?: string;
   @IsOptional() @IsString() @MaxLength(500) onlineLink?: string;
+  @IsOptional() @IsString() @MaxLength(3000) joiningInstructions?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine1?: string;
+  @IsOptional() @IsString() @MaxLength(250) addressLine2?: string;
+  @IsOptional() @IsString() @MaxLength(100) city?: string;
+  @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @IsOptional() @IsString() @MaxLength(20) pinCode?: string;
+  @IsOptional() @IsString() @MaxLength(100) country?: string;
   @IsOptional() @IsString() @MaxLength(200) gradeEligibility?: string;
   @IsOptional() @IsBoolean() registrationRequired?: boolean;
   @IsOptional() @IsString() @MaxLength(20) approvalMode?: 'AUTOMATIC' | 'MANUAL';
@@ -314,7 +379,11 @@ export class UpdateEventDto {
   @IsOptional() @IsString() registrationDeadline?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) maxParticipants?: number | null;
   @IsOptional() @IsEnum(EventVisibility) visibility?: EventVisibility;
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) invitedSchoolIds?: string[];
   @IsOptional() @IsString() @MaxLength(150) contactPerson?: string;
+  @IsOptional() @IsString() @MaxLength(120) contactDesignation?: string;
+  @IsOptional() @IsString() @MaxLength(180) contactEmail?: string;
+  @IsOptional() @IsString() @MaxLength(40) contactPhone?: string;
   @IsOptional() @IsEnum(EventStatus) status?: EventStatus;
 }
 

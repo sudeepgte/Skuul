@@ -430,31 +430,75 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [categories, setCategories] = useState<{ id: string; name: string; isDefault: boolean; isActive: boolean }[]>([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const load = useCallback(async (page = 1) => {
     try {
       setLoading(true); setError(null);
-      const res = await apiRequest<{ items: typeof items; pagination: PaginationMeta }>(`/super-admin/events?page=${page}`, accessToken);
+      const [res, polRes, catRes] = await Promise.all([
+        apiRequest<{ items: typeof items; pagination: PaginationMeta }>(`/super-admin/events?page=${page}`, accessToken),
+        apiRequest<{ requireApproval: boolean }>('/super-admin/events/policy', accessToken).catch(() => ({ requireApproval: false })),
+        apiRequest<{ categories: typeof categories }>('/super-admin/events/categories', accessToken).catch(() => ({ categories: [] })),
+      ]);
       setItems(res.items); setMeta(res.pagination);
+      setRequireApproval(polRes.requireApproval);
+      setCategories(catRes.categories);
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to load events'); }
     finally { setLoading(false); }
   }, [accessToken]);
 
   useEffect(() => { void load(1); }, [load]);
 
-  async function setStatus(id: string, status: string) {
+  async function setStatus(id: string, status: string, reason?: string) {
     try {
-      await apiRequest(`/super-admin/events/${id}/status`, accessToken, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiRequest(`/super-admin/events/${id}/status`, accessToken, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       onNotify(`Event status updated to ${status}`, 'success');
+      setRejectTarget(null);
+      setRejectReason('');
       await load(meta.page);
     } catch (err) { onNotify(err instanceof Error ? err.message : 'Update failed', 'error'); }
+  }
+
+  async function togglePolicy(next: boolean) {
+    try {
+      await apiRequest('/super-admin/events/policy', accessToken, { method: 'PATCH', body: JSON.stringify({ requireApproval: next }) });
+      setRequireApproval(next);
+      onNotify(`Event approval policy ${next ? 'enabled' : 'disabled'}`, 'success');
+    } catch (err) { onNotify(err instanceof Error ? err.message : 'Policy update failed', 'error'); }
+  }
+
+  async function addGlobalCategory() {
+    if (!newCategory.trim()) return;
+    try {
+      await apiRequest('/super-admin/events/categories', accessToken, { method: 'POST', body: JSON.stringify({ name: newCategory.trim() }) });
+      setNewCategory('');
+      onNotify('Global category created', 'success');
+      await load(meta.page);
+    } catch (err) { onNotify(err instanceof Error ? err.message : 'Failed to create category', 'error'); }
   }
 
   if (error) return <ErrorPanel message={error} onRetry={() => void load(1)} />;
 
   return (
     <div className="sap-panel">
-      <div className="sap-panel-head"><div><h2 className="sap-panel-title">Event Management</h2><div className="sap-panel-sub">School and inter-school events across the platform</div></div></div>
+      <div className="sap-panel-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div><h2 className="sap-panel-title">Event Management</h2><div className="sap-panel-sub">School and inter-school events, approval policy, and global categories</div></div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
+          <input type="checkbox" checked={requireApproval} onChange={(e) => void togglePolicy(e.target.checked)} />
+          <span>Require Super Admin approval before publishing</span>
+        </label>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+        <input className="sap-input" style={{ maxWidth: 240 }} placeholder="Add global event category..." value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+        <button type="button" className="sap-btn sap-btn-secondary" onClick={() => void addGlobalCategory()}>Add Global Category</button>
+        <span style={{ fontSize: '0.78rem', opacity: 0.7 }}>{categories.filter((c) => c.isActive).length} active global categories</span>
+      </div>
+
       {loading ? <LoadingPanel /> : items.length === 0 ? <EmptyPanel title="No events found" description="Events published by schools appear here." /> : (
         <>
           <div className="sap-table-wrap">
@@ -466,9 +510,15 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
                     <td style={{ fontWeight: 700 }}>{ev.name}</td><td>{ev.school.name}</td><td>{ev.category}</td>
                     <td>{ev.visibility.replace(/_/g, ' ')}</td><td>{fmtDate(ev.startDate)}</td><td>{ev._count.registrations}</td>
                     <td><Pill label={ev.status} /></td>
-                    <td>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {ev.status === 'PENDING_APPROVAL' && (
+                        <>
+                          <button type="button" className="sap-btn sap-btn-primary" style={{ padding: '4px 10px', fontSize: '0.72rem' }} onClick={() => void setStatus(ev.id, 'PUBLISHED')}>Approve</button>
+                          <button type="button" className="sap-btn sap-btn-secondary" style={{ padding: '4px 10px', fontSize: '0.72rem' }} onClick={() => setRejectTarget({ id: ev.id, name: ev.name })}>Reject</button>
+                        </>
+                      )}
                       <select className="sap-select" style={{ height: 30, fontSize: '0.72rem' }} value={ev.status} onChange={(e) => void setStatus(ev.id, e.target.value)}>
-                        <option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
+                        <option value="DRAFT">Draft</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="PUBLISHED">Published</option><option value="REJECTED">Rejected</option><option value="ONGOING">Ongoing</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
                       </select>
                     </td>
                   </tr>
@@ -478,6 +528,17 @@ export function EventsMgmtView({ accessToken, onNotify }: { accessToken: string;
           </div>
           <Pager meta={meta} onPage={(p) => void load(p)} />
         </>
+      )}
+
+      {rejectTarget && (
+        <div style={{ marginTop: 14, padding: 14, borderRadius: 10, border: '1px solid rgba(248,113,113,0.4)', background: 'rgba(248,113,113,0.08)' }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Reject Event: {rejectTarget.name}</div>
+          <input className="sap-input" placeholder="Reason / remarks for School Admin..." value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="sap-btn sap-btn-primary" onClick={() => void setStatus(rejectTarget.id, 'REJECTED', rejectReason)}>Confirm Reject</button>
+            <button type="button" className="sap-btn sap-btn-secondary" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>Cancel</button>
+          </div>
+        </div>
       )}
     </div>
   );

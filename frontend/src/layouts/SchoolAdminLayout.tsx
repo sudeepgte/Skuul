@@ -4,10 +4,10 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
-  useEffect,
   useState,
 } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { useRealtimeNotifications } from '../hooks/useRealtimeNotifications';
 import sidebarOrbsImg from '../assets/student/sidebar-orbs.jpg';
 import { MenuIcon } from '../landing/icons';
 import { LandingLogoMark } from '../landing/LandingIcons';
@@ -130,8 +130,6 @@ export function SchoolAdminLayout({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
 
   const notify = useCallback((msg: string, tone: 'success' | 'error') => {
     setToast({ msg, tone });
@@ -148,28 +146,38 @@ export function SchoolAdminLayout({
     [navigate],
   );
 
-  const loadNotifications = useCallback(async () => {
-    if (!isApproved) return;
-    try {
-      const res = await apiRequest<{ items: NotificationItem[]; unreadCount: number }>(
-        '/notifications?limit=25',
-        accessToken,
-      );
+  const filterCleared = useCallback(
+    (items: NotificationItem[]) => {
       const clearedKey = `sa_notif_cleared_at_${school?.id ?? adminEmail}`;
       const clearedAt = Number(localStorage.getItem(clearedKey) || 0);
-      const visible = clearedAt
-        ? res.items.filter((n) => new Date(n.createdAt).getTime() > clearedAt)
-        : res.items;
-      setNotifications(visible);
-      setUnreadCount(visible.filter((n) => !n.isRead).length);
-    } catch {
-      // ignore transient error
-    }
-  }, [accessToken, isApproved, school?.id, adminEmail]);
+      return clearedAt
+        ? items.filter((n) => new Date(n.createdAt).getTime() > clearedAt)
+        : items;
+    },
+    [school?.id, adminEmail],
+  );
+
+  const {
+    notifications,
+    unreadCount,
+    reload: loadNotifications,
+    markRead: markNotificationReadApi,
+    markAllRead: markAllReadApi,
+    setNotifications,
+    setUnreadCount,
+  } = useRealtimeNotifications({
+    accessToken,
+    enabled: isApproved,
+    limit: 25,
+    filterItems: filterCleared,
+    onIncoming: (item) => {
+      notify(item.title, 'success');
+    },
+  });
 
   async function clearAllNotifications() {
     try {
-      await apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' });
+      await markAllReadApi();
     } catch {
       // ignore
     }
@@ -180,18 +188,15 @@ export function SchoolAdminLayout({
     notify('All notifications cleared', 'success');
   }
 
-  useEffect(() => {
-    void loadNotifications();
-  }, [loadNotifications]);
-
   async function markNotificationRead(item: NotificationItem) {
     try {
       if (!item.isRead) {
-        await apiRequest(`/notifications/${item.id}/read`, accessToken, { method: 'PATCH' });
-        await loadNotifications();
+        await markNotificationReadApi(item.id);
       }
       const t = item.type.toUpperCase();
-      if (t.includes('TEACHER')) navigateToSection('teachers');
+      if (item.actionUrl?.startsWith('/school-admin/')) {
+        navigate(item.actionUrl);
+      } else if (t.includes('TEACHER')) navigateToSection('teachers');
       else if (t.includes('STUDENT')) navigateToSection('students');
       else if (t.includes('ACHIEVEMENT')) navigateToSection('achievements');
       else if (t.includes('EVENT')) navigateToSection('events');

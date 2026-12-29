@@ -10,6 +10,7 @@ export type TeacherSection =
   | 'assignments'
   | 'quizzes'
   | 'clubs'
+  | 'events'
   | 'competitions'
   | 'progress'
   | 'achievements'

@@ -64,6 +64,7 @@ enum FileCategory {
   CLUB_LOGO
   CLUB_ACTIVITY_ATTACHMENT
   EVENT_BANNER
+  EVENT_ATTACHMENT
   ANNOUNCEMENT_ATTACHMENT
   ACHIEVEMENT_EVIDENCE
   COMPETITION_CERTIFICATE
@@ -185,6 +186,7 @@ enum EventStatus {
   DRAFT
   PENDING_APPROVAL
   PUBLISHED
+  REJECTED
   ONGOING
   CANCELLED
   COMPLETED
@@ -1022,6 +1024,22 @@ model ClubAttendance {
 // Events Management & Inter-School Invitations
 // ---------------------------------------------------------------------------
 
+model EventCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(80)
+  slug        String   @db.VarChar(100)
+  schoolId    String?  @map("school_id") @db.Uuid
+  createdById String?  @map("created_by_id") @db.Uuid
+  isDefault   Boolean  @default(false) @map("is_default")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([schoolId, isActive])
+  @@index([slug])
+  @@map("event_categories")
+}
+
 model SchoolEvent {
   id                   String          @id @default(uuid()) @db.Uuid
   schoolId             String          @map("school_id") @db.Uuid
@@ -1030,13 +1048,22 @@ model SchoolEvent {
   category             String          @db.VarChar(80)
   description          String?         @db.Text
   bannerFileId         String?         @map("banner_file_id") @db.Uuid
+  attachmentFileId     String?         @map("attachment_file_id") @db.Uuid
   startDate            DateTime        @map("start_date") @db.Date
   endDate              DateTime        @map("end_date") @db.Date
   startTime            String?         @map("start_time") @db.VarChar(20)
   endTime              String?         @map("end_time") @db.VarChar(20)
   venue                String?             @db.VarChar(200)
+  addressLine1         String?             @map("address_line1") @db.VarChar(250)
+  addressLine2         String?             @map("address_line2") @db.VarChar(250)
+  city                 String?             @db.VarChar(100)
+  state                String?             @db.VarChar(100)
+  pinCode              String?             @map("pin_code") @db.VarChar(20)
+  country              String?             @db.VarChar(100)
   venueType            EventVenueType      @default(PHYSICAL) @map("venue_type")
+  meetingPlatform      String?             @map("meeting_platform") @db.VarChar(80)
   onlineLink           String?             @map("online_link") @db.VarChar(500)
+  joiningInstructions  String?             @map("joining_instructions") @db.Text
   eligibleParticipants String?             @map("eligible_participants") @db.VarChar(200)
   gradeEligibility     String?             @map("grade_eligibility") @db.VarChar(200)
   registrationRequired Boolean             @default(true) @map("registration_required")
@@ -1048,8 +1075,15 @@ model SchoolEvent {
   instructions         String?             @db.Text
   visibility           EventVisibility     @default(SCHOOL_ONLY)
   contactPerson        String?             @map("contact_person") @db.VarChar(150)
+  contactDesignation   String?             @map("contact_designation") @db.VarChar(120)
+  contactEmail         String?             @map("contact_email") @db.VarChar(180)
+  contactPhone         String?             @map("contact_phone") @db.VarChar(40)
   status               EventStatus         @default(DRAFT)
   approvalStatus       EventApprovalStatus @default(NOT_REQUIRED) @map("approval_status")
+  approvalRemarks      String?             @map("approval_remarks") @db.Text
+  reviewedById         String?             @map("reviewed_by_id") @db.Uuid
+  reviewedAt           DateTime?           @map("reviewed_at") @db.Timestamptz(6)
+  lastAutosavedAt      DateTime?           @map("last_autosaved_at") @db.Timestamptz(6)
   suspended            Boolean             @default(false)
   createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)

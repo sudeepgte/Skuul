@@ -15,6 +15,8 @@ const WORKSPACE_TAB_SEGMENT: Record<WorkspaceTab, string> = {
   ANNOUNCEMENTS: 'announcements',
   ATTENDANCE: 'activities',
   STATUS: 'status',
+  ACHIEVEMENTS: 'achievements',
+  CERTIFICATES: 'certificates',
   REPORTS: 'achievements',
   SETTINGS: 'edit',
 };

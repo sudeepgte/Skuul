@@ -44,6 +44,7 @@ interface CommunityDetail {
   meetingDetails?: string | null;
   membershipType: string;
   membershipStatus: string | null;
+  performanceStatus?: string | null;
   activities: {
     id: string;
     title: string;
@@ -58,10 +59,11 @@ interface CommunityDetail {
   members: { id: string; fullName: string; classLabel: string | null }[];
   announcements: { id: string; title: string; description: string; priority: string; publishedAt: string }[];
   achievements: { id: string; title: string; achievementDate: string; studentName: string }[];
+  certificates?: { id: string; title: string; achievementDate: string; studentName: string; evidenceFileId?: string | null }[];
   myStats: { totalActivities: number; attendedCount: number; achievementsCount: number };
 }
 
-type DetailTab = 'overview' | 'activities' | 'announcements' | 'discussions' | 'members' | 'achievements';
+type DetailTab = 'overview' | 'activities' | 'announcements' | 'discussions' | 'members' | 'achievements' | 'performance' | 'certificates';
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -98,6 +100,7 @@ export function CommunitiesView({
   const [memberSearch, setMemberSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<{ id: string; name: string; pending: boolean } | null>(null);
+  const [previewCert, setPreviewCert] = useState<{ fileId: string; title: string } | null>(null);
 
   const loadList = useCallback(async () => {
     try {
@@ -132,6 +135,18 @@ export function CommunitiesView({
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void loadList();
+      if (activeClubId) {
+        void apiRequest<CommunityDetail>(`/student-portal/communities/${activeClubId}`, accessToken)
+          .then((res) => setDetail(res))
+          .catch(() => {});
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [loadList, activeClubId, accessToken]);
 
   useEffect(() => {
     if (activeClubId) {
@@ -328,6 +343,8 @@ export function CommunitiesView({
                   ['discussions', 'Discussions'],
                   ['members', `Members (${detail.members.length})`],
                   ['achievements', `Achievements (${detail.achievements.length})`],
+                  ['performance', 'Performance Status'],
+                  ['certificates', `Certificates (${detail.certificates?.length ?? 0})`],
                 ] as [DetailTab, string][]
               ).map(([k, lbl]) => (
                 <button
@@ -519,6 +536,74 @@ export function CommunitiesView({
                   ))
                 )}
               </div>
+            )}
+
+            {detailTab === 'performance' && (
+              <div className="cm-panel">
+                <strong style={{ fontSize: '1rem' }}>Performance Status (Updated by Teacher)</strong>
+                {!detail.performanceStatus ? (
+                  <div className="cm-empty">No performance status updated by your teacher yet.</div>
+                ) : (
+                  <div className="cm-list-row">
+                    <div>
+                      <div style={{ fontWeight: 700, marginBottom: 4 }}>Teacher Feedback</div>
+                      <div style={{ fontSize: '0.9rem', color: '#F5F8F7', lineHeight: 1.5 }}>
+                        {detail.performanceStatus}
+                      </div>
+                    </div>
+                    <StatusBadge status="UPDATED" />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {detailTab === 'certificates' && (
+              <div className="cm-panel">
+                <strong style={{ fontSize: '1rem' }}>Club Certificates</strong>
+                {(detail.certificates?.length ?? 0) === 0 ? (
+                  <div className="cm-empty">No certificates issued yet for this club.</div>
+                ) : (
+                  (detail.certificates ?? []).map((cert) => (
+                    <div key={cert.id} className="cm-list-row" style={{ gap: 14, alignItems: 'center' }}>
+                      {cert.evidenceFileId && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCert({ fileId: cert.evidenceFileId!, title: cert.title })}
+                          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', flexShrink: 0 }}
+                          title="Click to view certificate"
+                        >
+                          <ClubCoverImage
+                            fileId={cert.evidenceFileId}
+                            accessToken={accessToken}
+                            alt={cert.title}
+                            style={{ width: 88, height: 60, objectFit: 'cover', borderRadius: 8, border: '1px solid rgba(190,220,220,0.2)', display: 'block' }}
+                          />
+                        </button>
+                      )}
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 700 }}>{cert.title}</div>
+                        <div style={{ fontSize: '0.78rem', color: '#8EA9AC' }}>
+                          {cert.studentName} · {formatDate(cert.achievementDate)}
+                        </div>
+                      </div>
+                      <StatusBadge status="VERIFIED" />
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            {previewCert && (
+              <Modal title={`Certificate — ${previewCert.title}`} onClose={() => setPreviewCert(null)}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
+                  <ClubCoverImage
+                    fileId={previewCert.fileId}
+                    accessToken={accessToken}
+                    alt={previewCert.title}
+                    style={{ width: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 10, border: '1px solid rgba(190,220,220,0.2)' }}
+                  />
+                  <button type="button" className="cm-btn-ghost" onClick={() => setPreviewCert(null)}>Close</button>
+                </div>
+              </Modal>
             )}
           </>
         )}
