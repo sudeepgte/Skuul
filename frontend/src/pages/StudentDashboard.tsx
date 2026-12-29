@@ -38,7 +38,7 @@ const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = 
   { key: 'messages', label: 'Messages', subtitle: 'Safe school-scoped conversations' },
   { key: 'communities', label: 'Communities', subtitle: 'Clubs, memberships and upcoming sessions' },
   { key: 'competitions', label: 'Competition Arena', subtitle: 'Published competitions, teams and results' },
-  { key: 'passport', label: 'Talent Passport', subtitle: 'Verified skills, projects and achievements' },
+  { key: 'passport', label: 'Skillfolio', subtitle: 'Your Skills. Your Work. Your Story.' },
   { key: 'learning', label: 'Learning Hub', subtitle: 'Materials, assignments, quizzes and feedback' },
   { key: 'events', label: 'Events', subtitle: 'School and inter-school events' },
   { key: 'leaderboard', label: 'Leaderboard', subtitle: 'Auditable school and monthly rankings' },
@@ -48,6 +48,7 @@ const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = 
 
 function sectionFromPath(pathname: string): StudentSection {
   if (pathname === '/student/my-profile') return 'profile';
+  if (pathname === '/student/skillfolio') return 'passport';
   if (pathname.startsWith('/student/events/')) return 'events';
   const match = pathname.match(/^\/student\/([a-z-]+)$/);
   if (match) {
@@ -62,6 +63,7 @@ function sectionFromPath(pathname: string): StudentSection {
 function pathFromSection(section: StudentSection): string {
   if (section === 'home') return '/student';
   if (section === 'profile') return '/student/my-profile';
+  if (section === 'passport') return '/student/skillfolio';
   return `/student/${section}`;
 }
 
@@ -315,7 +317,13 @@ export function StudentDashboard({
             />
           )}
           {section === 'profile' && <ProfilePassportView accessToken={accessToken} mode="profile" onNotify={notify} />}
-          {section === 'feed' && <SocialFeedView accessToken={accessToken} onNotify={notify} />}
+          {section === 'feed' && (
+            <SocialFeedView
+              accessToken={accessToken}
+              onNotify={notify}
+              onNavigateSkillfolio={() => selectSection('passport')}
+            />
+          )}
           {section === 'explore' && <ExploreView accessToken={accessToken} onNotify={notify} />}
           {section === 'messages' && <MessagesView accessToken={accessToken} onNotify={notify} />}
           {section === 'communities' && <CommunitiesView accessToken={accessToken} onNotify={notify} />}
@@ -365,7 +373,18 @@ export function StudentDashboard({
                       void markNotificationReadApi(n.id);
                     }
                     setNotifOpen(false);
-                    if (n.actionUrl?.includes('/student/events') || n.type.toUpperCase().includes('EVENT')) {
+                    if (
+                      n.actionUrl?.includes('/student/skillfolio') ||
+                      n.actionUrl?.includes('/student/passport') ||
+                      ['SKILL', 'PROJECT', 'CERTIFICATE', 'ACHIEVEMENT', 'BADGE', 'DISPUTE', 'RECOMMENDATION'].some(
+                        (k) => n.type.toUpperCase().includes(k),
+                      )
+                    ) {
+                      selectSection('passport');
+                    } else if (
+                      n.actionUrl?.includes('/student/events') ||
+                      n.type.toUpperCase().includes('EVENT')
+                    ) {
                       selectSection('events');
                     } else if (n.type.toUpperCase().includes('COMPETITION')) {
                       selectSection('competitions');

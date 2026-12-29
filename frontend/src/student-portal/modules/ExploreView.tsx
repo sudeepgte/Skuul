@@ -580,7 +580,7 @@ export function ExploreView({
                 {filteredProjects.length === 0 ? (
                   <div className="ex-empty">
                     <strong>No projects shared yet</strong>
-                    Publish a Project Showcase post in Social Feed or Talent Passport.
+                    Publish a Project Showcase post in Social Feed or Skillfolio.
                   </div>
                 ) : (
                   <div className="ex-grid">{filteredProjects.slice(0, 3).map(renderProjectCard)}</div>

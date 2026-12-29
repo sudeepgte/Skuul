@@ -15,6 +15,7 @@ import { HealthModule } from './modules/health/health.module';
 import { LearningHubModule } from './modules/learning-hub/learning-hub.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SchoolAdminModule } from './modules/school-admin/school-admin.module';
+import { SkillfolioModule } from './modules/skillfolio/skillfolio.module';
 import { SchoolContextModule } from './modules/school-context/school-context.module';
 import { SchoolsModule } from './modules/schools/schools.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -57,6 +58,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     TeacherPortalModule,
     SuperAdminModule,
     LearningHubModule,
+    SkillfolioModule,
   ],
   providers: [
     {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../school-admin/api';
-import { formatDate } from '../../school-admin/components/ui';
+import { Modal, formatDate } from '../../school-admin/components/ui';
 import './social-feed.css';
 
 interface FeedComment {
@@ -147,9 +147,11 @@ function relativeTime(iso: string): string {
 export function SocialFeedView({
   accessToken,
   onNotify,
+  onNavigateSkillfolio,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
+  onNavigateSkillfolio?: () => void;
 }) {
   const [scope, setScope] = useState<FeedScope>('FOR_YOU');
   const [search, setSearch] = useState('');
@@ -178,6 +180,61 @@ export function SocialFeedView({
   const [editCommentContent, setEditCommentContent] = useState('');
   const [reportingPostId, setReportingPostId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [skillfolioPost, setSkillfolioPost] = useState<FeedPost | null>(null);
+  const [sfProjects, setSfProjects] = useState<{ id: string; title: string; sourceSocialPostId: string | null }[]>([]);
+  const [sfCategories, setSfCategories] = useState<string[]>(['Technology']);
+  const [sfForm, setSfForm] = useState({ mode: 'CREATE_NEW' as 'CREATE_NEW' | 'LINK_EXISTING', title: '', category: 'Technology', existingProjectId: '' });
+  const [sfSaving, setSfSaving] = useState(false);
+
+  async function openAddToSkillfolio(post: FeedPost) {
+    setSkillfolioPost(post);
+    setSfForm({
+      mode: 'CREATE_NEW',
+      title: post.content.slice(0, 72).trim(),
+      category: sfCategories[0] || 'Technology',
+      existingProjectId: '',
+    });
+    try {
+      const ov = await apiRequest<{
+        projects: { id: string; title: string; sourceSocialPostId: string | null }[];
+        taxonomy: { projectCategories: { name: string }[] };
+      }>('/skillfolio/student/overview', accessToken);
+      setSfProjects(ov.projects);
+      const cats = ov.taxonomy.projectCategories.map((c) => c.name);
+      if (cats.length > 0) setSfCategories(cats);
+      setSfForm((prev) => ({
+        ...prev,
+        category: cats[0] || prev.category,
+        existingProjectId: ov.projects[0]?.id ?? '',
+      }));
+    } catch {
+      // ignore optional preload failure
+    }
+  }
+
+  async function confirmAddToSkillfolio(e: FormEvent) {
+    e.preventDefault();
+    if (!skillfolioPost) return;
+    setSfSaving(true);
+    try {
+      await apiRequest('/skillfolio/student/projects/import-social', accessToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          postId: skillfolioPost.id,
+          mode: sfForm.mode,
+          title: sfForm.mode === 'CREATE_NEW' ? sfForm.title.trim() || undefined : undefined,
+          category: sfForm.category,
+          existingProjectId: sfForm.mode === 'LINK_EXISTING' ? sfForm.existingProjectId : undefined,
+        }),
+      });
+      setSkillfolioPost(null);
+      onNotify('Post saved to your Skillfolio workspace (Draft / Unverified until reviewed)', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to add post to Skillfolio', 'error');
+    } finally {
+      setSfSaving(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -737,6 +794,22 @@ export function SocialFeedView({
                       <button
                         type="button"
                         className="sf-act-btn"
+                        onClick={() => void openAddToSkillfolio(p)}
+                      >
+                        Add to Skillfolio
+                      </button>
+                      {onNavigateSkillfolio && (
+                        <button
+                          type="button"
+                          className="sf-act-btn"
+                          onClick={onNavigateSkillfolio}
+                        >
+                          View Skillfolio
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="sf-act-btn"
                         onClick={() => {
                           setEditingPostId(p.id);
                           setEditPostContent(p.content);
@@ -961,6 +1034,54 @@ export function SocialFeedView({
           )}
         </div>
       </aside>
+
+      {skillfolioPost && (
+        <Modal title="Add Social Post to Skillfolio" onClose={() => setSkillfolioPost(null)}>
+          <form onSubmit={(e) => void confirmAddToSkillfolio(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: '#B2C6C5' }}>
+              Create a structured project draft or link this post to an existing project. Likes and engagement remain on Social Feed and do not verify projects.
+            </p>
+            <div className="sa-field">
+              <label>Action</label>
+              <select className="sa-select" value={sfForm.mode} onChange={(e) => setSfForm((f) => ({ ...f, mode: e.target.value as 'CREATE_NEW' | 'LINK_EXISTING' }))}>
+                <option value="CREATE_NEW">Save as New Skillfolio Project Draft</option>
+                <option value="LINK_EXISTING" disabled={sfProjects.length === 0}>Link to Existing Skillfolio Project</option>
+              </select>
+            </div>
+            {sfForm.mode === 'CREATE_NEW' ? (
+              <>
+                <div className="sa-field">
+                  <label>Project Title *</label>
+                  <input className="sa-input" required value={sfForm.title} onChange={(e) => setSfForm((f) => ({ ...f, title: e.target.value }))} />
+                </div>
+                <div className="sa-field">
+                  <label>Category</label>
+                  <select className="sa-select" value={sfForm.category} onChange={(e) => setSfForm((f) => ({ ...f, category: e.target.value }))}>
+                    {sfCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <div className="sa-field">
+                <label>Existing Project *</label>
+                <select className="sa-select" required value={sfForm.existingProjectId} onChange={(e) => setSfForm((f) => ({ ...f, existingProjectId: e.target.value }))}>
+                  {sfProjects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                </select>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              {onNavigateSkillfolio && (
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => { setSkillfolioPost(null); onNavigateSkillfolio(); }}>
+                  Open Skillfolio
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary sa-btn-sm" disabled={sfSaving}>
+                {sfSaving ? 'Saving...' : 'Add to Skillfolio'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

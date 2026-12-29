@@ -78,6 +78,9 @@ enum FileCategory {
   SOCIAL_VIDEO
   PROJECT_IMAGE
   PROJECT_VIDEO
+  SKILL_EVIDENCE
+  PROJECT_DOCUMENT
+  CERTIFICATE_FILE
 
   @@map("file_category")
 }
@@ -389,9 +392,12 @@ enum AchievementVerificationLevel {
 }
 
 enum AchievementStatus {
+  DRAFT
   PENDING
+  ADDITIONAL_EVIDENCE_REQUIRED
   VERIFIED
   REJECTED
+  WITHDRAWN
 
   @@map("achievement_status")
 }
@@ -565,6 +571,9 @@ model School {
   announcements         SchoolAnnouncement[]
   learningActivities    LearningActivity[]
   achievements          Achievement[]
+  certificates          StudentCertificate[]
+  skillfolioRecommendations StudentRecommendation[]
+  verificationDisputes  VerificationDispute[]
   parentConsents        ParentConsent[]
   settings              SchoolAdminSettings?
   subscriptions         SchoolSubscription[]
@@ -684,6 +693,7 @@ model TeacherProfile {
   submissionReviews           LearningSubmissionReview[]
   quizReviews                 QuizAttemptReview[]
   competitionRecommendations  CompetitionRecommendation[]
+  skillfolioRecommendations   StudentRecommendation[]
   progressObservations        TeacherProgressObservation[]
 
   @@index([schoolId, status])
@@ -752,6 +762,10 @@ model StudentProfile {
   notifyAchievements    Boolean         @default(true) @map("notify_achievements")
   notifyMessages        Boolean         @default(true) @map("notify_messages")
   notifyAnnouncements   Boolean         @default(true) @map("notify_announcements")
+  careerInterests       String[]        @default([]) @map("career_interests")
+  featuredSkillIds      String[]        @default([]) @map("featured_skill_ids")
+  featuredProjectIds    String[]        @default([]) @map("featured_project_ids")
+  portfolioUpdatedAt    DateTime?       @map("portfolio_updated_at") @db.Timestamptz(6)
 
   user                User                             @relation(fields: [userId], references: [id], onDelete: Cascade)
   school              School?                          @relation(fields: [schoolId], references: [id], onDelete: SetNull)
@@ -768,6 +782,10 @@ model StudentProfile {
   interests           StudentInterest[]
   skills              StudentSkill[]
   projects            StudentProject[]
+  certificates        StudentCertificate[]
+  badgeAwards         StudentBadgeAward[]
+  verificationDisputes VerificationDispute[]
+  skillfolioRecommendations StudentRecommendation[]
   portfolioShares     PortfolioShare[]
   learningBookmarks   LearningBookmark[]
   pointTransactions   LeaderboardPointTransaction[]
@@ -1595,15 +1613,21 @@ model Achievement {
   studentId            String                       @map("student_id") @db.Uuid
   title                String                       @db.VarChar(200)
   category             AchievementCategory
+  categoryName         String?                      @map("category_name") @db.VarChar(100)
   relatedEventId       String?                      @map("related_event_id") @db.Uuid
   relatedCompetitionId String?                      @map("related_competition_id") @db.Uuid
+  relatedClubId        String?                      @map("related_club_id") @db.Uuid
+  awardPosition        String?                      @map("award_position") @db.VarChar(120)
   achievementDate      DateTime                     @map("achievement_date") @db.Date
   description          String?                      @db.Text
   evidenceFileId       String?                      @map("evidence_file_id") @db.Uuid
+  evidenceUrl          String?                      @map("evidence_url") @db.VarChar(500)
   issuingOrganization  String?                      @map("issuing_organization") @db.VarChar(200)
   submittedById        String                       @map("submitted_by_id") @db.Uuid
   verificationLevel    AchievementVerificationLevel @default(SCHOOL_LEVEL) @map("verification_level")
   status               AchievementStatus            @default(PENDING)
+  visibility           VisibilityScope              @default(SCHOOL)
+  declarationAccepted  Boolean                      @default(false) @map("declaration_accepted")
   reviewerRemarks      String?                      @map("reviewer_remarks") @db.Text
   verifiedAt           DateTime?                    @map("verified_at") @db.Timestamptz(6)
   createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1736,6 +1760,7 @@ model SchoolAuditLog {
 
 enum VisibilityScope {
   PUBLIC
+  COMMUNITY
   SCHOOL
   PRIVATE
 
@@ -1799,20 +1824,26 @@ model StudentInterest {
 }
 
 model StudentSkill {
-  id               String                  @id @default(uuid()) @db.Uuid
-  studentId        String                  @map("student_id") @db.Uuid
-  name             String                  @db.VarChar(100)
-  category         String                  @default("Other") @db.VarChar(60)
-  proficiencyLevel String                  @default("INTERMEDIATE") @map("proficiency_level") @db.VarChar(30)
-  description      String?                 @db.Text
-  evidenceFileId   String?                 @map("evidence_file_id") @db.Uuid
-  status           SkillVerificationStatus @default(SELF_DECLARED)
-  reviewerRemarks  String?                 @map("reviewer_remarks") @db.Text
-  isVerified       Boolean                 @default(false) @map("is_verified")
-  verifiedById     String?                 @map("verified_by_id") @db.Uuid
-  verifiedAt       DateTime?               @map("verified_at") @db.Timestamptz(6)
-  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                  String                  @id @default(uuid()) @db.Uuid
+  studentId           String                  @map("student_id") @db.Uuid
+  name                String                  @db.VarChar(100)
+  category            String                  @default("Other") @db.VarChar(60)
+  proficiencyLevel    String                  @default("INTERMEDIATE") @map("proficiency_level") @db.VarChar(30)
+  description         String?                 @db.Text
+  experienceDuration  String?                 @map("experience_duration") @db.VarChar(80)
+  relatedSubject      String?                 @map("related_subject") @db.VarChar(100)
+  relatedProjectId    String?                 @map("related_project_id") @db.Uuid
+  evidenceUrl         String?                 @map("evidence_url") @db.VarChar(500)
+  evidenceFileId      String?                 @map("evidence_file_id") @db.Uuid
+  visibility          VisibilityScope         @default(SCHOOL)
+  declarationAccepted Boolean                 @default(false) @map("declaration_accepted")
+  status              SkillVerificationStatus @default(SELF_DECLARED)
+  reviewerRemarks     String?                 @map("reviewer_remarks") @db.Text
+  isVerified          Boolean                 @default(false) @map("is_verified")
+  verifiedById        String?                 @map("verified_by_id") @db.Uuid
+  verifiedAt          DateTime?               @map("verified_at") @db.Timestamptz(6)
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
@@ -1822,27 +1853,61 @@ model StudentSkill {
 }
 
 model StudentProject {
-  id           String          @id @default(uuid()) @db.Uuid
-  schoolId     String          @map("school_id") @db.Uuid
-  studentId    String          @map("student_id") @db.Uuid
-  title        String          @db.VarChar(200)
-  description  String?         @db.Text
-  category     String          @db.VarChar(80)
-  skillsUsed   String[]        @default([]) @map("skills_used")
-  mediaFileIds String[]        @default([]) @map("media_file_ids")
-  externalUrl  String?         @map("external_url") @db.VarChar(500)
-  githubUrl    String?         @map("github_url") @db.VarChar(500)
-  teamMembers  String[]        @default([]) @map("team_members")
-  completedAt  DateTime?       @map("completed_at") @db.Date
-  status       ProjectStatus   @default(PUBLISHED)
-  visibility   VisibilityScope @default(SCHOOL)
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String                    @id @default(uuid()) @db.Uuid
+  schoolId             String                    @map("school_id") @db.Uuid
+  studentId            String                    @map("student_id") @db.Uuid
+  title                String                    @db.VarChar(200)
+  shortDescription     String?                   @map("short_description") @db.VarChar(400)
+  description          String?                   @db.Text
+  category             String                    @db.VarChar(80)
+  thumbnailFileId      String?                   @map("thumbnail_file_id") @db.Uuid
+  projectStage         ProjectStage              @default(COMPLETED) @map("project_stage")
+  verificationStatus   ProjectVerificationStatus @default(PUBLISHED) @map("verification_status")
+  startDate            DateTime?                 @map("start_date") @db.Date
+  completedAt          DateTime?                 @map("completed_at") @db.Date
+  isTeamProject        Boolean                   @default(false) @map("is_team_project")
+  teamMembers          String[]                  @default([]) @map("team_members")
+  roleInProject        String?                   @map("role_in_project") @db.VarChar(120)
+  problemStatement     String?                   @map("problem_statement") @db.Text
+  objective            String?                   @db.Text
+  methodology          String?                   @db.Text
+  outcome              String?                   @db.Text
+  skillsUsed           String[]                  @default([]) @map("skills_used")
+  toolsTechnologies    String[]                  @default([]) @map("tools_technologies")
+  relatedSubjects      String[]                  @default([]) @map("related_subjects")
+  learningOutcomes     String[]                  @default([]) @map("learning_outcomes")
+  mediaFileIds         String[]                  @default([]) @map("media_file_ids")
+  demoFileIds          String[]                  @default([]) @map("demo_file_ids")
+  docFileIds           String[]                  @default([]) @map("doc_file_ids")
+  presentationFileIds  String[]                  @default([]) @map("presentation_file_ids")
+  videoUrl             String?                   @map("video_url") @db.VarChar(500)
+  externalUrl          String?                   @map("external_url") @db.VarChar(500)
+  githubUrl            String?                   @map("github_url") @db.VarChar(500)
+  projectSource        ProjectSourceType         @default(PERSONAL) @map("project_source")
+  relatedActivityName  String?                   @map("related_activity_name") @db.VarChar(200)
+  relatedEventId       String?                   @map("related_event_id") @db.Uuid
+  relatedCompetitionId String?                   @map("related_competition_id") @db.Uuid
+  sourceSocialPostId   String?                   @map("source_social_post_id") @db.Uuid
+  declarationAccepted  Boolean                   @default(false) @map("declaration_accepted")
+  verifiedById         String?                   @map("verified_by_id") @db.Uuid
+  verifiedByRole       String?                   @map("verified_by_role") @db.VarChar(40)
+  verifiedAt           DateTime?                 @map("verified_at") @db.Timestamptz(6)
+  reviewerRemarks      String?                   @map("reviewer_remarks") @db.Text
+  verificationScope    String?                   @map("verification_scope") @db.VarChar(120)
+  evidenceReviewed     Boolean                   @default(false) @map("evidence_reviewed")
+  isFeatured           Boolean                   @default(false) @map("is_featured")
+  lastAutosavedAt      DateTime?                 @map("last_autosaved_at") @db.Timestamptz(6)
+  status               ProjectStatus             @default(PUBLISHED)
+  visibility           VisibilityScope           @default(SCHOOL)
+  createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student StudentProfile         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviews StudentProjectReview[]
 
   @@index([schoolId, visibility])
-  @@index([studentId])
+  @@index([studentId, verificationStatus])
+  @@index([sourceSocialPostId])
   @@map("student_projects")
 }
 
@@ -3148,4 +3213,378 @@ model StudentCareerBookmark {
   @@unique([studentId, careerId])
   @@index([studentId])
   @@map("student_career_bookmarks")
+}
+
+
+// ---------------------------------------------------------------------------
+// Skillfolio Ecosystem (Taxonomy, Projects, Certificates, Badges, Rules, Disputes)
+// ---------------------------------------------------------------------------
+
+enum SkillfolioCategoryKind {
+  SKILL
+  PROJECT
+  CERTIFICATE
+  ACHIEVEMENT
+
+  @@map("skillfolio_category_kind")
+}
+
+enum ProjectStage {
+  IDEA
+  IN_PROGRESS
+  COMPLETED
+  PUBLISHED
+
+  @@map("project_stage")
+}
+
+enum ProjectVerificationStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_REVIEW
+  ADDITIONAL_EVIDENCE_REQUIRED
+  VERIFIED
+  REJECTED
+  PUBLISHED
+  ARCHIVED
+
+  @@map("project_verification_status")
+}
+
+enum ProjectSourceType {
+  PERSONAL
+  CLASSROOM
+  LEARNING_HUB
+  CLUB
+  EVENT
+  COMPETITION
+  SOCIAL_FEED
+  EXTERNAL
+
+  @@map("project_source_type")
+}
+
+enum CertificateStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  ADDITIONAL_EVIDENCE_REQUIRED
+  VERIFIED
+  REJECTED
+  WITHDRAWN
+
+  @@map("certificate_status")
+}
+
+enum VerificationAuthority {
+  TEACHER
+  SCHOOL_ADMIN
+  EXTERNAL_ORGANISER
+  SUPER_ADMIN
+  SELF_ONLY
+
+  @@map("verification_authority")
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  ESCALATED
+  RESOLVED
+  REJECTED
+  SUSPENDED
+
+  @@map("dispute_status")
+}
+
+enum SkillfolioEntityType {
+  SKILL
+  PROJECT
+  CERTIFICATE
+  ACHIEVEMENT
+
+  @@map("skillfolio_entity_type")
+}
+
+enum RecommendationTargetType {
+  COMPETITION
+  EVENT
+  CLUB
+  LEARNING_PATHWAY
+  PROJECT
+
+  @@map("recommendation_target_type")
+}
+
+enum RecommendationStatus {
+  RECOMMENDED
+  ACCEPTED
+  DECLINED
+  COMPLETED
+
+  @@map("recommendation_status")
+}
+
+model SkillfolioCategory {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  kind                 SkillfolioCategoryKind
+  name                 String                 @db.VarChar(100)
+  slug                 String                 @db.VarChar(120)
+  description          String?                @db.Text
+  icon                 String?                @db.VarChar(60)
+  parentCategory       String?                @map("parent_category") @db.VarChar(100)
+  allowedEvidenceTypes String[]               @default([]) @map("allowed_evidence_types")
+  defaultAuthority     VerificationAuthority  @default(TEACHER) @map("default_authority")
+  evidenceRequired     Boolean                @default(false) @map("evidence_required")
+  sortOrder            Int                    @default(0) @map("sort_order")
+  isActive             Boolean                @default(true) @map("is_active")
+  createdById          String?                @map("created_by_id") @db.Uuid
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([kind, slug])
+  @@index([kind, isActive, sortOrder])
+  @@map("skillfolio_categories")
+}
+
+model SkillCatalogItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @unique @db.VarChar(100)
+  categoryName   String   @map("category_name") @db.VarChar(100)
+  parentCategory String?  @map("parent_category") @db.VarChar(100)
+  description    String?  @db.Text
+  sortOrder      Int      @default(0) @map("sort_order")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([categoryName, isActive, sortOrder])
+  @@map("skill_catalog_items")
+}
+
+model StudentProjectReview {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  projectId            String                    @map("project_id") @db.Uuid
+  reviewerId           String                    @map("reviewer_id") @db.Uuid
+  reviewerRole         String                    @map("reviewer_role") @db.VarChar(40)
+  action               ProjectVerificationStatus
+  evidenceQuality      String?                   @map("evidence_quality") @db.VarChar(80)
+  learningOutcomesNote String?                   @map("learning_outcomes_note") @db.Text
+  verificationScope    String?                   @map("verification_scope") @db.VarChar(120)
+  remarks              String?                   @db.Text
+  createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project StudentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("student_project_reviews")
+}
+
+model RecognisedSource {
+  id                     String   @id @default(uuid()) @db.Uuid
+  name                   String   @unique @db.VarChar(160)
+  category               String   @db.VarChar(80)
+  website                String?  @db.VarChar(300)
+  verificationUrlPattern String?  @map("verification_url_pattern") @db.VarChar(400)
+  verificationMethod     String   @default("MANUAL_REVIEW") @map("verification_method") @db.VarChar(60)
+  isRecognised           Boolean  @default(true) @map("is_recognised")
+  isActive               Boolean  @default(true) @map("is_active")
+  createdById            String?  @map("created_by_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([category, isActive])
+  @@map("recognised_sources")
+}
+
+model StudentCertificate {
+  id                   String            @id @default(uuid()) @db.Uuid
+  schoolId             String            @map("school_id") @db.Uuid
+  studentId            String            @map("student_id") @db.Uuid
+  title                String            @db.VarChar(200)
+  category             String            @db.VarChar(80)
+  issuingOrganization  String            @map("issuing_organization") @db.VarChar(200)
+  issuerName           String?           @map("issuer_name") @db.VarChar(150)
+  credentialId         String?           @map("credential_id") @db.VarChar(120)
+  issueDate            DateTime          @map("issue_date") @db.Date
+  expiryDate           DateTime?         @map("expiry_date") @db.Date
+  certificateLevel     String?           @map("certificate_level") @db.VarChar(80)
+  relatedSkillId       String?           @map("related_skill_id") @db.Uuid
+  relatedProjectId     String?           @map("related_project_id") @db.Uuid
+  relatedEventId       String?           @map("related_event_id") @db.Uuid
+  relatedCompetitionId String?           @map("related_competition_id") @db.Uuid
+  competitionResultId  String?           @unique @map("competition_result_id") @db.Uuid
+  certificateFileId    String?           @map("certificate_file_id") @db.Uuid
+  credentialUrl        String?           @map("credential_url") @db.VarChar(500)
+  description          String?           @db.Text
+  visibility           VisibilityScope   @default(SCHOOL)
+  declarationAccepted  Boolean           @default(false) @map("declaration_accepted")
+  status               CertificateStatus @default(PENDING_VERIFICATION)
+  isVerified           Boolean           @default(false) @map("is_verified")
+  verifiedById         String?           @map("verified_by_id") @db.Uuid
+  verifiedByRole       String?           @map("verified_by_role") @db.VarChar(40)
+  verifiedAt           DateTime?         @map("verified_at") @db.Timestamptz(6)
+  reviewerRemarks      String?           @map("reviewer_remarks") @db.Text
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  school  School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student StudentProfile      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reviews CertificateReview[]
+
+  @@index([schoolId, status])
+  @@index([studentId, status])
+  @@map("student_certificates")
+}
+
+model CertificateReview {
+  id            String            @id @default(uuid()) @db.Uuid
+  certificateId String            @map("certificate_id") @db.Uuid
+  reviewerId    String            @map("reviewer_id") @db.Uuid
+  reviewerRole  String            @map("reviewer_role") @db.VarChar(40)
+  action        CertificateStatus
+  remarks       String?           @db.Text
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  certificate StudentCertificate @relation(fields: [certificateId], references: [id], onDelete: Cascade)
+
+  @@index([certificateId, createdAt])
+  @@map("certificate_reviews")
+}
+
+model BadgeDefinition {
+  id                   String   @id @default(uuid()) @db.Uuid
+  code                 String   @unique @db.VarChar(80)
+  name                 String   @db.VarChar(120)
+  description          String   @db.Text
+  icon                 String   @default("award") @db.VarChar(60)
+  category             String   @db.VarChar(80)
+  criteriaSummary      String   @map("criteria_summary") @db.Text
+  ruleType             String   @map("rule_type") @db.VarChar(80)
+  ruleConfig           Json     @default("{}") @map("rule_config")
+  eligibleActivity     String?  @map("eligible_activity") @db.VarChar(120)
+  requiredVerification Boolean  @default(true) @map("required_verification")
+  issuingAuthority     String   @default("Skiilskuul Platform") @map("issuing_authority") @db.VarChar(140)
+  sortOrder            Int      @default(0) @map("sort_order")
+  isActive             Boolean  @default(true) @map("is_active")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  awards StudentBadgeAward[]
+
+  @@index([isActive, sortOrder])
+  @@map("badge_definitions")
+}
+
+model StudentBadgeAward {
+  id                 String   @id @default(uuid()) @db.Uuid
+  badgeId            String   @map("badge_id") @db.Uuid
+  studentId          String   @map("student_id") @db.Uuid
+  schoolId           String   @map("school_id") @db.Uuid
+  relatedEntityType  String?  @map("related_entity_type") @db.VarChar(60)
+  relatedEntityId    String?  @map("related_entity_id") @db.Uuid
+  verificationStatus String   @default("VERIFIED") @map("verification_status") @db.VarChar(40)
+  awardedById        String?  @map("awarded_by_id") @db.Uuid
+  awardedReason      String?  @map("awarded_reason") @db.Text
+  issuedAt           DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+
+  badge   BadgeDefinition @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  student StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([badgeId, studentId])
+  @@index([studentId, issuedAt])
+  @@index([schoolId])
+  @@map("student_badge_awards")
+}
+
+model SkillfolioVerificationRule {
+  id               String                @id @default(uuid()) @db.Uuid
+  recordType       String                @unique @map("record_type") @db.VarChar(80)
+  label            String                @db.VarChar(140)
+  normalAuthority  VerificationAuthority @map("normal_authority")
+  allowTeacher     Boolean               @default(false) @map("allow_teacher")
+  allowSchoolAdmin Boolean               @default(false) @map("allow_school_admin")
+  allowExternal    Boolean               @default(false) @map("allow_external")
+  allowSuperAdmin  Boolean               @default(false) @map("allow_super_admin")
+  requireEvidence  Boolean               @default(true) @map("require_evidence")
+  notes            String?               @db.Text
+  updatedById      String?               @map("updated_by_id") @db.Uuid
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("skillfolio_verification_rules")
+}
+
+model StudentRecommendation {
+  id              String                   @id @default(uuid()) @db.Uuid
+  schoolId        String                   @map("school_id") @db.Uuid
+  teacherId       String                   @map("teacher_id") @db.Uuid
+  studentId       String                   @map("student_id") @db.Uuid
+  targetType      RecommendationTargetType @map("target_type")
+  targetId        String?                  @map("target_id") @db.Uuid
+  opportunityName String                   @map("opportunity_name") @db.VarChar(200)
+  reason          String                   @db.Text
+  relatedSkills   String[]                 @default([]) @map("related_skills")
+  relatedProjectId String?                 @map("related_project_id") @db.Uuid
+  status          RecommendationStatus     @default(RECOMMENDED)
+  studentNote     String?                  @map("student_note") @db.Text
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, teacherId, createdAt])
+  @@index([studentId, status])
+  @@map("student_recommendations")
+}
+
+model VerificationDispute {
+  id               String               @id @default(uuid()) @db.Uuid
+  schoolId         String               @map("school_id") @db.Uuid
+  studentId        String               @map("student_id") @db.Uuid
+  entityType       SkillfolioEntityType @map("entity_type")
+  entityId         String               @map("entity_id") @db.Uuid
+  recordTitle      String               @map("record_title") @db.VarChar(200)
+  originalStatus   String               @map("original_status") @db.VarChar(60)
+  raisedById       String               @map("raised_by_id") @db.Uuid
+  raisedByRole     String               @map("raised_by_role") @db.VarChar(40)
+  reason           String               @db.Text
+  evidenceNote     String?              @map("evidence_note") @db.Text
+  isSuspectedFraud Boolean              @default(false) @map("is_suspected_fraud")
+  status           DisputeStatus        @default(OPEN)
+  resolvedById     String?              @map("resolved_by_id") @db.Uuid
+  resolutionNote   String?              @map("resolution_note") @db.Text
+  resolvedAt       DateTime?            @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([status, isSuspectedFraud, createdAt])
+  @@index([schoolId, studentId])
+  @@map("verification_disputes")
+}
+
+model PortfolioAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  schoolId   String?  @map("school_id") @db.Uuid
+  studentId  String?  @map("student_id") @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  actorEmail String   @map("actor_email") @db.VarChar(255)
+  actorRole  String   @map("actor_role") @db.VarChar(40)
+  action     String   @db.VarChar(120)
+  entityType String   @map("entity_type") @db.VarChar(80)
+  entityId   String   @map("entity_id") @db.VarChar(120)
+  summary    String   @db.VarChar(500)
+  remarks    String?  @db.Text
+  beforeData Json?    @map("before_data")
+  afterData  Json?    @map("after_data")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@index([schoolId, createdAt])
+  @@index([entityType, entityId])
+  @@map("portfolio_audit_logs")
 }

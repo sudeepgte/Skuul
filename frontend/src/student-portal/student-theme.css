@@ -265,8 +265,8 @@
 /* Signature bottom overlapping matte spheres peeking behind profile strip */
 .sp-sidebar-orbs {
   position: relative;
-  height: 118px;
-  margin: -18px -14px -22px;
+  height: 92px;
+  margin: 4px -14px -22px;
   overflow: hidden;
   pointer-events: none;
   flex-shrink: 0;

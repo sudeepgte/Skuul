@@ -29,6 +29,6 @@ import { SuperAdminGuard } from './super-admin.guard';
     SuperAdminOpsService,
     SuperAdminBusinessService,
   ],
-  exports: [SuperAdminAuditService, SuperAdminRbacService],
+  exports: [SuperAdminGuard, SuperAdminAuditService, SuperAdminRbacService],
 })
 export class SuperAdminModule {}

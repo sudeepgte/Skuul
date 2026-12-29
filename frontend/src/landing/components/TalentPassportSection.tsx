@@ -14,7 +14,7 @@ export function TalentPassportSection() {
         <div className="skl-reveal">
           <div className="skl-eyebrow">
             <span className="skl-dot" />
-            <span>Talent Passport</span>
+            <span>Skillfolio</span>
           </div>
           <h2 className="skl-h2">
             Every Talent <span className="skl-accent">Deserves to Be Seen.</span>
@@ -32,7 +32,7 @@ export function TalentPassportSection() {
               fontStyle: 'italic',
             }}
           >
-            Illustrative structure preview — real Talent Passports populate strictly from each
+            Illustrative structure preview — real Skillfolios populate strictly from each
             student&apos;s verified school and platform records.
           </p>
         </div>
@@ -40,7 +40,7 @@ export function TalentPassportSection() {
         <div className="skl-passport-book skl-reveal skl-reveal-delay-1">
           <div className="skl-passport-top">
             <div>
-              <div className="skl-passport-label">Skiilskuul Talent Passport</div>
+              <div className="skl-passport-label">Skiilskuul Skillfolio</div>
               <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
                 Student Portfolio Preview
               </div>
@@ -57,7 +57,7 @@ export function TalentPassportSection() {
             </span>
           </div>
 
-          <div className="skl-passport-tabs" role="tablist" aria-label="Talent Passport sections">
+          <div className="skl-passport-tabs" role="tablist" aria-label="Skillfolio sections">
             {(Object.keys(PASSPORT_SECTIONS) as PassportKey[]).map((key) => (
               <button
                 key={key}

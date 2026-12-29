@@ -370,7 +370,7 @@ export function SuperAdminDashboard({
           {section === 'learning_hub' && <LearningHubMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'competitions' && <CompetitionsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'events' && <EventsMgmtView accessToken={accessToken} onNotify={notify} />}
-          {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} />}
+          {section === 'talent_passport' && <TalentPassportMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'leaderboards' && <LeaderboardsMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'special_experiences' && <SpecialExperiencesMgmtView accessToken={accessToken} onNotify={notify} />}
           {section === 'notifications' && <NotificationsMgmtView accessToken={accessToken} onNotify={notify} />}
@@ -478,6 +478,13 @@ export function SuperAdminDashboard({
                     setNotifOpen(false);
                     if (n.type.toUpperCase().includes('EVENT') || n.actionUrl?.includes('events')) {
                       selectSection('events');
+                    } else if (
+                      n.actionUrl?.includes('talent_passport') ||
+                      ['DISPUTE', 'SKILLFOLIO', 'CERTIFICATE', 'ACHIEVEMENT'].some((k) =>
+                        n.type.toUpperCase().includes(k),
+                      )
+                    ) {
+                      selectSection('talent_passport');
                     }
                   }}
                   style={{

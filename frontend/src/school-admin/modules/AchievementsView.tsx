@@ -106,7 +106,7 @@ export function AchievementsView({
         method: 'PATCH',
         body: JSON.stringify({ status: 'VERIFIED' }),
       });
-      onNotify('Achievement verified and added to Talent Passport', 'success');
+      onNotify('Achievement verified and added to Skillfolio', 'success');
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Verification failed', 'error');

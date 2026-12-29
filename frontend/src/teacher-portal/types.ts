@@ -14,6 +14,7 @@ export type TeacherSection =
   | 'competitions'
   | 'progress'
   | 'achievements'
+  | 'skillfolio'
   | 'reports'
   | 'settings';
 

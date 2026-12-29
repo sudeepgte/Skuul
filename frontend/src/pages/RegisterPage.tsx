@@ -34,7 +34,7 @@ const ROLE_META: Record<
     benefits: [
       'Learn new skills & track assignments',
       'Participate in clubs & competitions',
-      'Build your verified Talent Passport',
+      'Build your verified Skillfolio',
     ],
   },
   TEACHER: {

@@ -9,6 +9,7 @@ export type SchoolAdminSection =
   | 'announcements'
   | 'learning'
   | 'achievements'
+  | 'skillfolio'
   | 'reports'
   | 'consents'
   | 'settings';

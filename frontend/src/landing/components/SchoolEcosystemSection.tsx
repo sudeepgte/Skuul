@@ -28,7 +28,7 @@ const SCHOOL_WORKFLOW_NODES = [
       'Consumes materials & submits work',
       'Joins clubs, events & competitions',
       'Tracks progress & released feedback',
-      'Builds a verified Talent Passport',
+      'Builds a verified Skillfolio',
     ],
   },
 ];

@@ -106,7 +106,14 @@ export function TeacherHeader({
                         }
                         onToggleNotif();
                         if (n.type === 'NEW_MESSAGE') onNavigateSection('messages');
-                        else if (n.type.toUpperCase().includes('EVENT') || n.actionUrl?.includes('/teacher/events')) {
+                        else if (
+                          n.actionUrl?.includes('/teacher/skillfolio') ||
+                          ['SKILL', 'PROJECT', 'CERTIFICATE', 'ACHIEVEMENT', 'RECOMMENDATION'].some((k) =>
+                            n.type.toUpperCase().includes(k),
+                          )
+                        ) {
+                          onNavigateSection('skillfolio');
+                        } else if (n.type.toUpperCase().includes('EVENT') || n.actionUrl?.includes('/teacher/events')) {
                           onNavigateSection('events');
                         } else if (n.type.includes('CLASS')) onNavigateSection('classes');
                         else onNavigateSection('inbox');

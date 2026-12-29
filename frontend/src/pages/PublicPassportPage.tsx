@@ -41,6 +41,7 @@ interface PublicPassportData {
     publishedAt: string;
     competition: { name: string; organiserName: string };
   }[];
+  badges?: { id: string; name: string; category: string; description: string; issuedAt: string }[];
   sharedAt: string;
 }
 
@@ -57,11 +58,11 @@ export function PublicPassportPage({ token, onBackHome }: { token: string; onBac
         const res = await fetch(`${API_BASE}/public/passport/${encodeURIComponent(token)}`);
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          throw new Error(json?.message ?? 'This Talent Passport is private, revoked, or does not exist.');
+          throw new Error(json?.message ?? 'This Skillfolio is private, revoked, or does not exist.');
         }
         if (active) setData(json?.data ?? json);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load Talent Passport');
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load Skillfolio');
       } finally {
         if (active) setLoading(false);
       }
@@ -75,7 +76,7 @@ export function PublicPassportPage({ token, onBackHome }: { token: string; onBac
     return (
       <div className="tp-public-shell">
         <div className="tp-public-container">
-          <div className="tp-card">Loading verified Talent Passport…</div>
+          <div className="tp-card">Loading verified Skillfolio…</div>
         </div>
       </div>
     );
@@ -86,7 +87,7 @@ export function PublicPassportPage({ token, onBackHome }: { token: string; onBac
       <div className="tp-public-shell">
         <div className="tp-public-container">
           <div className="tp-card" style={{ textAlign: 'center', padding: 36 }}>
-            <h2 style={{ margin: '0 0 8px' }}>Talent Passport Unavailable</h2>
+            <h2 style={{ margin: '0 0 8px' }}>Skillfolio Unavailable</h2>
             <p style={{ color: '#b2c6c5', margin: '0 0 18px' }}>{error ?? 'This share link is no longer active.'}</p>
             <button type="button" className="btn btn-primary" onClick={onBackHome}>
               Back to Skiilskuul
@@ -107,7 +108,7 @@ export function PublicPassportPage({ token, onBackHome }: { token: string; onBac
     <div className="tp-public-shell">
       <div className="tp-public-container">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong style={{ color: '#da7b93', letterSpacing: '0.03em' }}>SKIILSKUUL · VERIFIED TALENT PASSPORT</strong>
+          <strong style={{ color: '#da7b93', letterSpacing: '0.03em' }}>SKIILSKUUL · VERIFIED SKILLFOLIO</strong>
           <button type="button" className="btn btn-secondary sa-btn-sm" onClick={onBackHome}>
             Visit Skiilskuul
           </button>
@@ -189,6 +190,35 @@ export function PublicPassportPage({ token, onBackHome }: { token: string; onBac
                     {a.category}{a.issuingOrganization ? ` · ${a.issuingOrganization}` : ''} · {formatDate(a.achievementDate)}
                   </div>
                 </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.certificates.length > 0 && (
+          <div className="tp-card">
+            <h3 className="sa-panel-title" style={{ margin: 0 }}>Verified Certificates</h3>
+            <div className="tp-card-grid">
+              {data.certificates.map((c) => (
+                <div key={c.id} className="tp-card">
+                  <strong>{c.rankOrAward}</strong>
+                  <div style={{ fontSize: '0.78rem', color: '#b2c6c5' }}>
+                    {c.competition.organiserName} · {formatDate(c.publishedAt)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.badges && data.badges.length > 0 && (
+          <div className="tp-card">
+            <h3 className="sa-panel-title" style={{ margin: 0 }}>Earned Badges</h3>
+            <div className="tp-tag-row">
+              {data.badges.map((b) => (
+                <span key={b.id} className="tp-tag">
+                  {b.name} ({b.category})
+                </span>
               ))}
             </div>
           </div>

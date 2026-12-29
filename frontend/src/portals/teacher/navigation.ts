@@ -117,6 +117,13 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     subtitle: 'Review and verify eligible student achievements',
   },
   {
+    key: 'skillfolio',
+    path: 'skillfolio',
+    fullPath: '/teacher/skillfolio',
+    label: 'Skillfolio',
+    subtitle: 'Student portfolios, project reviews, certificates, recommendations & reports',
+  },
+  {
     key: 'reports',
     path: 'reports',
     fullPath: '/teacher/reports',

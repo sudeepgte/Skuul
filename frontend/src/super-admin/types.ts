@@ -69,7 +69,7 @@ export const SUPER_ADMIN_NAV_GROUPS: NavGroup[] = [
     id: 'growth',
     label: 'Growth & Comms',
     items: [
-      { key: 'talent_passport', label: 'Talent Passport', short: 'TP', description: 'Achievements and verification history audit' },
+      { key: 'talent_passport', label: 'Skillfolio', short: 'SF', description: 'Achievements and verification history audit' },
       { key: 'leaderboards', label: 'Leaderboard Mgmt', short: 'LB', description: 'Rankings and auditable point adjustments' },
       { key: 'special_experiences', label: 'Special Experiences', short: 'SE', description: 'Manage the 4 interactive challenge formats' },
       { key: 'notifications', label: 'Notifications', short: 'NT', description: 'Broadcast and manage notification campaigns' },

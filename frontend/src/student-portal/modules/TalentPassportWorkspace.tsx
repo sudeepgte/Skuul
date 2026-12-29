@@ -1,96 +1,39 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../../school-admin/api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../../school-admin/components/ui';
+import { AuthFileThumb } from './skillfolio/AuthFileThumb';
+import { SkillfolioProjectWizard } from './skillfolio/SkillfolioProjectWizard';
+import {
+  AchievementsTab,
+  BadgesTab,
+  CertificatesTab,
+  PortfolioPreviewTab,
+  VerificationHistoryTab,
+  type HistoryEntry,
+} from './skillfolio/SkillfolioSecondaryTabs';
+import {
+  PROFICIENCY_LEVELS,
+  VISIBILITY_OPTIONS,
+  type DisputeRow,
+  type ProjectRow,
+  type SkillRow,
+  type SkillfolioOverviewPayload,
+  type SkillfolioTab,
+} from './skillfolio/skillfolio.types';
+import './skillfolio/skillfolio.css';
 import './talent-passport.css';
 
-const SKILL_CATEGORIES = [
-  'Programming', 'Science', 'Robotics', 'Mathematics', 'Communication',
-  'Leadership', 'Sports', 'Music', 'Art and Design', 'Literature', 'Entrepreneurship', 'Other',
+const TABS: { key: SkillfolioTab; label: string }[] = [
+  { key: 'OVERVIEW', label: 'Overview' },
+  { key: 'SKILLS', label: 'My Skills' },
+  { key: 'PROJECTS', label: 'My Projects' },
+  { key: 'CERTIFICATES', label: 'My Certificates' },
+  { key: 'ACHIEVEMENTS', label: 'My Achievements' },
+  { key: 'BADGES', label: 'My Badges' },
+  { key: 'PORTFOLIO', label: 'Portfolio & Share' },
+  { key: 'HISTORY', label: 'Verification History' },
+  { key: 'SETTINGS', label: 'Settings & Privacy' },
 ];
-const PROFICIENCY_LEVELS = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'];
-const PROJECT_CATEGORIES = [
-  'Science', 'Technology', 'Robotics', 'Coding', 'Art', 'Research', 'Entrepreneurship', 'Social Impact', 'Other',
-];
-
-type Tab = 'OVERVIEW' | 'SKILLS' | 'PROJECTS' | 'ACHIEVEMENTS' | 'CERTIFICATES' | 'MILESTONES' | 'VISIBILITY';
-
-interface SkillRow {
-  id: string;
-  name: string;
-  category: string;
-  proficiencyLevel: string;
-  description: string | null;
-  evidenceFileId: string | null;
-  status: string;
-  reviewerRemarks: string | null;
-  isVerified: boolean;
-  verifiedAt: string | null;
-  verifiedBy: { id: string; fullName: string | null; role: string } | null;
-}
-
-interface ProjectRow {
-  id: string;
-  title: string;
-  category: string;
-  description: string | null;
-  skillsUsed: string[];
-  mediaFileIds: string[];
-  externalUrl: string | null;
-  githubUrl: string | null;
-  teamMembers: string[];
-  completedAt: string | null;
-  status: 'DRAFT' | 'PUBLISHED';
-  visibility: string;
-}
-
-interface AchievementRow {
-  id: string;
-  title: string;
-  category: string;
-  issuingOrganization: string | null;
-  description: string | null;
-  status: string;
-  achievementDate: string;
-  evidenceFileId: string | null;
-  reviewerRemarks: string | null;
-  verifiedAt: string | null;
-  verifications: { id: string; action: string; remarks: string | null; createdAt: string }[];
-}
-
-interface PassportPayload {
-  user: { id: string; email: string; fullName: string | null };
-  school: { id: string; name: string; code: string; city: string | null; board: string | null };
-  profile: {
-    username: string | null;
-    bio: string | null;
-    studentClass: string | null;
-    section: string | null;
-    academicYear: string | null;
-    profileVisibility: string;
-    projectVisibility: string;
-    achievementVisibility: string;
-  };
-  interests: string[];
-  skills: SkillRow[];
-  projects: ProjectRow[];
-  achievements: AchievementRow[];
-  certificates: { id: string; rankOrAward: string; certificateFileId: string; publishedAt: string; competition: { name: string; organiserName: string } }[];
-  milestones: { id: string; kind: string; title: string; subject: string; status: string; score: number | null; date: string }[];
-  share: { id: string; token: string; createdAt: string; isActive: boolean } | null;
-  stats: {
-    completionPercent: number;
-    totalSkills: number;
-    verifiedSkills: number;
-    pendingSkills: number;
-    totalProjects: number;
-    publishedProjects: number;
-    totalAchievements: number;
-    verifiedAchievements: number;
-    pendingAchievements: number;
-    totalCertificates: number;
-    totalMilestones: number;
-  };
-}
 
 export function TalentPassportWorkspace({
   accessToken,
@@ -99,33 +42,80 @@ export function TalentPassportWorkspace({
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
 }) {
-  const [data, setData] = useState<PassportPayload | null>(null);
-  const [tab, setTab] = useState<Tab>('OVERVIEW');
-  const [skillForm, setSkillForm] = useState({ name: '', category: 'Programming', proficiencyLevel: 'INTERMEDIATE', description: '' });
-  const [skillEvidenceId, setSkillEvidenceId] = useState<string | null>(null);
-  const [editingProject, setEditingProject] = useState<ProjectRow | null>(null);
-  const [projectForm, setProjectForm] = useState({
-    title: '', category: 'Robotics', description: '', skillsUsed: '', externalUrl: '', githubUrl: '', teamMembers: '', status: 'PUBLISHED', visibility: 'SCHOOL',
+  const [overview, setOverview] = useState<SkillfolioOverviewPayload | null>(null);
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [disputes, setDisputes] = useState<DisputeRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<SkillfolioTab>('OVERVIEW');
+
+  // Project wizard state & draft recovery via URL param (?projectDraftId=...)
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardProject, setWizardProject] = useState<ProjectRow | null>(null);
+  const [socialImportOpen, setSocialImportOpen] = useState(false);
+  const [importForm, setImportForm] = useState({
+    postId: '',
+    mode: 'CREATE_NEW' as 'CREATE_NEW' | 'LINK_EXISTING',
+    existingProjectId: '',
+    title: '',
+    category: 'Technology',
   });
-  const [projectMediaIds, setProjectMediaIds] = useState<string[]>([]);
-  const [achForm, setAchForm] = useState({ title: '', category: 'ACADEMIC', issuingOrganization: '', achievementDate: '', description: '' });
-  const [achEvidenceId, setAchEvidenceId] = useState<string | null>(null);
-  const [resubmitTarget, setResubmitTarget] = useState<AchievementRow | null>(null);
-  const [resubmitDesc, setResubmitDesc] = useState('');
-  const [resubmitFileId, setResubmitFileId] = useState<string | null>(null);
-  const [vis, setVis] = useState({ profileVisibility: 'SCHOOL', projectVisibility: 'SCHOOL', achievementVisibility: 'SCHOOL' });
+
+  // Profile intro / career interests edit modal
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    bio: '',
+    interestsText: '',
+    careerInterestsText: '',
+  });
+
+  // Skill Add & Edit state
+  const [skillForm, setSkillForm] = useState({
+    name: '',
+    category: '',
+    proficiencyLevel: 'INTERMEDIATE',
+    experienceDuration: '',
+    relatedSubject: '',
+    relatedProjectId: '',
+    evidenceUrl: '',
+    evidenceFileId: '',
+    visibility: 'SCHOOL',
+    description: '',
+    declarationAccepted: false,
+    requestVerification: false,
+  });
+  const [editingSkill, setEditingSkill] = useState<SkillRow | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await apiRequest<PassportPayload>('/student-portal/passport', accessToken);
-      setData(res);
-      setVis({
-        profileVisibility: res.profile.profileVisibility,
-        projectVisibility: res.profile.projectVisibility,
-        achievementVisibility: res.profile.achievementVisibility,
-      });
+      const [ov, hist] = await Promise.all([
+        apiRequest<SkillfolioOverviewPayload>('/skillfolio/student/overview', accessToken),
+        apiRequest<{ entries: HistoryEntry[]; disputes: DisputeRow[] }>(
+          '/skillfolio/student/verification-history',
+          accessToken,
+        ),
+      ]);
+      setOverview(ov);
+      setHistoryEntries(hist.entries);
+      setDisputes(hist.disputes);
+      setSkillForm((prev) => ({
+        ...prev,
+        category: prev.category || ov.taxonomy.skillCategories[0]?.name || 'Programming and Technology',
+      }));
+
+      const draftParam = new URLSearchParams(window.location.search).get('projectDraftId');
+      if (draftParam) {
+        const matched = ov.projects.find((p) => p.id === draftParam);
+        if (matched) {
+          setTab('PROJECTS');
+          setWizardProject(matched);
+          setWizardOpen(true);
+        }
+      }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to load Talent Passport', 'error');
+      onNotify(err instanceof Error ? err.message : 'Failed to load Skillfolio', 'error');
+    } finally {
+      setLoading(false);
     }
   }, [accessToken, onNotify]);
 
@@ -133,52 +123,100 @@ export function TalentPassportWorkspace({
     void load();
   }, [load]);
 
-  async function uploadFile(file: File | undefined, category: string, onDone: (id: string) => void) {
+  async function uploadSkillEvidence(file: File | undefined) {
     if (!file) return;
     try {
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('category', category);
+      fd.append('category', 'SKILL_EVIDENCE');
       const saved = await apiRequest<{ id: string }>('/files/upload', accessToken, { method: 'POST', body: fd });
-      onDone(saved.id);
-      onNotify('File uploaded securely', 'success');
+      setSkillForm((f) => ({ ...f, evidenceFileId: saved.id }));
+      onNotify('Skill evidence uploaded securely', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Upload failed', 'error');
     }
   }
 
-  async function addSkill(e: FormEvent) {
+  function resetSkillForm(defaultCat: string) {
+    setEditingSkill(null);
+    setSkillForm({
+      name: '',
+      category: defaultCat,
+      proficiencyLevel: 'INTERMEDIATE',
+      experienceDuration: '',
+      relatedSubject: '',
+      relatedProjectId: '',
+      evidenceUrl: '',
+      evidenceFileId: '',
+      visibility: overview?.profile.profileVisibility || 'SCHOOL',
+      description: '',
+      declarationAccepted: false,
+      requestVerification: false,
+    });
+  }
+
+  async function saveSkill(e: FormEvent) {
     e.preventDefault();
+    if (!skillForm.declarationAccepted) {
+      onNotify('Please confirm the skill declaration checkbox', 'error');
+      return;
+    }
     try {
-      await apiRequest('/student-portal/profile/skills', accessToken, {
-        method: 'POST',
-        body: JSON.stringify({ ...skillForm, evidenceFileId: skillEvidenceId ?? undefined }),
-      });
-      setSkillForm({ name: '', category: 'Programming', proficiencyLevel: 'INTERMEDIATE', description: '' });
-      setSkillEvidenceId(null);
-      onNotify('Skill added to your Talent Passport', 'success');
+      const payload = {
+        name: skillForm.name.trim(),
+        category: skillForm.category,
+        proficiencyLevel: skillForm.proficiencyLevel,
+        description: skillForm.description.trim() || undefined,
+        experienceDuration: skillForm.experienceDuration.trim() || undefined,
+        relatedSubject: skillForm.relatedSubject.trim() || undefined,
+        relatedProjectId: skillForm.relatedProjectId || undefined,
+        evidenceUrl: skillForm.evidenceUrl.trim() || undefined,
+        evidenceFileId: skillForm.evidenceFileId || undefined,
+        visibility: skillForm.visibility,
+        declarationAccepted: skillForm.declarationAccepted,
+        requestVerification: skillForm.requestVerification,
+      };
+      if (editingSkill) {
+        await apiRequest(`/skillfolio/student/skills/${editingSkill.id}`, accessToken, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        onNotify('Skill updated', 'success');
+      } else {
+        await apiRequest('/skillfolio/student/skills', accessToken, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        onNotify(
+          skillForm.requestVerification
+            ? 'Skill added and sent for reviewer verification'
+            : 'Skill added to your Skillfolio (Self-declared)',
+          'success',
+        );
+      }
+      resetSkillForm(overview?.taxonomy.skillCategories[0]?.name || 'Programming and Technology');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to add skill', 'error');
+      onNotify(err instanceof Error ? err.message : 'Unable to save skill', 'error');
     }
   }
 
-  async function requestSkillVerify(skill: SkillRow) {
+  async function requestSkillVerification(skill: SkillRow) {
     try {
-      await apiRequest(`/student-portal/profile/skills/${skill.id}/request-verification`, accessToken, {
+      await apiRequest(`/skillfolio/student/skills/${skill.id}/request-verification`, accessToken, {
         method: 'POST',
         body: JSON.stringify({ evidenceFileId: skill.evidenceFileId ?? undefined }),
       });
       onNotify(`Verification requested for "${skill.name}"`, 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to request verification', 'error');
+      onNotify(err instanceof Error ? err.message : 'Unable to request verification', 'error');
     }
   }
 
   async function deleteSkill(id: string) {
     try {
-      await apiRequest(`/student-portal/profile/skills/${id}`, accessToken, { method: 'DELETE' });
+      await apiRequest(`/skillfolio/student/skills/${id}`, accessToken, { method: 'DELETE' });
       onNotify('Skill removed', 'success');
       await load();
     } catch (err) {
@@ -186,298 +224,555 @@ export function TalentPassportWorkspace({
     }
   }
 
-  function startEditProject(p: ProjectRow) {
-    setEditingProject(p);
-    setProjectForm({
-      title: p.title,
-      category: p.category,
-      description: p.description ?? '',
-      skillsUsed: p.skillsUsed.join(', '),
-      externalUrl: p.externalUrl ?? '',
-      githubUrl: p.githubUrl ?? '',
-      teamMembers: p.teamMembers.join(', '),
-      status: p.status,
-      visibility: p.visibility,
-    });
-    setProjectMediaIds(p.mediaFileIds ?? []);
-  }
-
-  function resetProjectForm() {
-    setEditingProject(null);
-    setProjectForm({ title: '', category: 'Robotics', description: '', skillsUsed: '', externalUrl: '', githubUrl: '', teamMembers: '', status: 'PUBLISHED', visibility: 'SCHOOL' });
-    setProjectMediaIds([]);
-  }
-
-  async function saveProject(e: FormEvent) {
-    e.preventDefault();
-    const payload = {
-      title: projectForm.title.trim(),
-      category: projectForm.category,
-      description: projectForm.description.trim() || undefined,
-      skillsUsed: projectForm.skillsUsed.split(',').map((s) => s.trim()).filter(Boolean),
-      teamMembers: projectForm.teamMembers.split(',').map((s) => s.trim()).filter(Boolean),
-      externalUrl: projectForm.externalUrl.trim() || undefined,
-      githubUrl: projectForm.githubUrl.trim() || undefined,
-      mediaFileIds: projectMediaIds,
-      status: projectForm.status,
-      visibility: projectForm.visibility,
-    };
-    try {
-      if (editingProject) {
-        await apiRequest(`/student-portal/passport/projects/${editingProject.id}`, accessToken, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
-        onNotify('Project updated', 'success');
-      } else {
-        await apiRequest('/student-portal/passport/projects', accessToken, {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        onNotify('Project saved to Talent Passport', 'success');
-      }
-      resetProjectForm();
-      await load();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save project', 'error');
-    }
-  }
-
   async function deleteProject(id: string) {
     try {
-      await apiRequest(`/student-portal/passport/projects/${id}`, accessToken, { method: 'DELETE' });
-      onNotify('Project deleted', 'success');
+      await apiRequest(`/skillfolio/student/projects/${id}`, accessToken, { method: 'DELETE' });
+      onNotify('Project removed', 'success');
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Delete failed', 'error');
     }
   }
 
-  async function submitAchievement(e: FormEvent) {
+  async function submitProjectReview(projectId: string) {
+    try {
+      await apiRequest(`/skillfolio/student/projects/${projectId}/submit`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({ mode: 'SUBMIT_FOR_REVIEW' }),
+      });
+      onNotify('Project submitted for teacher/school verification', 'success');
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Submit failed', 'error');
+    }
+  }
+
+  async function shareProjectToFeed(projectId: string) {
+    try {
+      await apiRequest(`/skillfolio/student/projects/${projectId}/share-feed`, accessToken, {
+        method: 'POST',
+      });
+      onNotify('Project showcased on Social Feed', 'success');
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Share to feed failed', 'error');
+    }
+  }
+
+  async function handleImportSocialPost(e: FormEvent) {
     e.preventDefault();
     try {
-      await apiRequest('/student-portal/passport/achievements', accessToken, {
+      const saved = await apiRequest<ProjectRow>('/skillfolio/student/projects/import-social', accessToken, {
         method: 'POST',
         body: JSON.stringify({
-          ...achForm,
-          issuingOrganization: achForm.issuingOrganization.trim() || undefined,
-          evidenceFileId: achEvidenceId ?? undefined,
+          postId: importForm.postId,
+          mode: importForm.mode,
+          existingProjectId: importForm.mode === 'LINK_EXISTING' ? importForm.existingProjectId : undefined,
+          title: importForm.mode === 'CREATE_NEW' ? importForm.title.trim() || undefined : undefined,
+          category: importForm.category,
         }),
       });
-      setAchForm({ title: '', category: 'ACADEMIC', issuingOrganization: '', achievementDate: '', description: '' });
-      setAchEvidenceId(null);
-      onNotify('Achievement submitted for verification (Pending)', 'success');
+      setSocialImportOpen(false);
+      onNotify(
+        importForm.mode === 'CREATE_NEW'
+          ? 'Social post imported as structured project draft — complete details to publish'
+          : 'Social post linked to existing project',
+        'success',
+      );
       await load();
+      if (importForm.mode === 'CREATE_NEW') {
+        openProjectWizard(saved);
+      }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Submission failed', 'error');
+      onNotify(err instanceof Error ? err.message : 'Import failed', 'error');
     }
   }
 
-  async function submitResubmission(e: FormEvent) {
+  async function saveProfileSummary(e: FormEvent) {
     e.preventDefault();
-    if (!resubmitTarget) return;
     try {
-      await apiRequest(`/student-portal/passport/achievements/${resubmitTarget.id}/resubmit`, accessToken, {
+      await apiRequest('/skillfolio/student/portfolio/settings', accessToken, {
         method: 'PATCH',
         body: JSON.stringify({
-          description: resubmitDesc.trim() || undefined,
-          evidenceFileId: resubmitFileId ?? undefined,
+          fullName: profileForm.fullName.trim() || undefined,
+          bio: profileForm.bio.trim(),
+          interests: profileForm.interestsText.split(',').map((x) => x.trim()).filter(Boolean),
+          careerInterests: profileForm.careerInterestsText.split(',').map((x) => x.trim()).filter(Boolean),
         }),
       });
-      setResubmitTarget(null);
-      setResubmitDesc('');
-      setResubmitFileId(null);
-      onNotify('Achievement resubmitted for verification', 'success');
+      setEditProfileOpen(false);
+      onNotify('Profile summary & career interests saved', 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Resubmission failed', 'error');
+      onNotify(err instanceof Error ? err.message : 'Save failed', 'error');
     }
   }
 
-  async function saveVisibility(e: FormEvent) {
-    e.preventDefault();
+  async function respondRecommendation(id: string, status: 'ACCEPTED' | 'DECLINED') {
     try {
-      await apiRequest('/student-portal/profile', accessToken, {
+      await apiRequest(`/skillfolio/student/recommendations/${id}/respond`, accessToken, {
         method: 'PATCH',
-        body: JSON.stringify(vis),
+        body: JSON.stringify({ status }),
       });
-      onNotify('Visibility settings updated', 'success');
+      onNotify(`Recommendation ${status.toLowerCase()}`, 'success');
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to update visibility', 'error');
+      onNotify(err instanceof Error ? err.message : 'Action failed', 'error');
     }
   }
 
-  async function generateShare() {
-    try {
-      await apiRequest('/student-portal/passport/share', accessToken, { method: 'POST' });
-      onNotify('Shareable Talent Passport link generated', 'success');
-      await load();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to generate share link', 'error');
+  function openProjectWizard(project: ProjectRow | null) {
+    setWizardProject(project);
+    setWizardOpen(true);
+    const url = new URL(window.location.href);
+    if (project) {
+      url.searchParams.set('projectDraftId', project.id);
+    } else {
+      url.searchParams.delete('projectDraftId');
     }
+    window.history.replaceState({}, '', url.toString());
   }
 
-  async function revokeShare() {
-    try {
-      await apiRequest('/student-portal/passport/share', accessToken, { method: 'DELETE' });
-      onNotify('Shareable link revoked immediately', 'success');
-      await load();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to revoke link', 'error');
-    }
+  if (loading || !overview) {
+    return (
+      <div className="tp-wrap">
+        <div className="tp-page-header">
+          <h1 className="tp-page-title">Skillfolio</h1>
+          <p className="tp-page-tagline">Your Skills. Your Work. Your Story.</p>
+        </div>
+        <div className="sa-panel">Loading Skillfolio workspace…</div>
+      </div>
+    );
   }
 
-  if (!data) return <div className="sa-panel">Loading Talent Passport…</div>;
+  if (wizardOpen) {
+    return (
+      <SkillfolioProjectWizard
+        key={wizardProject?.id ?? 'new-project'}
+        accessToken={accessToken}
+        overview={overview}
+        initialProject={wizardProject}
+        onNotify={onNotify}
+        onClose={() => {
+          setWizardOpen(false);
+          setWizardProject(null);
+        }}
+        onSaved={load}
+      />
+    );
+  }
 
-  const initials = (data.user.fullName || 'ST')
+  const initials = (overview.user.fullName || 'ST')
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
-  const shareUrl = data.share ? `${window.location.origin}/passport/${data.share.token}` : null;
-
   return (
     <div className="tp-wrap">
-      <div className="tp-hero">
-        <div className="tp-identity">
-          <div className="tp-avatar">{initials}</div>
-          <div>
-            <h2 className="tp-name">{data.user.fullName || 'Student'}</h2>
-            <div className="tp-meta">
-              {data.school.name}
-              {data.profile.studentClass ? ` · Class ${data.profile.studentClass}` : ''}
-              {data.profile.section ? `-${data.profile.section}` : ''}
-              {data.profile.academicYear ? ` · ${data.profile.academicYear}` : ''}
-            </div>
-            {data.profile.bio && <p style={{ fontSize: '0.84rem', color: '#d7e5e5', margin: '6px 0 0' }}>{data.profile.bio}</p>}
-          </div>
-        </div>
-        <div className="tp-completion">
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#d7e5e5' }}>
-            <span>Passport Completion</span>
-            <strong>{data.stats.completionPercent}%</strong>
-          </div>
-          <div className="tp-bar-track">
-            <div className="tp-bar-fill" style={{ width: `${data.stats.completionPercent}%` }} />
-          </div>
-          <div style={{ fontSize: '0.72rem', color: '#b2c6c5', marginTop: 6 }}>
-            Visibility: <StatusBadge status={data.profile.profileVisibility} />
-          </div>
-        </div>
+      <div className="tp-page-header">
+        <h1 className="tp-page-title">Skillfolio</h1>
+        <p className="tp-page-tagline">Your Skills. Your Work. Your Story.</p>
       </div>
 
-      <div className="tp-kpi-grid">
-        <div className="tp-kpi"><div className="tp-kpi-val">{data.stats.totalSkills}</div><div className="tp-kpi-label">Total Skills</div></div>
-        <div className="tp-kpi accent"><div className="tp-kpi-val">{data.stats.verifiedSkills}</div><div className="tp-kpi-label">Verified Skills</div></div>
-        <div className="tp-kpi"><div className="tp-kpi-val">{data.stats.publishedProjects}</div><div className="tp-kpi-label">Projects</div></div>
-        <div className="tp-kpi accent"><div className="tp-kpi-val">{data.stats.verifiedAchievements}</div><div className="tp-kpi-label">Verified Achievements</div></div>
-        <div className="tp-kpi"><div className="tp-kpi-val">{data.stats.totalCertificates}</div><div className="tp-kpi-label">Certificates</div></div>
-        <div className="tp-kpi"><div className="tp-kpi-val">{data.stats.totalMilestones}</div><div className="tp-kpi-label">Learning Milestones</div></div>
-      </div>
-
-      <div className="tp-tabs" role="tablist">
-        {(
-          [
-            ['OVERVIEW', 'Overview'],
-            ['SKILLS', `Skills (${data.stats.totalSkills})`],
-            ['PROJECTS', `Projects (${data.stats.totalProjects})`],
-            ['ACHIEVEMENTS', `Achievements (${data.stats.totalAchievements})`],
-            ['CERTIFICATES', `Certificates (${data.stats.totalCertificates})`],
-            ['MILESTONES', `Milestones (${data.stats.totalMilestones})`],
-            ['VISIBILITY', 'Visibility & Share'],
-          ] as [Tab, string][]
-        ).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`tp-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
-            {label}
+      <nav className="skf-subnav" aria-label="Skillfolio Sections">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`skf-subnav-btn ${tab === item.key ? 'active' : ''}`}
+            onClick={() => setTab(item.key)}
+          >
+            {item.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {tab === 'OVERVIEW' && (
-        <div className="sa-grid-2">
-          <div className="sa-panel">
-            <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Verified &amp; Pending Skills</h3>
-            {data.skills.length === 0 ? (
-              <EmptyState title="No skills yet" description="Add skills in the Skills tab and request teacher verification." />
-            ) : (
-              <div className="tp-tag-row">
-                {data.skills.map((s) => (
-                  <span key={s.id} className="tp-tag">
-                    {s.name} · <StatusBadge status={s.status} />
-                  </span>
-                ))}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Hero Profile Summary */}
+          <div className="tp-hero">
+            <div className="tp-identity">
+              <div className="tp-avatar">
+                {overview.user.profilePictureFileId ? (
+                  <AuthFileThumb
+                    fileId={overview.user.profilePictureFileId}
+                    accessToken={accessToken}
+                    alt="Profile"
+                    className="tp-avatar"
+                  />
+                ) : (
+                  initials || 'ST'
+                )}
               </div>
-            )}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <h2 className="tp-name">{overview.user.fullName || 'Student'}</h2>
+                  <button
+                    type="button"
+                    className="btn btn-secondary sa-btn-sm"
+                    onClick={() => {
+                      setProfileForm({
+                        fullName: overview.user.fullName ?? '',
+                        bio: overview.profile.bio ?? '',
+                        interestsText: overview.profile.interests.join(', '),
+                        careerInterestsText: overview.profile.careerInterests.join(', '),
+                      });
+                      setEditProfileOpen(true);
+                    }}
+                  >
+                    Edit Intro & Interests
+                  </button>
+                </div>
+                <div className="tp-meta">
+                  {overview.school.name}
+                  {overview.profile.studentClass ? ` · Class ${overview.profile.studentClass}` : ''}
+                  {overview.profile.section ? `-${overview.profile.section}` : ''}
+                  {overview.profile.academicYear ? ` · ${overview.profile.academicYear}` : ''}
+                </div>
+                {overview.profile.bio && (
+                  <p style={{ fontSize: '0.86rem', color: '#D7E5E5', margin: '8px 0 6px' }}>{overview.profile.bio}</p>
+                )}
+                <div className="tp-tag-row" style={{ marginTop: 6 }}>
+                  {overview.profile.interests.map((i) => (
+                    <span key={i} className="tp-tag">{i}</span>
+                  ))}
+                  {overview.profile.careerInterests.map((ci) => (
+                    <span key={ci} className="tp-tag" style={{ borderColor: 'rgba(218,123,147,0.45)', color: '#F4A5B9' }}>
+                      Career: {ci}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="tp-completion">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#D7E5E5' }}>
+                <span>Portfolio Completion</span>
+                <strong>{overview.stats.completionPercent}%</strong>
+              </div>
+              <div className="tp-bar-track">
+                <div className="tp-bar-fill" style={{ width: `${overview.stats.completionPercent}%` }} />
+              </div>
+              <div style={{ fontSize: '0.74rem', color: '#B2C6C5', marginTop: 8 }}>
+                Visibility: <StatusBadge status={overview.profile.profileVisibility} />
+              </div>
+            </div>
           </div>
+
+          {/* 6 KPI Cards */}
+          <div className="tp-kpi-grid">
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.stats.totalSkills}</div><div className="tp-kpi-label">Total Skills</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.stats.totalProjects}</div><div className="tp-kpi-label">Total Projects</div></div>
+            <div className="tp-kpi accent"><div className="tp-kpi-val">{overview.stats.verifiedProjects}</div><div className="tp-kpi-label">Verified Projects</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.stats.certificatesEarned}</div><div className="tp-kpi-label">Certificates Earned</div></div>
+            <div className="tp-kpi accent"><div className="tp-kpi-val">{overview.stats.verifiedAchievements}</div><div className="tp-kpi-label">Verified Achievements</div></div>
+            <div className="tp-kpi"><div className="tp-kpi-val">{overview.stats.badgesEarned}</div><div className="tp-kpi-label">Badges Earned</div></div>
+          </div>
+
+          {/* Completion Breakdown */}
           <div className="sa-panel">
-            <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Recent Achievements</h3>
-            {data.achievements.length === 0 ? (
-              <EmptyState title="No achievements yet" description="Submit achievements with evidence for verification." />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {data.achievements.slice(0, 4).map((a) => (
-                  <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem' }}>
-                    <span><strong>{a.title}</strong> · {formatDate(a.achievementDate)}</span>
-                    <StatusBadge status={a.status} />
+            <h3 className="sa-panel-title" style={{ margin: '0 0 10px' }}>Portfolio Completion Breakdown</h3>
+            <div className="skf-completion-list">
+              {overview.completionSections.map((sec) => (
+                <div key={sec.key} className={`skf-completion-item ${sec.completed ? 'done' : ''}`}>
+                  <span className="skf-check-dot">{sec.completed ? '✓' : '○'}</span>
+                  <div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#F5F7F6' }}>{sec.label}</div>
+                    <div style={{ fontSize: '0.74rem', color: '#9CB6BA', marginTop: 2 }}>{sec.hint}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Featured Skills & Featured Projects */}
+          <div className="sa-grid-2">
+            <div className="sa-panel">
+              <div className="tp-card-head" style={{ marginBottom: 10 }}>
+                <h3 className="sa-panel-title" style={{ margin: 0 }}>Featured Skills</h3>
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setTab('SKILLS')}>Manage</button>
+              </div>
+              {overview.featuredSkills.length === 0 ? (
+                <EmptyState title="No skills documented" description="Add your technical, creative, or leadership skills in My Skills." />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {overview.featuredSkills.map((sk) => (
+                    <div key={sk.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: 'rgba(16,42,44,0.65)' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.88rem' }}>{sk.name}</strong>
+                        <div style={{ fontSize: '0.74rem', color: '#9CB6BA' }}>{sk.category} · {sk.proficiencyLevel}</div>
+                      </div>
+                      <StatusBadge status={sk.isVerified ? 'VERIFIED' : sk.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="sa-panel">
+              <div className="tp-card-head" style={{ marginBottom: 10 }}>
+                <h3 className="sa-panel-title" style={{ margin: 0 }}>Featured Projects</h3>
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setTab('PROJECTS')}>All Projects</button>
+              </div>
+              {overview.featuredProjects.length === 0 ? (
+                <EmptyState title="No published projects yet" description="Use My Projects to document what you have created." />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {overview.featuredProjects.map((p) => (
+                    <div key={p.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'rgba(16,42,44,0.65)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <div>
+                        <strong style={{ fontSize: '0.9rem' }}>{p.title}</strong>
+                        <div style={{ fontSize: '0.74rem', color: '#9CB6BA' }}>
+                          {p.category}{p.completedAt ? ` · ${formatDate(p.completedAt)}` : ''}
+                        </div>
+                        {(p.shortDescription || p.description) && (
+                          <div style={{ fontSize: '0.8rem', color: '#D7E5E5', marginTop: 4 }}>
+                            {(p.shortDescription || p.description)!.slice(0, 110)}
+                          </div>
+                        )}
+                      </div>
+                      <StatusBadge status={p.verificationStatus} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Recent Achievements & Certificates + Teacher Recommendations */}
+          <div className="sa-grid-2">
+            <div className="sa-panel">
+              <div className="tp-card-head" style={{ marginBottom: 10 }}>
+                <h3 className="sa-panel-title" style={{ margin: 0 }}>Recent Achievements</h3>
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setTab('ACHIEVEMENTS')}>View All</button>
+              </div>
+              {overview.achievements.length === 0 ? (
+                <EmptyState title="No achievements yet" description="Submit milestones or earn competition results." />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {overview.achievements.slice(0, 4).map((a) => (
+                    <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: 'rgba(16,42,44,0.65)' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.86rem' }}>{a.title}</strong>
+                        <div style={{ fontSize: '0.73rem', color: '#9CB6BA' }}>
+                          {a.categoryName || a.category}{a.issuingOrganization ? ` · ${a.issuingOrganization}` : ''} · {formatDate(a.achievementDate)}
+                        </div>
+                      </div>
+                      <StatusBadge status={a.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="sa-panel">
+              <div className="tp-card-head" style={{ marginBottom: 10 }}>
+                <h3 className="sa-panel-title" style={{ margin: 0 }}>Recent Certificates</h3>
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setTab('CERTIFICATES')}>View All</button>
+              </div>
+              {overview.certificates.length === 0 ? (
+                <EmptyState title="No certificates yet" description="Add certificates or unlock official competition certificates." />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {overview.certificates.slice(0, 4).map((c) => (
+                    <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: 'rgba(16,42,44,0.65)' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.86rem' }}>{c.title}</strong>
+                        <div style={{ fontSize: '0.73rem', color: '#9CB6BA' }}>
+                          {c.issuingOrganization} · {formatDate(c.issueDate)}
+                        </div>
+                      </div>
+                      <StatusBadge status={c.isVerified ? 'VERIFIED' : c.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {overview.recommendations.length > 0 && (
+            <div className="sa-panel">
+              <h3 className="sa-panel-title" style={{ margin: '0 0 10px' }}>Teacher Recommendations</h3>
+              <div className="tp-card-grid">
+                {overview.recommendations.map((rec) => (
+                  <div key={rec.id} className="tp-card">
+                    <div className="tp-card-head">
+                      <strong>{rec.opportunityName}</strong>
+                      <StatusBadge status={rec.status} />
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#DA7B93', fontWeight: 700 }}>
+                      {rec.targetType} · Recommended by {rec.teacher.user.fullName || 'Teacher'}
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#DCE9EC' }}>{rec.reason}</p>
+                    {rec.status === 'RECOMMENDED' && (
+                      <div className="tp-card-actions">
+                        <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void respondRecommendation(rec.id, 'ACCEPTED')}>Accept</button>
+                        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void respondRecommendation(rec.id, 'DECLINED')}>Decline</button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
       {tab === 'SKILLS' && (
-        <div className="sa-panel">
-          <h3 className="sa-panel-title" style={{ marginBottom: 12 }}>Add Skill</h3>
-          <form onSubmit={(e) => void addSkill(e)} className="sa-form-grid" style={{ marginBottom: 16 }}>
-            <input className="sa-input" required placeholder="Skill name (e.g. Python)" value={skillForm.name} onChange={(e) => setSkillForm((f) => ({ ...f, name: e.target.value }))} />
-            <select className="sa-select" value={skillForm.category} onChange={(e) => setSkillForm((f) => ({ ...f, category: e.target.value }))}>
-              {SKILL_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select className="sa-select" value={skillForm.proficiencyLevel} onChange={(e) => setSkillForm((f) => ({ ...f, proficiencyLevel: e.target.value }))}>
-              {PROFICIENCY_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
-            <input className="sa-input" placeholder="Short description (optional)" value={skillForm.description} onChange={(e) => setSkillForm((f) => ({ ...f, description: e.target.value }))} />
-            <input className="sa-input" type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => void uploadFile(e.target.files?.[0], 'ACHIEVEMENT_EVIDENCE', setSkillEvidenceId)} />
-            <button type="submit" className="btn btn-primary sa-btn-sm">Add Skill</button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form className="sa-panel sa-form-grid" onSubmit={(e) => void saveSkill(e)}>
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <h3 className="sa-panel-title" style={{ margin: 0 }}>{editingSkill ? `Edit Skill: ${editingSkill.name}` : 'Add Skill to Skillfolio'}</h3>
+                <div style={{ fontSize: '0.78rem', color: '#B2C6C5' }}>
+                  Self-declared skills do not require approval to list and never display a Verified badge without reviewer evidence verification.
+                </div>
+              </div>
+              {editingSkill && (
+                <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => resetSkillForm(overview.taxonomy.skillCategories[0]?.name || 'Other')}>
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+            <div className="sa-field">
+              <label>Skill Name *</label>
+              <input
+                className="sa-input"
+                list="controlled-skills-list"
+                required
+                value={skillForm.name}
+                onChange={(e) => setSkillForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="e.g. Python, Embedded Robotics, Debate"
+              />
+              <datalist id="controlled-skills-list">
+                {overview.taxonomy.controlledSkills.map((sk) => (
+                  <option key={sk.id} value={sk.name} />
+                ))}
+              </datalist>
+            </div>
+            <div className="sa-field">
+              <label>Skill Category *</label>
+              <select className="sa-select" value={skillForm.category} onChange={(e) => setSkillForm((f) => ({ ...f, category: e.target.value }))}>
+                {overview.taxonomy.skillCategories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+              </select>
+            </div>
+            <div className="sa-field">
+              <label>Proficiency Level *</label>
+              <select className="sa-select" value={skillForm.proficiencyLevel} onChange={(e) => setSkillForm((f) => ({ ...f, proficiencyLevel: e.target.value }))}>
+                {PROFICIENCY_LEVELS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+              </select>
+            </div>
+            <div className="sa-field">
+              <label>Experience Duration (Optional)</label>
+              <input className="sa-input" value={skillForm.experienceDuration} onChange={(e) => setSkillForm((f) => ({ ...f, experienceDuration: e.target.value }))} placeholder="e.g. 1.5 years / 2 semesters" />
+            </div>
+            <div className="sa-field">
+              <label>Related Subject (Optional)</label>
+              <input className="sa-input" value={skillForm.relatedSubject} onChange={(e) => setSkillForm((f) => ({ ...f, relatedSubject: e.target.value }))} placeholder="e.g. Computer Science" />
+            </div>
+            <div className="sa-field">
+              <label>Related Project (Optional)</label>
+              <select className="sa-select" value={skillForm.relatedProjectId} onChange={(e) => setSkillForm((f) => ({ ...f, relatedProjectId: e.target.value }))}>
+                <option value="">None</option>
+                {overview.projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+              </select>
+            </div>
+            <div className="sa-field">
+              <label>Supporting Evidence Link (Optional)</label>
+              <input className="sa-input" value={skillForm.evidenceUrl} onChange={(e) => setSkillForm((f) => ({ ...f, evidenceUrl: e.target.value }))} placeholder="https://..." />
+            </div>
+            <div className="sa-field">
+              <label>Supporting Attachment (Optional)</label>
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => void uploadSkillEvidence(e.target.files?.[0])} />
+              {skillForm.evidenceFileId && <span style={{ fontSize: '0.74rem', color: '#35C99A' }}>Evidence attached ✓</span>}
+            </div>
+            <div className="sa-field">
+              <label>Visibility *</label>
+              <select className="sa-select" value={skillForm.visibility} onChange={(e) => setSkillForm((f) => ({ ...f, visibility: e.target.value }))}>
+                {VISIBILITY_OPTIONS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+              </select>
+            </div>
+            <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
+              <label>Description / Context</label>
+              <textarea className="sa-textarea" rows={2} value={skillForm.description} onChange={(e) => setSkillForm((f) => ({ ...f, description: e.target.value }))} placeholder="How have you applied this skill?" />
+            </div>
+            <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
+              <label className="skf-declaration-box">
+                <input type="checkbox" checked={skillForm.declarationAccepted} onChange={(e) => setSkillForm((f) => ({ ...f, declarationAccepted: e.target.checked }))} />
+                <span><strong>Declaration *:</strong> This entry accurately reflects my current skill capability (proficiency level is self-assessed until verified).</span>
+              </label>
+            </div>
+            {!editingSkill && (
+              <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.84rem' }}>
+                  <input type="checkbox" checked={skillForm.requestVerification} onChange={(e) => setSkillForm((f) => ({ ...f, requestVerification: e.target.checked }))} />
+                  Request reviewer verification immediately (requires evidence link or attachment above)
+                </label>
+              </div>
+            )}
+            <div style={{ gridColumn: '1 / -1' }}>
+              <button type="submit" className="btn btn-primary sa-btn-sm">{editingSkill ? 'Update Skill' : 'Save Skill'}</button>
+            </div>
           </form>
 
-          {data.skills.length === 0 ? (
-            <EmptyState title="No skills added" description="Add your first skill and submit it for teacher verification." />
+          {overview.skills.length === 0 ? (
+            <div className="sa-panel">
+              <EmptyState title="No skills yet" description="Add your skills above to build your Skillfolio." />
+            </div>
           ) : (
             <div className="tp-card-grid">
-              {data.skills.map((s) => (
-                <div key={s.id} className="tp-card">
+              {overview.skills.map((sk) => (
+                <div key={sk.id} className="tp-card">
                   <div className="tp-card-head">
                     <div>
-                      <strong>{s.name}</strong>
-                      <div style={{ fontSize: '0.76rem', color: '#b2c6c5' }}>{s.category} · {s.proficiencyLevel}</div>
+                      <strong>{sk.name}</strong>
+                      <div style={{ fontSize: '0.76rem', color: '#9CB6BA' }}>{sk.category} · {sk.proficiencyLevel}{sk.experienceDuration ? ` · ${sk.experienceDuration}` : ''}</div>
                     </div>
-                    <StatusBadge status={s.status} />
+                    <StatusBadge status={sk.isVerified ? 'VERIFIED' : sk.status} />
                   </div>
-                  {s.description && <p style={{ fontSize: '0.82rem', margin: 0 }}>{s.description}</p>}
-                  {s.verifiedAt && (
-                    <div style={{ fontSize: '0.74rem', color: '#35c99a' }}>
-                      Verified by {s.verifiedBy?.fullName || 'Authorized Reviewer'} · {formatDate(s.verifiedAt)}
-                    </div>
-                  )}
-                  {s.reviewerRemarks && <div className="tp-remarks">Remarks: {s.reviewerRemarks}</div>}
+                  {sk.description && <p style={{ margin: 0, fontSize: '0.83rem', color: '#DCE9EC' }}>{sk.description}</p>}
+                  {sk.reviewerRemarks && <div className="tp-remarks">Reviewer: {sk.reviewerRemarks}</div>}
                   <div className="tp-card-actions">
-                    {s.evidenceFileId && (
-                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${s.evidenceFileId}/download`, accessToken, 'skill-evidence')}>Evidence</button>
-                    )}
-                    {!s.isVerified && s.status !== 'PENDING' && (
-                      <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void requestSkillVerify(s)}>
-                        Request Verification
+                    {sk.evidenceFileId && (
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${sk.evidenceFileId}/download`, accessToken, `skill-${sk.id}`)}>
+                        Evidence
                       </button>
                     )}
-                    {!s.isVerified && (
-                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteSkill(s.id)}>
-                        Remove
-                      </button>
+                    {!sk.isVerified && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary sa-btn-sm"
+                          onClick={() => {
+                            setEditingSkill(sk);
+                            setSkillForm({
+                              name: sk.name,
+                              category: sk.category,
+                              proficiencyLevel: sk.proficiencyLevel,
+                              experienceDuration: sk.experienceDuration ?? '',
+                              relatedSubject: sk.relatedSubject ?? '',
+                              relatedProjectId: sk.relatedProjectId ?? '',
+                              evidenceUrl: sk.evidenceUrl ?? '',
+                              evidenceFileId: sk.evidenceFileId ?? '',
+                              visibility: sk.visibility,
+                              description: sk.description ?? '',
+                              declarationAccepted: true,
+                              requestVerification: false,
+                            });
+                          }}
+                        >
+                          Edit
+                        </button>
+                        {sk.status !== 'PENDING' && (
+                          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void requestSkillVerification(sk)}>
+                            Request Verification
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteSkill(sk.id)}>
+                          Remove
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -488,119 +783,85 @@ export function TalentPassportWorkspace({
       )}
 
       {tab === 'PROJECTS' && (
-        <div className="sa-panel">
-          <h3 className="sa-panel-title" style={{ marginBottom: 12 }}>
-            {editingProject ? `Edit Project: ${editingProject.title}` : 'Add Project'}
-          </h3>
-          <form onSubmit={(e) => void saveProject(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
-            <div className="sa-form-grid">
-              <input className="sa-input" required placeholder="Project title" value={projectForm.title} onChange={(e) => setProjectForm((p) => ({ ...p, title: e.target.value }))} />
-              <select className="sa-select" value={projectForm.category} onChange={(e) => setProjectForm((p) => ({ ...p, category: e.target.value }))}>
-                {PROJECT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select className="sa-select" value={projectForm.status} onChange={(e) => setProjectForm((p) => ({ ...p, status: e.target.value }))}>
-                <option value="PUBLISHED">Published</option>
-                <option value="DRAFT">Draft</option>
-              </select>
-              <select className="sa-select" value={projectForm.visibility} onChange={(e) => setProjectForm((p) => ({ ...p, visibility: e.target.value }))}>
-                <option value="SCHOOL">School Only</option>
-                <option value="PUBLIC">Public</option>
-                <option value="PRIVATE">Private</option>
-              </select>
-              <input className="sa-input" placeholder="Skills/tech (comma separated)" value={projectForm.skillsUsed} onChange={(e) => setProjectForm((p) => ({ ...p, skillsUsed: e.target.value }))} />
-              <input className="sa-input" placeholder="Live URL (optional)" value={projectForm.externalUrl} onChange={(e) => setProjectForm((p) => ({ ...p, externalUrl: e.target.value }))} />
-              <input className="sa-input" placeholder="GitHub URL (optional)" value={projectForm.githubUrl} onChange={(e) => setProjectForm((p) => ({ ...p, githubUrl: e.target.value }))} />
-              <input className="sa-input" placeholder="Team members (comma separated)" value={projectForm.teamMembers} onChange={(e) => setProjectForm((p) => ({ ...p, teamMembers: e.target.value }))} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="sa-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 className="sa-panel-title" style={{ margin: 0 }}>My Projects ({overview.projects.length})</h3>
+              <div style={{ fontSize: '0.8rem', color: '#B2C6C5' }}>
+                Build structured portfolio projects with our 6-step guided wizard & autosave, or import eligible posts from your Social Feed.
+              </div>
             </div>
-            <textarea className="sa-textarea" placeholder="Project description" value={projectForm.description} onChange={(e) => setProjectForm((p) => ({ ...p, description: e.target.value }))} />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              <input className="sa-input" style={{ maxWidth: 280 }} type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => void uploadFile(e.target.files?.[0], 'PROJECT_IMAGE', (id) => setProjectMediaIds((prev) => [...prev, id]))} />
-              {projectMediaIds.length > 0 && <span style={{ fontSize: '0.78rem', color: '#35c99a' }}>{projectMediaIds.length} image(s) attached</span>}
-              <button type="submit" className="btn btn-primary sa-btn-sm">{editingProject ? 'Save Changes' : 'Save Project'}</button>
-              {editingProject && <button type="button" className="btn btn-secondary sa-btn-sm" onClick={resetProjectForm}>Cancel</button>}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary sa-btn-sm"
+                onClick={() => {
+                  setImportForm({
+                    postId: overview.linkableSources.socialPosts[0]?.id ?? '',
+                    mode: 'CREATE_NEW',
+                    existingProjectId: overview.projects[0]?.id ?? '',
+                    title: '',
+                    category: overview.taxonomy.projectCategories[0]?.name || 'Technology',
+                  });
+                  setSocialImportOpen(true);
+                }}
+              >
+                Import from Social Feed
+              </button>
+              <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => openProjectWizard(null)}>
+                + Create Structured Project
+              </button>
             </div>
-          </form>
+          </div>
 
-          {data.projects.length === 0 ? (
-            <EmptyState title="No projects yet" description="Showcase your robotics, coding, science, and creative projects." />
+          {overview.projects.length === 0 ? (
+            <div className="sa-panel">
+              <EmptyState title="No projects added yet" description="Click '+ Create Structured Project' to launch the 6-step Skillfolio project builder." />
+            </div>
           ) : (
             <div className="tp-card-grid">
-              {data.projects.map((p) => (
+              {overview.projects.map((p) => (
                 <div key={p.id} className="tp-card">
+                  {p.thumbnailFileId && (
+                    <AuthFileThumb fileId={p.thumbnailFileId} accessToken={accessToken} alt={p.title} />
+                  )}
                   <div className="tp-card-head">
                     <div>
                       <strong>{p.title}</strong>
-                      <div style={{ fontSize: '0.76rem', color: '#b2c6c5' }}>{p.category} · {p.status}</div>
-                    </div>
-                    <StatusBadge status={p.visibility} />
-                  </div>
-                  {p.description && <p style={{ fontSize: '0.82rem', margin: 0 }}>{p.description}</p>}
-                  {p.skillsUsed.length > 0 && (
-                    <div className="tp-tag-row">{p.skillsUsed.map((sk) => <span key={sk} className="tp-tag">{sk}</span>)}</div>
-                  )}
-                  <div className="tp-card-actions">
-                    {p.externalUrl && <a href={p.externalUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm">Live Link</a>}
-                    {p.githubUrl && <a href={p.githubUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm">GitHub</a>}
-                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => startEditProject(p)}>Edit</button>
-                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteProject(p.id)}>Delete</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === 'ACHIEVEMENTS' && (
-        <div className="sa-panel">
-          <h3 className="sa-panel-title" style={{ marginBottom: 12 }}>Submit Achievement for Verification</h3>
-          <form onSubmit={(e) => void submitAchievement(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
-            <div className="sa-form-grid">
-              <input className="sa-input" required placeholder="Achievement title" value={achForm.title} onChange={(e) => setAchForm((a) => ({ ...a, title: e.target.value }))} />
-              <select className="sa-select" value={achForm.category} onChange={(e) => setAchForm((a) => ({ ...a, category: e.target.value }))}>
-                <option value="ACADEMIC">Academic</option>
-                <option value="SPORTS">Sports</option>
-                <option value="CULTURAL">Cultural</option>
-                <option value="COMPETITION">Competition</option>
-                <option value="PROJECT">Project</option>
-                <option value="CLUB">Club</option>
-                <option value="EXTERNAL_CERTIFICATE">External Certificate</option>
-              </select>
-              <input className="sa-input" placeholder="Issuing organization (optional)" value={achForm.issuingOrganization} onChange={(e) => setAchForm((a) => ({ ...a, issuingOrganization: e.target.value }))} />
-              <input className="sa-input" type="date" required value={achForm.achievementDate} onChange={(e) => setAchForm((a) => ({ ...a, achievementDate: e.target.value }))} />
-            </div>
-            <textarea className="sa-textarea" placeholder="Description" value={achForm.description} onChange={(e) => setAchForm((a) => ({ ...a, description: e.target.value }))} />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              <input className="sa-input" style={{ maxWidth: 280 }} type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => void uploadFile(e.target.files?.[0], 'ACHIEVEMENT_EVIDENCE', setAchEvidenceId)} />
-              {achEvidenceId && <span style={{ fontSize: '0.78rem', color: '#35c99a' }}>Evidence attached</span>}
-              <button type="submit" className="btn btn-primary sa-btn-sm">Submit for Verification</button>
-            </div>
-          </form>
-
-          {data.achievements.length === 0 ? (
-            <EmptyState title="No achievements submitted" description="Submitted achievements remain PENDING until reviewed by an authorised verifier." />
-          ) : (
-            <div className="tp-card-grid">
-              {data.achievements.map((a) => (
-                <div key={a.id} className="tp-card">
-                  <div className="tp-card-head">
-                    <div>
-                      <strong>{a.title}</strong>
-                      <div style={{ fontSize: '0.76rem', color: '#b2c6c5' }}>
-                        {a.category}{a.issuingOrganization ? ` · ${a.issuingOrganization}` : ''} · {formatDate(a.achievementDate)}
+                      <div style={{ fontSize: '0.75rem', color: '#9CB6BA' }}>
+                        {p.category} · Stage: {p.projectStage} · Source: {p.projectSource}
                       </div>
                     </div>
-                    <StatusBadge status={a.status} />
+                    <StatusBadge status={p.verificationStatus} />
                   </div>
-                  {a.description && <p style={{ fontSize: '0.82rem', margin: 0 }}>{a.description}</p>}
-                  {a.reviewerRemarks && <div className="tp-remarks">Remarks: {a.reviewerRemarks}</div>}
+                  {(p.shortDescription || p.description) && (
+                    <p style={{ margin: 0, fontSize: '0.83rem', color: '#DCE9EC' }}>
+                      {(p.shortDescription || p.description)!.slice(0, 180)}
+                    </p>
+                  )}
+                  {p.skillsUsed.length > 0 && (
+                    <div className="tp-tag-row">
+                      {p.skillsUsed.slice(0, 6).map((sk) => <span key={sk} className="tp-tag">{sk}</span>)}
+                    </div>
+                  )}
+                  {p.reviewerRemarks && <div className="tp-remarks">Reviewer ({p.verifiedByRole || 'Staff'}): {p.reviewerRemarks}</div>}
                   <div className="tp-card-actions">
-                    {a.evidenceFileId && (
-                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${a.evidenceFileId}/download`, accessToken, 'evidence')}>Download Evidence</button>
+                    <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => openProjectWizard(p)}>
+                      {p.verificationStatus === 'DRAFT' ? 'Resume Draft' : 'Open / Edit'}
+                    </button>
+                    {p.verificationStatus !== 'VERIFIED' && p.verificationStatus !== 'PENDING_REVIEW' && (
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void submitProjectReview(p.id)}>
+                        Submit for Verification
+                      </button>
                     )}
-                    {a.status !== 'VERIFIED' && (
-                      <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => { setResubmitTarget(a); setResubmitDesc(a.description ?? ''); }}>
-                        Resubmit
+                    {p.verificationStatus !== 'DRAFT' && (
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void shareProjectToFeed(p.id)}>
+                        Share to Feed
+                      </button>
+                    )}
+                    {p.verificationStatus !== 'VERIFIED' && (
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void deleteProject(p.id)}>
+                        Delete
                       </button>
                     )}
                   </div>
@@ -612,132 +873,106 @@ export function TalentPassportWorkspace({
       )}
 
       {tab === 'CERTIFICATES' && (
-        <div className="sa-panel">
-          <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Issued Certificates</h3>
-          {data.certificates.length === 0 ? (
-            <EmptyState title="No certificates issued yet" description="Official certificates published by competition organisers appear here." />
-          ) : (
-            <table className="sa-table">
-              <thead><tr><th>Competition</th><th>Organiser</th><th>Award</th><th>Published</th><th>Action</th></tr></thead>
-              <tbody>
-                {data.certificates.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.competition.name}</td>
-                    <td>{c.competition.organiserName}</td>
-                    <td>{c.rankOrAward}</td>
-                    <td>{formatDate(c.publishedAt)}</td>
-                    <td><button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${c.certificateFileId}/download`, accessToken, 'certificate.pdf')}>Download</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        <CertificatesTab accessToken={accessToken} overview={overview} onNotify={onNotify} onReload={load} />
       )}
 
-      {tab === 'MILESTONES' && (
-        <div className="sa-panel">
-          <h3 className="sa-panel-title" style={{ marginBottom: 10 }}>Learning Milestones</h3>
-          {data.milestones.length === 0 ? (
-            <EmptyState title="No learning milestones yet" description="Completed assignments and quizzes from Learning Hub appear here automatically." />
-          ) : (
-            <table className="sa-table">
-              <thead><tr><th>Type</th><th>Title</th><th>Subject</th><th>Score</th><th>Status</th><th>Date</th></tr></thead>
-              <tbody>
-                {data.milestones.map((m) => (
-                  <tr key={m.id}>
-                    <td>{m.kind}</td>
-                    <td>{m.title}</td>
-                    <td>{m.subject}</td>
-                    <td>{m.score !== null ? m.score : '—'}</td>
-                    <td><StatusBadge status={m.status} /></td>
-                    <td>{formatDate(m.date)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+      {tab === 'ACHIEVEMENTS' && (
+        <AchievementsTab accessToken={accessToken} overview={overview} onNotify={onNotify} onReload={load} />
       )}
 
-      {tab === 'VISIBILITY' && (
-        <div className="sa-grid-2">
-          <form className="sa-panel" onSubmit={(e) => void saveVisibility(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h3 className="sa-panel-title">Portfolio Visibility</h3>
+      {tab === 'BADGES' && <BadgesTab overview={overview} />}
+
+      {(tab === 'PORTFOLIO' || tab === 'SETTINGS') && (
+        <PortfolioPreviewTab accessToken={accessToken} overview={overview} onNotify={onNotify} onReload={load} />
+      )}
+
+      {tab === 'HISTORY' && (
+        <VerificationHistoryTab
+          accessToken={accessToken}
+          entries={historyEntries}
+          disputes={disputes}
+          onNotify={onNotify}
+          onReload={load}
+        />
+      )}
+
+      {editProfileOpen && (
+        <Modal title="Edit Portfolio Intro & Career Interests" onClose={() => setEditProfileOpen(false)}>
+          <form onSubmit={(e) => void saveProfileSummary(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="sa-field">
-              <label>Profile Visibility</label>
-              <select className="sa-select" value={vis.profileVisibility} onChange={(e) => setVis((v) => ({ ...v, profileVisibility: e.target.value }))}>
-                <option value="PRIVATE">Private (Only You)</option>
-                <option value="SCHOOL">School Only</option>
-                <option value="PUBLIC">Public (Shareable)</option>
-              </select>
+              <label>Display Name</label>
+              <input className="sa-input" value={profileForm.fullName} onChange={(e) => setProfileForm((f) => ({ ...f, fullName: e.target.value }))} />
             </div>
             <div className="sa-field">
-              <label>Default Project Visibility</label>
-              <select className="sa-select" value={vis.projectVisibility} onChange={(e) => setVis((v) => ({ ...v, projectVisibility: e.target.value }))}>
-                <option value="PRIVATE">Private</option>
-                <option value="SCHOOL">School Only</option>
-                <option value="PUBLIC">Public</option>
-              </select>
+              <label>Portfolio Introduction</label>
+              <textarea className="sa-textarea" rows={3} value={profileForm.bio} onChange={(e) => setProfileForm((f) => ({ ...f, bio: e.target.value }))} />
             </div>
             <div className="sa-field">
-              <label>Achievement Visibility</label>
-              <select className="sa-select" value={vis.achievementVisibility} onChange={(e) => setVis((v) => ({ ...v, achievementVisibility: e.target.value }))}>
-                <option value="PRIVATE">Private</option>
-                <option value="SCHOOL">School Only</option>
-                <option value="PUBLIC">Public</option>
-              </select>
+              <label>Interests (comma-separated)</label>
+              <input className="sa-input" value={profileForm.interestsText} onChange={(e) => setProfileForm((f) => ({ ...f, interestsText: e.target.value }))} />
             </div>
-            <div><button type="submit" className="btn btn-primary sa-btn-sm">Save Visibility Settings</button></div>
+            <div className="sa-field">
+              <label>Career Interests (comma-separated)</label>
+              <input className="sa-input" value={profileForm.careerInterestsText} onChange={(e) => setProfileForm((f) => ({ ...f, careerInterestsText: e.target.value }))} placeholder="e.g. Robotics Engineering, Data Science" />
+            </div>
+            <button type="submit" className="btn btn-primary sa-btn-sm">Save Intro & Interests</button>
           </form>
-
-          <div className="sa-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h3 className="sa-panel-title">Shareable Talent Passport</h3>
-            <p style={{ fontSize: '0.84rem', color: '#b2c6c5', margin: 0 }}>
-              Share links expose only your permitted public profile, verified skills, public projects, and verified achievements. Private documents, email, phone, and admission number are never shown.
-            </p>
-            {shareUrl ? (
-              <div className="tp-share-box">
-                <code style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}>{shareUrl}</code>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary sa-btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(shareUrl);
-                      onNotify('Share link copied', 'success');
-                    }}
-                  >
-                    Copy Link
-                  </button>
-                  <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void revokeShare()}>
-                    Revoke Link
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void generateShare()}>
-                  Generate Share Link
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        </Modal>
       )}
 
-      {resubmitTarget && (
-        <Modal title={`Resubmit Achievement: ${resubmitTarget.title}`} onClose={() => setResubmitTarget(null)}>
-          <form onSubmit={(e) => void submitResubmission(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="sa-field">
-              <label>Updated Description</label>
-              <textarea className="sa-textarea" value={resubmitDesc} onChange={(e) => setResubmitDesc(e.target.value)} />
-            </div>
-            <div className="sa-field">
-              <label>Upload Updated Evidence (optional)</label>
-              <input className="sa-input" type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => void uploadFile(e.target.files?.[0], 'ACHIEVEMENT_EVIDENCE', setResubmitFileId)} />
-            </div>
-            <button type="submit" className="btn btn-primary sa-btn-sm">Resubmit for Verification</button>
+      {socialImportOpen && (
+        <Modal title="Import Social Feed Post into Skillfolio" onClose={() => setSocialImportOpen(false)}>
+          <form onSubmit={(e) => void handleImportSocialPost(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: '#B2C6C5' }}>
+              Importing preserves your original post attribution and media without auto-verifying the project from likes or views.
+            </p>
+            {overview.linkableSources.socialPosts.length === 0 ? (
+              <EmptyState title="No eligible Social Feed posts" description="Publish a post in Social Feed first, then import or link it here." />
+            ) : (
+              <>
+                <div className="sa-field">
+                  <label>Select Your Post *</label>
+                  <select className="sa-select" required value={importForm.postId} onChange={(e) => setImportForm((f) => ({ ...f, postId: e.target.value }))}>
+                    {overview.linkableSources.socialPosts.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        [{sp.postType}] {sp.content.slice(0, 70)} {sp.linkedProject ? '(Already linked)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sa-field">
+                  <label>Import Mode</label>
+                  <select className="sa-select" value={importForm.mode} onChange={(e) => setImportForm((f) => ({ ...f, mode: e.target.value as 'CREATE_NEW' | 'LINK_EXISTING' }))}>
+                    <option value="CREATE_NEW">Create New Structured Project Draft</option>
+                    <option value="LINK_EXISTING">Link to Existing Skillfolio Project</option>
+                  </select>
+                </div>
+                {importForm.mode === 'CREATE_NEW' ? (
+                  <>
+                    <div className="sa-field">
+                      <label>Project Title (Optional)</label>
+                      <input className="sa-input" value={importForm.title} onChange={(e) => setImportForm((f) => ({ ...f, title: e.target.value }))} placeholder="Auto-filled from post if blank" />
+                    </div>
+                    <div className="sa-field">
+                      <label>Category</label>
+                      <select className="sa-select" value={importForm.category} onChange={(e) => setImportForm((f) => ({ ...f, category: e.target.value }))}>
+                        {overview.taxonomy.projectCategories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <div className="sa-field">
+                    <label>Target Existing Project *</label>
+                    <select className="sa-select" required value={importForm.existingProjectId} onChange={(e) => setImportForm((f) => ({ ...f, existingProjectId: e.target.value }))}>
+                      {overview.projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                    </select>
+                  </div>
+                )}
+                <button type="submit" className="btn btn-primary sa-btn-sm">
+                  {importForm.mode === 'CREATE_NEW' ? 'Import & Open Project Wizard' : 'Link Post to Project'}
+                </button>
+              </>
+            )}
           </form>
         </Modal>
       )}

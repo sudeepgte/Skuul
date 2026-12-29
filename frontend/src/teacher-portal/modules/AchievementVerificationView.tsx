@@ -250,7 +250,7 @@ export function AchievementVerificationView({
             <div className="sa-field">
               <label>Decision</label>
               <select className="sa-input" value={action} onChange={(e) => setAction(e.target.value as typeof action)}>
-                <option value="VERIFIED">Verify (Appears in Talent Passport)</option>
+                <option value="VERIFIED">Verify (Appears in Skillfolio)</option>
                 <option value="INFO_REQUESTED">Request More Evidence</option>
                 <option value="REJECTED">Reject (Reason Required)</option>
               </select>
