@@ -106,7 +106,9 @@ export function TeacherHeader({
                         }
                         onToggleNotif();
                         if (n.type === 'NEW_MESSAGE') onNavigateSection('messages');
-                        else if (n.type.includes('CLASS')) onNavigateSection('classes');
+                        else if (n.type.toUpperCase().includes('EVENT') || n.actionUrl?.includes('/teacher/events')) {
+                          onNavigateSection('events');
+                        } else if (n.type.includes('CLASS')) onNavigateSection('classes');
                         else onNavigateSection('inbox');
                       }}
                     >
@@ -115,6 +117,9 @@ export function TeacherHeader({
                         {!n.isRead && <span className="ti-unread-dot" style={{ marginTop: 4 }} />}
                       </div>
                       <span style={{ fontSize: '0.76rem', color: '#b4cace' }}>{n.message}</span>
+                      <span style={{ fontSize: '0.68rem', color: '#8faab0', marginTop: 2 }}>
+                        {new Date(n.createdAt).toLocaleString()}
+                      </span>
                     </button>
                   ))
                 )}

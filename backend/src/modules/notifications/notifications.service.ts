@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationGateway, RealtimeNotificationPayload } from './notification.gateway';
 
 export interface CreateNotificationInput {
   schoolId?: string | null;
@@ -14,10 +15,39 @@ export interface CreateNotificationInput {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly gateway?: NotificationGateway,
+  ) {}
+
+  private toPayload(row: {
+    id: string;
+    type: string;
+    title: string;
+    message: string;
+    recipientId: string;
+    entityType: string | null;
+    entityId: string | null;
+    actionUrl: string | null;
+    isRead: boolean;
+    createdAt: Date;
+  }): RealtimeNotificationPayload {
+    return {
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      message: row.message,
+      recipientId: row.recipientId,
+      entityType: row.entityType,
+      entityId: row.entityId,
+      actionUrl: row.actionUrl,
+      isRead: row.isRead,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
 
   async create(input: CreateNotificationInput): Promise<void> {
-    await this.prisma.notification.create({
+    const created = await this.prisma.notification.create({
       data: {
         schoolId: input.schoolId ?? null,
         recipientId: input.recipientId,
@@ -29,11 +59,18 @@ export class NotificationsService {
         actionUrl: input.actionUrl ?? null,
       },
     });
+
+    if (this.gateway) {
+      const unreadCount = await this.prisma.notification.count({
+        where: { recipientId: input.recipientId, isRead: false },
+      });
+      this.gateway.emitNewNotification(input.recipientId, this.toPayload(created), unreadCount);
+    }
   }
 
   async createMany(inputs: CreateNotificationInput[]): Promise<void> {
     if (inputs.length === 0) return;
-    await this.prisma.notification.createMany({
+    const createdRows = await this.prisma.notification.createManyAndReturn({
       data: inputs.map((input) => ({
         schoolId: input.schoolId ?? null,
         recipientId: input.recipientId,
@@ -45,6 +82,26 @@ export class NotificationsService {
         actionUrl: input.actionUrl ?? null,
       })),
     });
+
+    if (this.gateway && createdRows.length > 0) {
+      const recipientIds = Array.from(new Set(createdRows.map((r) => r.recipientId)));
+      const groupedCounts = await this.prisma.notification.groupBy({
+        by: ['recipientId'],
+        where: { recipientId: { in: recipientIds }, isRead: false },
+        _count: { _all: true },
+      });
+      const countMap = new Map<string, number>();
+      for (const g of groupedCounts) {
+        countMap.set(g.recipientId, g._count._all);
+      }
+      for (const row of createdRows) {
+        this.gateway.emitNewNotification(
+          row.recipientId,
+          this.toPayload(row),
+          countMap.get(row.recipientId),
+        );
+      }
+    }
   }
 
   async listForUser(
@@ -90,10 +147,19 @@ export class NotificationsService {
       throw new NotFoundException('Notification not found');
     }
 
-    return this.prisma.notification.update({
+    const updated = await this.prisma.notification.update({
       where: { id },
       data: { isRead: true, readAt: new Date() },
     });
+
+    if (this.gateway) {
+      const unreadCount = await this.prisma.notification.count({
+        where: { recipientId: userId, isRead: false },
+      });
+      this.gateway.emitNotificationRead(userId, id, unreadCount);
+    }
+
+    return updated;
   }
 
   async markAllRead(userId: string) {
@@ -101,6 +167,9 @@ export class NotificationsService {
       where: { recipientId: userId, isRead: false },
       data: { isRead: true, readAt: new Date() },
     });
+    if (this.gateway) {
+      this.gateway.emitAllRead(userId);
+    }
     return { updated: result.count };
   }
 }

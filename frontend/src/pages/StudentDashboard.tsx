@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useRealtimeNotifications } from '../hooks/useRealtimeNotifications';
 import sidebarOrbsImg from '../assets/student/sidebar-orbs.jpg';
 import { MenuIcon, SearchIcon } from '../landing/icons';
 import { LandingLogoMark } from '../landing/LandingIcons';
 import { apiRequest } from '../school-admin/api';
 import { Modal } from '../school-admin/components/ui';
 import '../school-admin/school-admin.css';
-import type { NotificationItem, SchoolSummary } from '../school-admin/types';
+import type { SchoolSummary } from '../school-admin/types';
 import { CommunitiesView } from '../student-portal/modules/CommunitiesView';
 import { ExploreView } from '../student-portal/modules/ExploreView';
 import { HomeView, type StudentSection } from '../student-portal/modules/HomeView';
@@ -47,6 +48,7 @@ const STUDENT_NAV: { key: StudentSection; label: string; subtitle: string }[] = 
 
 function sectionFromPath(pathname: string): StudentSection {
   if (pathname === '/student/my-profile') return 'profile';
+  if (pathname.startsWith('/student/events/')) return 'events';
   const match = pathname.match(/^\/student\/([a-z-]+)$/);
   if (match) {
     const candidate = match[1] as StudentSection;
@@ -74,8 +76,6 @@ export function StudentDashboard({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [studentMeta, setStudentMeta] = useState<{ name: string; classLabel: string }>({
     name: studentEmail.split('@')[0],
     classLabel: school?.name ?? 'Verified Student',
@@ -93,22 +93,19 @@ export function StudentDashboard({
     window.setTimeout(() => setToast((curr) => (curr?.msg === msg ? null : curr)), 3500);
   }, []);
 
-  const loadNotifications = useCallback(async () => {
-    try {
-      const res = await apiRequest<{ items: NotificationItem[]; unreadCount: number }>(
-        '/notifications?limit=20',
-        accessToken,
-      );
-      setNotifications(res.items);
-      setUnreadCount(res.unreadCount);
-    } catch {
-      // ignore transient error
-    }
-  }, [accessToken]);
-
-  useEffect(() => {
-    void loadNotifications();
-  }, [loadNotifications]);
+  const {
+    notifications,
+    unreadCount,
+    reload: loadNotifications,
+    markRead: markNotificationReadApi,
+    markAllRead: markAllReadApi,
+  } = useRealtimeNotifications({
+    accessToken,
+    limit: 25,
+    onIncoming: (item) => {
+      notify(item.title, 'success');
+    },
+  });
 
   useEffect(() => {
     let active = true;
@@ -275,7 +272,25 @@ export function StudentDashboard({
               }}
             >
               <BellIcon size={18} />
-              {unreadCount > 0 && <span className="sp-bell-dot" />}
+              {unreadCount > 0 && <span className="sp-bell-dot" title={`${unreadCount} unread`} />}
+              {unreadCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    background: '#DA7B93',
+                    color: '#2E151B',
+                    borderRadius: 999,
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    padding: '0 5px',
+                    lineHeight: '16px',
+                  }}
+                >
+                  {unreadCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -332,11 +347,7 @@ export function StudentDashboard({
             <button
               type="button"
               className="btn btn-secondary sa-btn-sm"
-              onClick={() =>
-                void apiRequest('/notifications/read-all', accessToken, { method: 'PATCH' }).then(() =>
-                  loadNotifications(),
-                )
-              }
+              onClick={() => void markAllReadApi()}
             >
               Mark All Read
             </button>
@@ -346,18 +357,42 @@ export function StudentDashboard({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {notifications.map((n) => (
-                <div
+                <button
                   key={n.id}
+                  type="button"
+                  onClick={() => {
+                    if (!n.isRead) {
+                      void markNotificationReadApi(n.id);
+                    }
+                    setNotifOpen(false);
+                    if (n.actionUrl?.includes('/student/events') || n.type.toUpperCase().includes('EVENT')) {
+                      selectSection('events');
+                    } else if (n.type.toUpperCase().includes('COMPETITION')) {
+                      selectSection('competitions');
+                    } else if (n.type.toUpperCase().includes('CLUB')) {
+                      selectSection('communities');
+                    } else if (n.type.toUpperCase().includes('MESSAGE')) {
+                      selectSection('messages');
+                    }
+                  }}
                   style={{
                     padding: 12,
                     borderRadius: 14,
                     border: '1px solid rgba(255,255,255,0.1)',
                     background: n.isRead ? 'rgba(255,255,255,0.04)' : 'rgba(218, 123, 147, 0.16)',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    width: '100%',
                   }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#F4F8F8' }}>{n.title}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#F4F8F8' }}>{n.title}</div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                      {new Date(n.createdAt).toLocaleString()}
+                    </span>
+                  </div>
                   <div style={{ fontSize: '0.82rem', color: '#C2D4D7', marginTop: 2 }}>{n.message}</div>
-                </div>
+                </button>
               ))}
             </div>
           )}

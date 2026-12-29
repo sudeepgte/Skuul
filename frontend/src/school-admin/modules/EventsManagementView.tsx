@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ApiError, apiDownload, apiRequest } from '../api';
+import { useNavigate } from 'react-router-dom';
+import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
 import './events-management.css';
 
@@ -67,16 +68,13 @@ export function EventsManagementView({
   onNotify,
   activeTab,
   onTabChange,
-  openCreate,
-  onCloseCreate,
 }: {
   accessToken: string;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
   activeTab?: EventsTab;
   onTabChange?: (tab: EventsTab) => void;
-  openCreate?: boolean;
-  onCloseCreate?: () => void;
 }) {
+  const navigate = useNavigate();
   const [internalTab, setInternalTab] = useState<EventsTab>(activeTab ?? 'EVENTS');
   const tab = activeTab ?? internalTab;
   const setTab = useCallback(
@@ -90,47 +88,15 @@ export function EventsManagementView({
   const [overview, setOverview] = useState<EventsOverview | null>(null);
   const [incoming, setIncoming] = useState<IncomingInvite[]>([]);
   const [schoolsDir, setSchoolsDir] = useState<SchoolDirectoryItem[]>([]);
-  const [internalShowCreate, setInternalShowCreate] = useState(false);
-  const showCreate = Boolean(openCreate) || internalShowCreate;
-  const setShowCreate = useCallback(
-    (next: boolean) => {
-      if (!next && onCloseCreate) onCloseCreate();
-      setInternalShowCreate(next);
-    },
-    [onCloseCreate],
-  );
   const [inviteEvent, setInviteEvent] = useState<EventItem | null>(null);
   const [invitedSchoolsMap, setInvitedSchoolsMap] = useState<Record<string, string>>({});
   const [viewingInvite, setViewingInvite] = useState<IncomingInvite | null>(null);
   const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
   const [regEvent, setRegEvent] = useState<EventItem | null>(null);
+  const [regList, setRegList] = useState<
+    { id: string; participantName: string; participantType: string; status: string; attendanceStatus: string }[]
+  >([]);
   const [participantName, setParticipantName] = useState('');
-  const [form, setForm] = useState({
-    name: '',
-    category: 'School Events',
-    description: '',
-    startDate: '',
-    endDate: '',
-    startTime: '',
-    endTime: '',
-    registrationDeadline: '',
-    venueType: 'PHYSICAL' as 'PHYSICAL' | 'ONLINE' | 'HYBRID',
-    venue: '',
-    onlineLink: '',
-    maxParticipants: '',
-    eligibleParticipants: 'Students',
-    gradeEligibility: '',
-    registrationRequired: true,
-    approvalMode: 'MANUAL' as 'AUTOMATIC' | 'MANUAL',
-    allowWaitlist: false,
-    instructions: '',
-    visibility: 'SCHOOL_ONLY',
-    contactPerson: '',
-    status: 'DRAFT',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -153,87 +119,6 @@ export function EventsManagementView({
     void load();
   }, [load]);
 
-  async function createEvent(e: FormEvent, targetStatus: 'DRAFT' | 'PUBLISHED' = 'DRAFT') {
-    e.preventDefault();
-    if (submitting) return;
-    setFormError(null);
-
-    if (!form.name.trim() || !form.category.trim() || !form.startDate || !form.endDate) {
-      setFormError('Please fill in all required fields (Name, Category, Start Date, End Date).');
-      return;
-    }
-    if (new Date(form.endDate) < new Date(form.startDate)) {
-      setFormError('End Date cannot be before Start Date.');
-      return;
-    }
-    if (form.registrationDeadline && new Date(form.registrationDeadline) > new Date(form.startDate)) {
-      setFormError('Registration Deadline must be on or before the Start Date.');
-      return;
-    }
-    if ((form.venueType === 'ONLINE' || form.venueType === 'HYBRID') && form.onlineLink.trim()) {
-      try {
-        new URL(form.onlineLink.trim());
-      } catch {
-        setFormError('Please enter a valid Online Meeting URL (e.g., https://meet.google.com/...).');
-        return;
-      }
-    }
-
-    try {
-      setSubmitting(true);
-      const endpoint = editingEventId ? `/school-admin/events/${editingEventId}` : '/school-admin/events';
-      const method = editingEventId ? 'PATCH' : 'POST';
-      await apiRequest(endpoint, accessToken, {
-        method,
-        body: JSON.stringify({
-          name: form.name.trim(),
-          category: form.category.trim(),
-          description: form.description.trim() || undefined,
-          startDate: form.startDate,
-          endDate: form.endDate,
-          startTime: form.startTime || undefined,
-          endTime: form.endTime || undefined,
-          registrationDeadline: form.registrationDeadline || undefined,
-          venueType: form.venueType,
-          venue: form.venue.trim() || undefined,
-          onlineLink: form.venueType !== 'PHYSICAL' ? form.onlineLink.trim() || undefined : undefined,
-          maxParticipants: form.maxParticipants ? Number(form.maxParticipants) : undefined,
-          eligibleParticipants: form.eligibleParticipants || undefined,
-          gradeEligibility: form.gradeEligibility.trim() || undefined,
-          registrationRequired: form.registrationRequired,
-          approvalMode: form.approvalMode,
-          allowWaitlist: form.allowWaitlist,
-          instructions: form.instructions.trim() || undefined,
-          visibility: form.visibility,
-          contactPerson: form.contactPerson.trim() || undefined,
-          status: targetStatus,
-        }),
-      });
-      setShowCreate(false);
-      setEditingEventId(null);
-      onNotify(
-        editingEventId
-          ? 'Event updated'
-          : targetStatus === 'PUBLISHED'
-            ? 'Event published'
-            : 'Event saved as draft',
-        'success',
-      );
-      await load();
-    } catch (err) {
-      const msg =
-        err instanceof ApiError && err.details?.length
-          ? `${err.message}: ${err.details.join(', ')}`
-          : err instanceof Error
-            ? err.message
-            : 'Failed to create event';
-      setFormError(msg);
-      onNotify(msg, 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   async function updateStatus(id: string, status: string) {
     try {
       await apiRequest(`/school-admin/events/${id}`, accessToken, {
@@ -244,6 +129,39 @@ export function EventsManagementView({
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Update failed', 'error');
+    }
+  }
+
+  async function openRegistrationsModal(ev: EventItem) {
+    setRegEvent(ev);
+    try {
+      const full = await apiRequest<{
+        registrations?: {
+          id: string;
+          participantName: string;
+          participantType: string;
+          status: string;
+          attendanceStatus: string;
+        }[];
+      }>(`/school-admin/events/${ev.id}`, accessToken);
+      setRegList(full.registrations ?? []);
+    } catch {
+      setRegList([]);
+    }
+  }
+
+  async function reviewRegistration(regId: string, action: 'APPROVE' | 'REJECT' | 'WAITLIST' | 'CANCEL') {
+    if (!regEvent) return;
+    try {
+      await apiRequest(`/school-admin/events/registrations/${regId}/review`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      });
+      onNotify(`Registration ${action.toLowerCase()}d`, 'success');
+      await openRegistrationsModal(regEvent);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Review failed', 'error');
     }
   }
 
@@ -300,11 +218,7 @@ export function EventsManagementView({
         <button
           type="button"
           className="btn btn-primary sa-btn-sm"
-          onClick={() => {
-            setEditingEventId(null);
-            setFormError(null);
-            setShowCreate(true);
-          }}
+          onClick={() => navigate('/school-admin/events/create')}
         >
           + Create Event
         </button>
@@ -373,66 +287,18 @@ export function EventsManagementView({
                             Complete
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary sa-btn-sm"
+                          onClick={() => void openRegistrationsModal(ev)}
+                        >
+                          Registrations ({ev._count.registrations})
+                        </button>
                         {ev.status !== 'COMPLETED' && ev.status !== 'CANCELLED' && (
                           <button
                             type="button"
                             className="btn btn-secondary sa-btn-sm"
-                            onClick={async () => {
-                              try {
-                                setFormError(null);
-                                const full = await apiRequest<{
-                                  id: string;
-                                  name: string;
-                                  category: string;
-                                  description?: string | null;
-                                  startDate: string;
-                                  endDate: string;
-                                  startTime?: string | null;
-                                  endTime?: string | null;
-                                  registrationDeadline?: string | null;
-                                  venueType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
-                                  venue?: string | null;
-                                  onlineLink?: string | null;
-                                  maxParticipants?: number | null;
-                                  eligibleParticipants?: string | null;
-                                  gradeEligibility?: string | null;
-                                  registrationRequired?: boolean;
-                                  approvalMode?: 'AUTOMATIC' | 'MANUAL';
-                                  allowWaitlist?: boolean;
-                                  instructions?: string | null;
-                                  visibility: string;
-                                  contactPerson?: string | null;
-                                  status: string;
-                                }>(`/school-admin/events/${ev.id}`, accessToken);
-                                setEditingEventId(ev.id);
-                                setForm({
-                                  name: full.name,
-                                  category: full.category,
-                                  description: full.description ?? '',
-                                  startDate: full.startDate.slice(0, 10),
-                                  endDate: full.endDate.slice(0, 10),
-                                  startTime: full.startTime ?? '',
-                                  endTime: full.endTime ?? '',
-                                  registrationDeadline: full.registrationDeadline ? full.registrationDeadline.slice(0, 10) : '',
-                                  venueType: full.venueType ?? 'PHYSICAL',
-                                  venue: full.venue ?? '',
-                                  onlineLink: full.onlineLink ?? '',
-                                  maxParticipants: full.maxParticipants != null ? String(full.maxParticipants) : '',
-                                  eligibleParticipants: full.eligibleParticipants ?? 'Students',
-                                  gradeEligibility: full.gradeEligibility ?? '',
-                                  registrationRequired: full.registrationRequired ?? true,
-                                  approvalMode: full.approvalMode ?? 'MANUAL',
-                                  allowWaitlist: full.allowWaitlist ?? false,
-                                  instructions: full.instructions ?? '',
-                                  visibility: full.visibility,
-                                  contactPerson: full.contactPerson ?? '',
-                                  status: full.status,
-                                });
-                                setShowCreate(true);
-                              } catch (err) {
-                                onNotify(err instanceof Error ? err.message : 'Failed to load event details', 'error');
-                              }
-                            }}
+                            onClick={() => navigate(`/school-admin/events/${ev.id}/edit`)}
                           >
                             Edit
                           </button>
@@ -546,201 +412,63 @@ export function EventsManagementView({
         ))}
 
 
-      {showCreate && (
-        <Modal
-          title={editingEventId ? 'Edit Event' : 'Create New Event'}
-          onClose={() => {
-            if (!submitting) {
-              setShowCreate(false);
-              setEditingEventId(null);
-            }
-          }}
-        >
-          <form onSubmit={(e) => void createEvent(e, 'DRAFT')} style={{ display: 'grid', gap: '1rem', maxHeight: '72vh', overflowY: 'auto', paddingRight: '4px' }}>
-            {formError && (
-              <div style={{ padding: '0.6rem 0.85rem', borderRadius: 8, background: 'rgba(239,68,68,0.14)', color: '#fca5a5', fontSize: '0.85rem' }}>
-                {formError}
-                
-    </div>
-            )}
-
-            <div style={{ fontWeight: 700, fontSize: '0.85rem', opacity: 0.85, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 4 }}>
-              1. Basic Event Information
-              
-    </div>
-            <div className="sa-form-grid">
-              <div className="sa-field">
-                <label>Event Name *</label>
-                <input className="sa-input" required placeholder="e.g., Annual Science Exhibition 2027" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>Event Category *</label>
-                <select className="sa-select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>
-                  <option value="School Events">School Events</option>
-                  <option value="Inter-School Events">Inter-School Events</option>
-                  <option value="Cultural Events">Cultural Events</option>
-                  <option value="Academic Events">Academic Events</option>
-                  <option value="Sports Events">Sports Events</option>
-                  <option value="Workshops & Seminars">Workshops &amp; Seminars</option>
-                </select>
-                
-    </div>
-              <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
-                <label>Description</label>
-                <textarea className="sa-textarea" rows={3} placeholder="Describe the event programme, highlights, and objectives..." value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-                
-    </div>
-              
-    </div>
-
-            <div style={{ fontWeight: 700, fontSize: '0.85rem', opacity: 0.85, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 4 }}>
-              2. Date &amp; Time
-              
-    </div>
-            <div className="sa-form-grid">
-              <div className="sa-field">
-                <label>Start Date *</label>
-                <input className="sa-input" type="date" required value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>Start Time</label>
-                <input className="sa-input" type="time" value={form.startTime} onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>End Date *</label>
-                <input className="sa-input" type="date" required value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>End Time</label>
-                <input className="sa-input" type="time" value={form.endTime} onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>Registration Deadline</label>
-                <input className="sa-input" type="date" value={form.registrationDeadline} onChange={(e) => setForm((f) => ({ ...f, registrationDeadline: e.target.value }))} />
-                
-    </div>
-              
-    </div>
-
-            <div style={{ fontWeight: 700, fontSize: '0.85rem', opacity: 0.85, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 4 }}>
-              3. Venue &amp; Event Mode
-              
-    </div>
-            <div className="sa-form-grid">
-              <div className="sa-field">
-                <label>Event Mode</label>
-                <select className="sa-select" value={form.venueType} onChange={(e) => setForm((f) => ({ ...f, venueType: e.target.value as 'PHYSICAL' | 'ONLINE' | 'HYBRID' }))}>
-                  <option value="PHYSICAL">Physical</option>
-                  <option value="ONLINE">Online</option>
-                  <option value="HYBRID">Hybrid</option>
-                </select>
-                
-    </div>
-              {form.venueType !== 'ONLINE' && (
-                <div className="sa-field">
-                  <label>Venue Name</label>
-                  <input className="sa-input" placeholder="e.g., Main Auditorium" value={form.venue} onChange={(e) => setForm((f) => ({ ...f, venue: e.target.value }))} />
-                  
-    </div>
-              )}
-              {form.venueType !== 'PHYSICAL' && (
-                <div className="sa-field">
-                  <label>Online Meeting URL</label>
-                  <input className="sa-input" type="url" placeholder="https://meet.google.com/..." value={form.onlineLink} onChange={(e) => setForm((f) => ({ ...f, onlineLink: e.target.value }))} />
-                  
-    </div>
-              )}
-              
-    </div>
-
-            <div style={{ fontWeight: 700, fontSize: '0.85rem', opacity: 0.85, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 4 }}>
-              4. Participants, Registration &amp; Visibility
-              
-    </div>
-            <div className="sa-form-grid">
-              <div className="sa-field">
-                <label>Max Participants</label>
-                <input className="sa-input" type="number" min={1} placeholder="Unlimited if empty" value={form.maxParticipants} onChange={(e) => setForm((f) => ({ ...f, maxParticipants: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>Eligible Participants</label>
-                <select className="sa-select" value={form.eligibleParticipants} onChange={(e) => setForm((f) => ({ ...f, eligibleParticipants: e.target.value }))}>
-                  <option value="Students">Students</option>
-                  <option value="Teachers">Teachers</option>
-                  <option value="Both">Both Students &amp; Teachers</option>
-                </select>
-                
-    </div>
-              <div className="sa-field">
-                <label>Eligible Classes / Grades</label>
-                <input className="sa-input" placeholder="e.g., Grades 8–12" value={form.gradeEligibility} onChange={(e) => setForm((f) => ({ ...f, gradeEligibility: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field">
-                <label>Visibility</label>
-                <select className="sa-select" value={form.visibility} onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value }))}>
-                  <option value="SCHOOL_ONLY">School Only</option>
-                  <option value="INTER_SCHOOL">Invited Schools (Inter-School)</option>
-                  <option value="WIDER_AUDIENCE">Public / Wider Audience</option>
-                </select>
-                
-    </div>
-              <div className="sa-field">
-                <label>Registration Approval</label>
-                <select className="sa-select" value={form.approvalMode} onChange={(e) => setForm((f) => ({ ...f, approvalMode: e.target.value as 'AUTOMATIC' | 'MANUAL' }))}>
-                  <option value="MANUAL">Manual Approval</option>
-                  <option value="AUTOMATIC">Automatic Approval</option>
-                </select>
-                
-    </div>
-              <div className="sa-field">
-                <label>Contact Person</label>
-                <input className="sa-input" placeholder="Coordinator name" value={form.contactPerson} onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))} />
-                
-    </div>
-              <div className="sa-field" style={{ gridColumn: '1 / -1' }}>
-                <label>Participation Instructions</label>
-                <textarea className="sa-textarea" rows={2} placeholder="Dress code, reporting time, or required materials..." value={form.instructions} onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))} />
-                
-    </div>
-              
-    </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-              <button type="button" className="btn btn-secondary sa-btn-sm" disabled={submitting} onClick={() => setShowCreate(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-secondary sa-btn-sm" disabled={submitting}>
-                {submitting ? 'Saving...' : 'Save as Draft'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary sa-btn-sm"
-                disabled={submitting}
-                onClick={(e) => void createEvent(e, 'PUBLISHED')}
-              >
-                {submitting ? 'Publishing...' : 'Publish Event'}
-              </button>
-              
-    </div>
-          </form>
-        </Modal>
-      )}
-
       {regEvent && (
-        <Modal title={`Register Participant: ${regEvent.name}`} onClose={() => setRegEvent(null)}>
-          <form onSubmit={(e) => void addReg(e)} className="sa-toolbar">
-            <input className="sa-input" required placeholder="Participant / Student Name" value={participantName} onChange={(e) => setParticipantName(e.target.value)} />
-            <button type="submit" className="btn btn-primary sa-btn-sm">
-              Register
-            </button>
-          </form>
+        <Modal title={`Registrations: ${regEvent.name}`} onClose={() => setRegEvent(null)}>
+          <div style={{ display: 'grid', gap: '1rem', maxHeight: '70vh', overflowY: 'auto' }}>
+            <form onSubmit={(e) => void addReg(e)} className="sa-toolbar">
+              <input
+                className="sa-input"
+                required
+                placeholder="Add Participant / Student Name"
+                value={participantName}
+                onChange={(e) => setParticipantName(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary sa-btn-sm">
+                Add Participant
+              </button>
+            </form>
+            {regList.length === 0 ? (
+              <EmptyState title="No registrations yet" description="Student and manual registrations will appear here." />
+            ) : (
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    <th>Participant</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {regList.map((r) => (
+                    <tr key={r.id}>
+                      <td>{r.participantName}</td>
+                      <td><StatusBadge status={r.status} /></td>
+                      <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {r.status !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary sa-btn-sm"
+                            onClick={() => void reviewRegistration(r.id, 'APPROVE')}
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {r.status !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary sa-btn-sm"
+                            onClick={() => void reviewRegistration(r.id, 'REJECT')}
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </Modal>
       )}
 
