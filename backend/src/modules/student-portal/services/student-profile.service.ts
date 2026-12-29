@@ -278,10 +278,34 @@ export class StudentProfileService {
     const verifiedSkillsCount = skills.filter(
       (s) => s.isVerified || s.status === SkillVerificationStatus.VERIFIED,
     ).length;
+    const clubCertAchievements = base.achievements.filter((a) =>
+      a.title.startsWith('[CERTIFICATE] '),
+    );
+    const regularAchievements = base.achievements.filter(
+      (a) => !a.title.startsWith('[CERTIFICATE] '),
+    );
+    const mergedCertificates = [
+      ...base.certificates,
+      ...clubCertAchievements.map((a) => ({
+        id: a.id,
+        title: a.title.replace(/^\[CERTIFICATE\]\s*/, ''),
+        certificateCode: a.issuingOrganization || 'CLUB',
+        certificateFileId: a.evidenceFileId ?? null,
+        rankOrAward: a.description?.trim() || a.title.replace(/^\[CERTIFICATE\]\s*/, ''),
+        publishedAt: a.achievementDate,
+        competition: {
+          id: a.id,
+          name: a.issuingOrganization || a.title.replace(/^\[CERTIFICATE\]\s*/, ''),
+          organiserName: student.school.name,
+          competitionDate: a.achievementDate,
+        },
+      })),
+    ];
+
     const publishedProjectsCount = base.projects.filter(
       (p) => p.status === ProjectStatus.PUBLISHED,
     ).length;
-    const verifiedAchievementsCount = base.achievements.filter(
+    const verifiedAchievementsCount = regularAchievements.filter(
       (a) => a.status === AchievementStatus.VERIFIED,
     ).length;
 
@@ -292,13 +316,15 @@ export class StudentProfileService {
       skills.length > 0,
       verifiedSkillsCount > 0,
       base.projects.length > 0,
-      base.achievements.length > 0,
+      regularAchievements.length > 0,
       verifiedAchievementsCount > 0,
     ];
     const completionPercent = Math.round((checks.filter(Boolean).length / checks.length) * 100);
 
     return {
       ...base,
+      achievements: regularAchievements,
+      certificates: mergedCertificates,
       skills,
       milestones,
       share: activeShare
@@ -316,11 +342,11 @@ export class StudentProfileService {
         pendingSkills: skills.filter((s) => s.status === SkillVerificationStatus.PENDING).length,
         totalProjects: base.projects.length,
         publishedProjects: publishedProjectsCount,
-        totalAchievements: base.achievements.length,
+        totalAchievements: regularAchievements.length,
         verifiedAchievements: verifiedAchievementsCount,
-        pendingAchievements: base.achievements.filter((a) => a.status === AchievementStatus.PENDING)
+        pendingAchievements: regularAchievements.filter((a) => a.status === AchievementStatus.PENDING)
           .length,
-        totalCertificates: base.certificates.length,
+        totalCertificates: mergedCertificates.length,
         totalMilestones: milestones.length,
       },
     };

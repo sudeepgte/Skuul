@@ -35,6 +35,7 @@ interface ClubDetail {
     memberships: {
       id: string;
       status: string;
+      remarks?: string | null;
       student: { id: string; studentClass: string | null; section: string | null; user: { fullName: string | null } };
     }[];
     activities: {
@@ -49,6 +50,25 @@ interface ClubDetail {
     }[];
   };
   projects: { id: string; title: string; category: string; student: { user: { fullName: string | null } } }[];
+  announcements?: { id: string; title: string; description: string; priority: string; publishedAt: string; targetAudience?: string }[];
+  achievements?: {
+    id: string;
+    title: string;
+    description: string | null;
+    achievementDate: string;
+    status: string;
+    student: { id: string; studentClass: string | null; section: string | null; user: { fullName: string | null } };
+  }[];
+  certificates?: {
+    id: string;
+    title: string;
+    description: string | null;
+    achievementDate: string;
+    status: string;
+    relatedEventId?: string | null;
+    evidenceFileId?: string | null;
+    student: { id: string; studentClass: string | null; section: string | null; user: { fullName: string | null } };
+  }[];
 }
 
 export function ClubManagementView({
@@ -60,7 +80,24 @@ export function ClubManagementView({
 }) {
   const [clubs, setClubs] = useState<ClubItem[]>([]);
   const [selected, setSelected] = useState<ClubDetail | null>(null);
-  const [manageTab, setManageTab] = useState<'ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS'>('ACTIVITIES');
+  const [manageTab, setManageTab] = useState<'ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS' | 'ANNOUNCEMENTS' | 'ACHIEVEMENTS' | 'CERTIFICATES'>('ACTIVITIES');
+  const [certForm, setCertForm] = useState({
+    studentId: '',
+    activityId: '',
+    title: '',
+    description: '',
+    achievementDate: new Date().toISOString().slice(0, 10),
+    evidenceFileId: '',
+  });
+  const [certPreview, setCertPreview] = useState('');
+  const [achForm, setAchForm] = useState({
+    studentId: '',
+    title: '',
+    position: '1st Place (Winner)',
+    description: '',
+    achievementDate: new Date().toISOString().slice(0, 10),
+  });
+  const [selectedActivityId, setSelectedActivityId] = useState<string>('');
   const [studentStatuses, setStudentStatuses] = useState<Record<string, string>>({});
   const [viewClub, setViewClub] = useState<ClubDetail['club'] | null>(null);
   const [actOpen, setActOpen] = useState(false);
@@ -87,10 +124,37 @@ export function ClubManagementView({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void load();
+      if (selected?.club.id) {
+        void apiRequest<ClubDetail>(`/teacher-portal/clubs/${selected.club.id}`, accessToken)
+          .then((res) => setSelected(res))
+          .catch(() => {});
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [load, selected?.club.id, accessToken]);
+
+  function isSameLocalDay(dateStr: string): boolean {
+    const now = new Date();
+    const d = new Date(dateStr);
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
+  }
+
   async function openClub(id: string) {
     try {
       const res = await apiRequest<ClubDetail>(`/teacher-portal/clubs/${id}`, accessToken);
       setSelected(res);
+      setSelectedActivityId((prev) => {
+        if (prev && res.club.activities.some((a) => a.id === prev)) return prev;
+        const todayAct = res.club.activities.find((a) => isSameLocalDay(a.activityDate));
+        return todayAct?.id ?? res.club.activities[0]?.id ?? '';
+      });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load club details', 'error');
     }
@@ -117,6 +181,21 @@ export function ClubManagementView({
     }
   }
 
+  async function deleteActivity(activityId: string, title: string) {
+    if (!selected) return;
+    if (!window.confirm(`Delete activity "${title}"? This will also remove its attendance records.`)) return;
+    try {
+      await apiRequest(`/teacher-portal/clubs/${selected.club.id}/activities/${activityId}`, accessToken, {
+        method: 'DELETE',
+      });
+      onNotify('Activity deleted', 'success');
+      await openClub(selected.club.id);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete activity', 'error');
+    }
+  }
+
   async function markPresent(activityId: string, studentId: string, status: 'PRESENT' | 'ABSENT' | 'EXCUSED') {
     if (!selected) return;
     try {
@@ -137,18 +216,14 @@ export function ClubManagementView({
 
   function canMarkAttendance(activity: ClubDetail['club']['activities'][number]): { allowed: boolean; reason?: string } {
     const now = new Date();
-    const actDate = new Date(activity.activityDate);
-    const sameDay =
-      actDate.getFullYear() === now.getFullYear() &&
-      actDate.getMonth() === now.getMonth() &&
-      actDate.getDate() === now.getDate();
+    const sameDay = isSameLocalDay(activity.activityDate);
 
     if (!sameDay) {
       return { allowed: false, reason: `Attendance can only be marked on ${formatDate(activity.activityDate)}.` };
     }
 
     const toMinutes = (hhmm: string) => {
-      const [h, m] = hhmm.split(':').map(Number);
+      const [h, m] = hhmm.trim().split(/[:.]/).map(Number);
       return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
     };
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -172,7 +247,7 @@ export function ClubManagementView({
     const actDate = new Date(activity.activityDate);
     const endOfEvent = new Date(actDate.getFullYear(), actDate.getMonth(), actDate.getDate(), 23, 59, 59, 999);
     if (activity.endTime) {
-      const [h, m] = activity.endTime.split(':').map(Number);
+      const [h, m] = activity.endTime.trim().split(/[:.]/).map(Number);
       if (Number.isFinite(h) && Number.isFinite(m)) {
         endOfEvent.setHours(h, m, 0, 0);
       }
@@ -184,6 +259,93 @@ export function ClubManagementView({
       };
     }
     return { allowed: true };
+  }
+
+  async function savePerformance(studentId: string, remarks: string, studentName: string) {
+    if (!selected) return;
+    try {
+      await apiRequest(
+        `/teacher-portal/clubs/${selected.club.id}/members/${studentId}/performance`,
+        accessToken,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ remarks: remarks.trim() }),
+        },
+      );
+      onNotify(`Saved performance for ${studentName}`, 'success');
+      await openClub(selected.club.id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save performance', 'error');
+    }
+  }
+
+  async function uploadCertificatePhoto(file: File | null) {
+    if (!file) return;
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('category', 'ACHIEVEMENT_EVIDENCE');
+      const saved = await apiRequest<{ id: string }>('/files/upload', accessToken, { method: 'POST', body: fd });
+      setCertForm((p) => ({ ...p, evidenceFileId: saved.id }));
+      setCertPreview(URL.createObjectURL(file));
+      onNotify('Certificate photo uploaded', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Photo upload failed', 'error');
+    }
+  }
+
+  async function issueCertificate(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    if (!certForm.studentId || !certForm.title.trim()) {
+      onNotify('Please select a student and enter the certificate title', 'error');
+      return;
+    }
+    try {
+      await apiRequest(`/teacher-portal/clubs/${selected.club.id}/certificates`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId: certForm.studentId,
+          activityId: certForm.activityId || undefined,
+          title: certForm.title.trim(),
+          description: certForm.description.trim() || undefined,
+          achievementDate: certForm.achievementDate,
+          evidenceFileId: certForm.evidenceFileId || undefined,
+        }),
+      });
+      setCertForm((p) => ({ ...p, title: '', description: '', evidenceFileId: '' }));
+      setCertPreview('');
+      onNotify('Certificate issued and student notified', 'success');
+      await openClub(selected.club.id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to issue certificate', 'error');
+    }
+  }
+
+  async function recordAchievement(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    if (!achForm.studentId || !achForm.title.trim()) {
+      onNotify('Please select a student and enter the competition title', 'error');
+      return;
+    }
+    try {
+      await apiRequest(`/teacher-portal/clubs/${selected.club.id}/achievements`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId: achForm.studentId,
+          title: achForm.title.trim(),
+          position: achForm.position,
+          description: achForm.description.trim() || undefined,
+          achievementDate: achForm.achievementDate,
+        }),
+      });
+      setAchForm((p) => ({ ...p, title: '', description: '' }));
+      onNotify('Achievement recorded and student notified', 'success');
+      await openClub(selected.club.id);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to record achievement', 'error');
+    }
   }
 
   async function reviewMembership(membershipId: string, status: 'APPROVED' | 'REJECTED') {
@@ -313,7 +475,10 @@ export function ClubManagementView({
                 ['MEMBERS', `Club Members (${selected.club.memberships.filter((m) => m.status === 'APPROVED').length})`],
                 ['ATTENDANCE', 'Attendance'],
                 ['STATUS', 'Update Status'],
-              ] as ['ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS', string][]
+                ['ANNOUNCEMENTS', `Announcements (${selected.announcements?.length ?? 0})`],
+                ['ACHIEVEMENTS', `Achievements (${selected.achievements?.length ?? 0})`],
+                ['CERTIFICATES', `Certificates (${selected.certificates?.length ?? 0})`],
+              ] as ['ACTIVITIES' | 'REQUESTS' | 'MEMBERS' | 'ATTENDANCE' | 'STATUS' | 'ANNOUNCEMENTS' | 'ACHIEVEMENTS' | 'CERTIFICATES', string][]
             ).map(([k, label]) => (
               <button
                 key={k}
@@ -333,7 +498,7 @@ export function ClubManagementView({
               <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No activities scheduled yet.</div>
             ) : (
               <table className="sa-table">
-                <thead><tr><th>Activity</th><th>Date</th><th>Location</th><th>Attendance Marked</th><th>Status</th></tr></thead>
+                <thead><tr><th>Activity</th><th>Date</th><th>Location</th><th>Attendance Marked</th><th>Status</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
                 <tbody>
                   {selected.club.activities.map((a) => (
                     <tr key={a.id}>
@@ -342,6 +507,16 @@ export function ClubManagementView({
                       <td>{a.location ?? '—'}</td>
                       <td>{a.attendances.length}</td>
                       <td><StatusBadge status={a.status} /></td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary sa-btn-sm"
+                          style={{ color: '#ef4444', borderColor: 'rgba(239,68,68,0.35)' }}
+                          onClick={() => void deleteActivity(a.id, a.title)}
+                        >
+                          Delete
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -401,30 +576,77 @@ export function ClubManagementView({
             ) : selected.club.memberships.filter((m) => m.status === 'APPROVED').length === 0 ? (
               <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No approved members to mark attendance for.</div>
             ) : (() => {
-              const latestAct = selected.club.activities[0];
-              const gate = canMarkAttendance(latestAct);
+              const todayActivities = selected.club.activities.filter((a) => isSameLocalDay(a.activityDate));
+              const activeAct =
+                selected.club.activities.find((a) => a.id === selectedActivityId) ??
+                todayActivities[0] ??
+                selected.club.activities[0];
+              const gate = canMarkAttendance(activeAct);
               return (
                 <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div className="sa-field" style={{ minWidth: 280, flex: '1 1 280px', marginBottom: 0 }}>
+                      <label>Select Activity</label>
+                      <select
+                        className="sa-input"
+                        value={activeAct.id}
+                        onChange={(e) => setSelectedActivityId(e.target.value)}
+                      >
+                        {selected.club.activities.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.title} — {formatDate(a.activityDate)}{a.startTime ? ` · ${a.startTime}` : ''}{isSameLocalDay(a.activityDate) ? ' (Today)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                      Today&apos;s activities: <strong>{todayActivities.length}</strong> / {selected.club.activities.length} total
+                    </div>
+                  </div>
                   {!gate.allowed && (
                     <div className="alert alert-error" style={{ marginBottom: 10 }}>
                       {gate.reason}
                     </div>
                   )}
                   <table className="sa-table">
-                    <thead><tr><th>Student</th><th>Class</th><th>Latest Activity ({latestAct.title})</th></tr></thead>
+                    <thead><tr><th>Student</th><th>Class</th><th>Status</th><th>Mark Attendance ({activeAct.title})</th></tr></thead>
                     <tbody>
-                      {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => (
-                        <tr key={m.id}>
-                          <td>{m.student.user.fullName ?? 'Student'}</td>
-                          <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
-                          <td>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button type="button" className="btn btn-primary sa-btn-sm" disabled={!gate.allowed} onClick={() => void markPresent(latestAct.id, m.student.id, 'PRESENT')}>Present</button>
-                              <button type="button" className="btn btn-secondary sa-btn-sm" disabled={!gate.allowed} onClick={() => void markPresent(latestAct.id, m.student.id, 'ABSENT')}>Absent</button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => {
+                        const existing = activeAct.attendances.find((att) => att.studentId === m.student.id);
+                        return (
+                          <tr key={m.id}>
+                            <td>{m.student.user.fullName ?? 'Student'}</td>
+                            <td>{m.student.studentClass ?? '—'} {m.student.section ?? ''}</td>
+                            <td>
+                              {existing ? (
+                                <StatusBadge status={existing.status} />
+                              ) : (
+                                <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Not Marked</span>
+                              )}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className={`btn sa-btn-sm ${existing?.status === 'PRESENT' ? 'btn-primary' : 'btn-secondary'}`}
+                                  disabled={!gate.allowed}
+                                  onClick={() => void markPresent(activeAct.id, m.student.id, 'PRESENT')}
+                                >
+                                  Present
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`btn sa-btn-sm ${existing?.status === 'ABSENT' ? 'btn-primary' : 'btn-secondary'}`}
+                                  disabled={!gate.allowed}
+                                  onClick={() => void markPresent(activeAct.id, m.student.id, 'ABSENT')}
+                                >
+                                  Absent
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </>
@@ -435,10 +657,36 @@ export function ClubManagementView({
           {manageTab === 'STATUS' && (
             selected.club.memberships.filter((m) => m.status === 'APPROVED').length === 0 ? (
               <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No approved members to update status for.</div>
+            ) : selected.club.activities.length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>Schedule an activity first. Performance can be updated after the event is completed.</div>
             ) : (() => {
-              const gate = canUpdatePerformance(selected.club.activities[0]);
+              const todayActivities = selected.club.activities.filter((a) => isSameLocalDay(a.activityDate));
+              const activeAct =
+                selected.club.activities.find((a) => a.id === selectedActivityId) ??
+                todayActivities[0] ??
+                selected.club.activities[0];
+              const gate = canUpdatePerformance(activeAct);
               return (
                 <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <div className="sa-field" style={{ minWidth: 280, flex: '1 1 280px', marginBottom: 0 }}>
+                      <label>Select Activity</label>
+                      <select
+                        className="sa-input"
+                        value={activeAct.id}
+                        onChange={(e) => setSelectedActivityId(e.target.value)}
+                      >
+                        {selected.club.activities.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.title} — {formatDate(a.activityDate)}{a.startTime ? ` · ${a.startTime}` : ''}{isSameLocalDay(a.activityDate) ? ' (Today)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                      Today&apos;s activities: <strong>{todayActivities.length}</strong> / {selected.club.activities.length} total
+                    </div>
+                  </div>
                   {!gate.allowed && (
                     <div className="alert alert-error" style={{ marginBottom: 10 }}>
                       {gate.reason}
@@ -448,8 +696,7 @@ export function ClubManagementView({
                     <thead><tr><th>Student</th><th>Class</th><th>Performance Description</th><th>Action</th></tr></thead>
                     <tbody>
                       {selected.club.memberships.filter((m) => m.status === 'APPROVED').map((m) => {
-                        const key = `skuul_club_status_${selected.club.id}_${m.student.id}`;
-                        const current = studentStatuses[m.student.id] ?? localStorage.getItem(key) ?? '';
+                        const current = studentStatuses[m.student.id] ?? m.remarks ?? '';
                         return (
                           <tr key={m.id}>
                             <td>{m.student.user.fullName ?? 'Student'}</td>
@@ -469,9 +716,7 @@ export function ClubManagementView({
                                 className="btn btn-primary sa-btn-sm"
                                 disabled={!gate.allowed || !current.trim()}
                                 onClick={() => {
-                                  const trimmed = current.trim();
-                                  localStorage.setItem(key, trimmed);
-                                  onNotify(`Saved performance for ${m.student.user.fullName ?? 'student'}`, 'success');
+                                  void savePerformance(m.student.id, current, m.student.user.fullName ?? 'student');
                                 }}
                               >
                                 Save
@@ -485,6 +730,253 @@ export function ClubManagementView({
                 </>
               );
             })()
+          )}
+
+          {manageTab === 'ANNOUNCEMENTS' && (
+            (selected.announcements?.length ?? 0) === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No announcements from School Admin yet.</div>
+            ) : (
+              <table className="sa-table">
+                <thead><tr><th>Title</th><th>Description</th><th>Priority</th><th>Published</th></tr></thead>
+                <tbody>
+                  {(selected.announcements ?? []).map((ann) => (
+                    <tr key={ann.id}>
+                      <td><strong>{ann.title}</strong></td>
+                      <td style={{ maxWidth: 420, whiteSpace: 'pre-wrap' }}>{ann.description}</td>
+                      <td><StatusBadge status={ann.priority} /></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{formatDate(ann.publishedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          )}
+          {manageTab === 'ACHIEVEMENTS' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <form
+                onSubmit={(e) => void recordAchievement(e)}
+                className="cm-sa-section"
+                style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                <h4 className="cm-sa-section-title" style={{ margin: 0 }}>Record Club Competition Winner / Achievement</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <div className="sa-field">
+                    <label>Student</label>
+                    <select
+                      className="sa-input"
+                      required
+                      value={achForm.studentId}
+                      onChange={(e) => setAchForm({ ...achForm, studentId: e.target.value })}
+                    >
+                      <option value="">Select student...</option>
+                      {selected.club.memberships
+                        .filter((m) => m.status === 'APPROVED')
+                        .map((m) => (
+                          <option key={m.student.id} value={m.student.id}>
+                            {m.student.user.fullName ?? 'Student'} ({m.student.studentClass ?? '—'} {m.student.section ?? ''})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="sa-field">
+                    <label>Competition / Achievement Title</label>
+                    <input
+                      className="sa-input"
+                      required
+                      placeholder="e.g., Robotics Quiz"
+                      value={achForm.title}
+                      onChange={(e) => setAchForm({ ...achForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div className="sa-field">
+                    <label>Position / Rank</label>
+                    <select
+                      className="sa-input"
+                      value={achForm.position}
+                      onChange={(e) => setAchForm({ ...achForm, position: e.target.value })}
+                    >
+                      <option value="1st Place (Winner)">1st Place (Winner)</option>
+                      <option value="2nd Place">2nd Place</option>
+                      <option value="3rd Place">3rd Place</option>
+                      <option value="Participant">Participant</option>
+                    </select>
+                  </div>
+                  <div className="sa-field">
+                    <label>Date</label>
+                    <input
+                      type="date"
+                      className="sa-input"
+                      required
+                      value={achForm.achievementDate}
+                      onChange={(e) => setAchForm({ ...achForm, achievementDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="sa-field">
+                  <label>Notes (Optional)</label>
+                  <input
+                    className="sa-input"
+                    placeholder="Additional remarks..."
+                    value={achForm.description}
+                    onChange={(e) => setAchForm({ ...achForm, description: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <button type="submit" className="btn btn-primary sa-btn-sm">Save Achievement</button>
+                </div>
+              </form>
+
+              {(selected.achievements?.length ?? 0) === 0 ? (
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No achievements recorded yet for this club.</div>
+              ) : (
+                <table className="sa-table">
+                  <thead><tr><th>Student</th><th>Class</th><th>Achievement</th><th>Date</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {(selected.achievements ?? []).map((ach) => (
+                      <tr key={ach.id}>
+                        <td><strong>{ach.student.user.fullName ?? 'Student'}</strong></td>
+                        <td>{ach.student.studentClass ?? '—'} {ach.student.section ?? ''}</td>
+                        <td>
+                          <div>{ach.title}</div>
+                          {ach.description && <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{ach.description}</div>}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatDate(ach.achievementDate)}</td>
+                        <td><StatusBadge status={ach.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {manageTab === 'CERTIFICATES' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <form
+                onSubmit={(e) => void issueCertificate(e)}
+                className="cm-sa-section"
+                style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                <h4 className="cm-sa-section-title" style={{ margin: 0 }}>Issue Certificate for Club Event</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <div className="sa-field">
+                    <label>Student</label>
+                    <select
+                      className="sa-input"
+                      required
+                      value={certForm.studentId}
+                      onChange={(e) => setCertForm({ ...certForm, studentId: e.target.value })}
+                    >
+                      <option value="">Select student...</option>
+                      {selected.club.memberships
+                        .filter((m) => m.status === 'APPROVED')
+                        .map((m) => (
+                          <option key={m.student.id} value={m.student.id}>
+                            {m.student.user.fullName ?? 'Student'} ({m.student.studentClass ?? '—'} {m.student.section ?? ''})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="sa-field">
+                    <label>Club Event / Activity (Optional)</label>
+                    <select
+                      className="sa-input"
+                      value={certForm.activityId}
+                      onChange={(e) => setCertForm({ ...certForm, activityId: e.target.value })}
+                    >
+                      <option value="">General Club Certificate</option>
+                      {selected.club.activities.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.title} ({formatDate(a.activityDate)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sa-field">
+                    <label>Certificate Title</label>
+                    <input
+                      className="sa-input"
+                      required
+                      placeholder="e.g., Certificate of Excellence"
+                      value={certForm.title}
+                      onChange={(e) => setCertForm({ ...certForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div className="sa-field">
+                    <label>Issue Date</label>
+                    <input
+                      type="date"
+                      className="sa-input"
+                      required
+                      value={certForm.achievementDate}
+                      onChange={(e) => setCertForm({ ...certForm, achievementDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="sa-field">
+                  <label>Certificate Photo (Optional)</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sa-input"
+                    onChange={(e) => void uploadCertificatePhoto(e.target.files?.[0] ?? null)}
+                  />
+                  {certPreview && (
+                    <img
+                      src={certPreview}
+                      alt="Certificate preview"
+                      style={{ marginTop: 8, maxHeight: 140, borderRadius: 8, border: '1px solid var(--border)', objectFit: 'contain' }}
+                    />
+                  )}
+                </div>
+                <div className="sa-field">
+                  <label>Notes (Optional)</label>
+                  <input
+                    className="sa-input"
+                    placeholder="Additional remarks..."
+                    value={certForm.description}
+                    onChange={(e) => setCertForm({ ...certForm, description: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <button type="submit" className="btn btn-primary sa-btn-sm">Issue Certificate</button>
+                </div>
+              </form>
+
+              {(selected.certificates?.length ?? 0) === 0 ? (
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>No certificates issued yet for this club.</div>
+              ) : (
+                <table className="sa-table">
+                  <thead><tr><th>Student</th><th>Class</th><th>Certificate</th><th>Photo</th><th>Issue Date</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {(selected.certificates ?? []).map((cert) => (
+                      <tr key={cert.id}>
+                        <td><strong>{cert.student.user.fullName ?? 'Student'}</strong></td>
+                        <td>{cert.student.studentClass ?? '—'} {cert.student.section ?? ''}</td>
+                        <td>
+                          <div>{cert.title.replace(/^\[CERTIFICATE\]\s*/, '')}</div>
+                          {cert.description && <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{cert.description}</div>}
+                        </td>
+                        <td>
+                          {cert.evidenceFileId ? (
+                            <ClubCoverImage
+                              fileId={cert.evidenceFileId}
+                              accessToken={accessToken}
+                              alt={cert.title}
+                              style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatDate(cert.achievementDate)}</td>
+                        <td><StatusBadge status={cert.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -402,6 +402,16 @@ export class TeacherPortalController {
     return this.clubsService.createActivity(teacher, user, clubId, dto);
   }
 
+  @Delete('clubs/:clubId/activities/:activityId')
+  async deleteClubActivity(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+  ) {
+    return this.clubsService.deleteActivity(teacher, user, clubId, activityId);
+  }
+
   @Post('clubs/:clubId/activities/:activityId/attendance')
   async recordClubAttendance(
     @CurrentTeacher() teacher: TeacherContext,
@@ -411,6 +421,58 @@ export class TeacherPortalController {
     @Body() dto: RecordClubAttendanceDto,
   ) {
     return this.clubsService.recordAttendance(teacher, user, clubId, activityId, dto);
+  }
+
+  @Patch('clubs/:clubId/members/:studentId/performance')
+  async updateClubMemberPerformance(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Body() dto: { remarks: string },
+  ) {
+    return this.clubsService.updateMemberPerformance(
+      teacher,
+      user,
+      clubId,
+      studentId,
+      dto?.remarks ?? '',
+    );
+  }
+
+  @Post('clubs/:clubId/achievements')
+  async recordClubAchievement(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Body()
+    dto: {
+      studentId: string;
+      title: string;
+      position?: string;
+      description?: string;
+      achievementDate?: string;
+    },
+  ) {
+    return this.clubsService.recordAchievement(teacher, user, clubId, dto);
+  }
+
+  @Post('clubs/:clubId/certificates')
+  async issueClubCertificate(
+    @CurrentTeacher() teacher: TeacherContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('clubId', ParseUUIDPipe) clubId: string,
+    @Body()
+    dto: {
+      studentId: string;
+      title: string;
+      activityId?: string;
+      description?: string;
+      achievementDate?: string;
+      evidenceFileId?: string;
+    },
+  ) {
+    return this.clubsService.issueCertificate(teacher, user, clubId, dto);
   }
 
   @Patch('clubs/:clubId/memberships/:membershipId')

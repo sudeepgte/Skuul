@@ -280,6 +280,7 @@ export class StorageService {
             FileCategory.CLUB_LOGO,
             FileCategory.CLUB_ACTIVITY_ATTACHMENT,
             FileCategory.COMPETITION_CERTIFICATE,
+            FileCategory.ACHIEVEMENT_EVIDENCE,
             FileCategory.PROFILE_PICTURE,
             FileCategory.SOCIAL_MEDIA,
             FileCategory.SOCIAL_IMAGE,

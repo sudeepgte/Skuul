@@ -189,7 +189,31 @@ export class ClubsService {
       },
     });
     if (!club) throw new NotFoundException('Club not found in your school');
-    return club;
+    const achievements = await this.prisma.achievement.findMany({
+      where: {
+        schoolId,
+        category: 'CLUB',
+        issuingOrganization: club.name,
+        NOT: { title: { startsWith: '[CERTIFICATE] ' } },
+      },
+      orderBy: { achievementDate: 'desc' },
+      include: {
+        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+      },
+    });
+    const certificates = await this.prisma.achievement.findMany({
+      where: {
+        schoolId,
+        category: 'CLUB',
+        issuingOrganization: club.name,
+        title: { startsWith: '[CERTIFICATE] ' },
+      },
+      orderBy: { achievementDate: 'desc' },
+      include: {
+        student: { select: { id: true, studentClass: true, section: true, user: { select: { fullName: true } } } },
+      },
+    });
+    return { ...club, achievements, certificates };
   }
 
   async create(

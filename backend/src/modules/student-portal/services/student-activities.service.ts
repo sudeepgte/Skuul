@@ -143,13 +143,14 @@ export class StudentActivitiesService {
     const [myMembership, announcements, clubAchievements] = await Promise.all([
       this.prisma.clubMembership.findUnique({
         where: { clubId_studentId: { clubId, studentId: student.id } },
-        select: { status: true, createdAt: true },
+        select: { status: true, remarks: true, createdAt: true },
       }),
       this.prisma.schoolAnnouncement.findMany({
         where: {
           schoolId: student.school.id,
           status: 'PUBLISHED',
           targetAudience: { in: ['ALL', 'STUDENTS'] },
+          title: { startsWith: `[${club.name}]` },
         },
         orderBy: { publishedAt: 'desc' },
         take: 12,
@@ -160,6 +161,7 @@ export class StudentActivitiesService {
           schoolId: student.school.id,
           category: 'CLUB',
           status: 'VERIFIED',
+          issuingOrganization: club.name,
         },
         orderBy: { achievementDate: 'desc' },
         take: 15,
@@ -167,6 +169,7 @@ export class StudentActivitiesService {
           id: true,
           title: true,
           achievementDate: true,
+          evidenceFileId: true,
           student: { select: { user: { select: { fullName: true } } } },
         },
       }),
@@ -203,6 +206,7 @@ export class StudentActivitiesService {
       meetingDetails: club.meetingDetails,
       membershipType: club.membershipType,
       membershipStatus: myMembership?.status ?? null,
+      performanceStatus: myMembership?.remarks ?? null,
       activities: club.activities.map((a) => ({
         id: a.id,
         title: a.title,
@@ -222,12 +226,23 @@ export class StudentActivitiesService {
           : null,
       })),
       announcements,
-      achievements: clubAchievements.map((ach) => ({
-        id: ach.id,
-        title: ach.title,
-        achievementDate: ach.achievementDate,
-        studentName: ach.student.user.fullName || 'Student',
-      })),
+      certificates: clubAchievements
+        .filter((ach) => ach.title.startsWith('[CERTIFICATE] '))
+        .map((ach) => ({
+          id: ach.id,
+          title: ach.title.replace(/^\[CERTIFICATE\]\s*/, ''),
+          achievementDate: ach.achievementDate,
+          studentName: ach.student.user.fullName || 'Student',
+          evidenceFileId: ach.evidenceFileId ?? null,
+        })),
+      achievements: clubAchievements
+        .filter((ach) => !ach.title.startsWith('[CERTIFICATE] '))
+        .map((ach) => ({
+          id: ach.id,
+          title: ach.title,
+          achievementDate: ach.achievementDate,
+          studentName: ach.student.user.fullName || 'Student',
+        })),
       myStats: {
         totalActivities: club._count.activities,
         attendedCount,
