@@ -239,8 +239,6 @@ export class EventsService {
     if (requireComplete) {
       if (!input.name?.trim()) throw new BadRequestException('Event Name is required');
       if (!input.category?.trim()) throw new BadRequestException('Event Category is required');
-      if (!input.description?.trim())
-        throw new BadRequestException('Event Description is required');
       if (!input.startDate) throw new BadRequestException('Start Date is required');
       if (!input.endDate) throw new BadRequestException('End Date is required');
     }
@@ -276,13 +274,6 @@ export class EventsService {
     }
 
     const mode = input.venueType ?? 'PHYSICAL';
-    if (requireComplete && (mode === 'PHYSICAL' || mode === 'HYBRID')) {
-      if (!input.venue?.trim() && !input.addressLine1?.trim()) {
-        throw new BadRequestException(
-          'Venue Name or Address Line 1 is required for physical/hybrid events',
-        );
-      }
-    }
     if (requireComplete && (mode === 'ONLINE' || mode === 'HYBRID')) {
       if (!input.onlineLink?.trim()) {
         throw new BadRequestException('Meeting URL is required for online/hybrid events');
