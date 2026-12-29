@@ -554,7 +554,9 @@ export class SuperAdminEcosystemService {
     const existing = await this.prisma.competition.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Competition not found');
     const existingMeta =
-      existing.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)
+      existing.metadata &&
+      typeof existing.metadata === 'object' &&
+      !Array.isArray(existing.metadata)
         ? (existing.metadata as Record<string, unknown>)
         : {};
     const mergedMeta =
@@ -569,7 +571,9 @@ export class SuperAdminEcosystemService {
         ...(dto.rules !== undefined ? { rules: dto.rules.trim() || null } : {}),
         ...(dto.eligibility !== undefined ? { eligibility: dto.eligibility.trim() || null } : {}),
         ...(dto.participationType ? { participationType: dto.participationType } : {}),
-        ...(dto.registrationDeadline ? { registrationDeadline: new Date(dto.registrationDeadline) } : {}),
+        ...(dto.registrationDeadline
+          ? { registrationDeadline: new Date(dto.registrationDeadline) }
+          : {}),
         ...(dto.competitionDate ? { competitionDate: new Date(dto.competitionDate) } : {}),
         ...(dto.venueOrLink !== undefined ? { venueOrLink: dto.venueOrLink.trim() || null } : {}),
         ...(dto.maxTeamSize !== undefined ? { maxTeamSize: dto.maxTeamSize ?? null } : {}),

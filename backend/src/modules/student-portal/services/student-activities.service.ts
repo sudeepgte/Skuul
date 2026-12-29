@@ -457,7 +457,9 @@ export class StudentActivitiesService {
       CompetitionParticipationStatus.APPROVED,
     ];
     if (!participation || !confirmedStatuses.includes(participation.status)) {
-      throw new ForbiddenException('Your school has not confirmed participation in this competition');
+      throw new ForbiddenException(
+        'Your school has not confirmed participation in this competition',
+      );
     }
 
     const teamName = input.teamName?.trim() || `Entry-${student.id.slice(0, 6).toUpperCase()}`;

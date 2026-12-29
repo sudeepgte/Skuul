@@ -350,7 +350,11 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
       .get(`/api/v1/super-admin/competitions/${legacy.id}`)
       .set('Authorization', `Bearer ${rootToken}`)
       .expect(200);
-    const afterData = (getAfter.body as { data: { status: string; description: string; metadata: Record<string, unknown> } }).data;
+    const afterData = (
+      getAfter.body as {
+        data: { status: string; description: string; metadata: Record<string, unknown> };
+      }
+    ).data;
     expect(afterData.status).toBe('CLOSED');
     expect(afterData.description).toBe('Updated legacy description');
     expect(afterData.metadata.bannerUrl).toBe('https://example.com/banner.png');

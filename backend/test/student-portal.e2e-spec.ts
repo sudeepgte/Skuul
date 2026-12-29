@@ -324,7 +324,11 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
       .get('/api/v1/student-portal/competitions')
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(200);
-    expect(dataOf<{ competitions: Array<{ id: string }> }>(beforeA).competitions.some((c) => c.id === comp.id)).toBe(false);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(beforeA).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(false);
 
     await request(httpServer)
       .post(`/api/v1/student-portal/competitions/${comp.id}/register`)
@@ -353,13 +357,21 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
       .get('/api/v1/student-portal/competitions')
       .set('Authorization', `Bearer ${studentAToken}`)
       .expect(200);
-    expect(dataOf<{ competitions: Array<{ id: string }> }>(afterA).competitions.some((c) => c.id === comp.id)).toBe(true);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(afterA).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(true);
 
     const afterB = await request(httpServer)
       .get('/api/v1/student-portal/competitions')
       .set('Authorization', `Bearer ${studentBToken}`)
       .expect(200);
-    expect(dataOf<{ competitions: Array<{ id: string }> }>(afterB).competitions.some((c) => c.id === comp.id)).toBe(false);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(afterB).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(false);
 
     await request(httpServer)
       .post(`/api/v1/student-portal/competitions/${comp.id}/register`)
