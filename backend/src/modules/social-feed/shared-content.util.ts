@@ -48,14 +48,23 @@ export function encodeSharedMessage(marker: SharedContentMarker): string {
 }
 
 export function parseSharedMessage(content: string | null | undefined): SharedContentMarker | null {
-  if (!content || !content.startsWith(SHARED_MARKER_PREFIX) || !content.endsWith(SHARED_MARKER_SUFFIX)) {
+  if (
+    !content ||
+    !content.startsWith(SHARED_MARKER_PREFIX) ||
+    !content.endsWith(SHARED_MARKER_SUFFIX)
+  ) {
     return null;
   }
-  const raw = content.slice(SHARED_MARKER_PREFIX.length, content.length - SHARED_MARKER_SUFFIX.length);
+  const raw = content.slice(
+    SHARED_MARKER_PREFIX.length,
+    content.length - SHARED_MARKER_SUFFIX.length,
+  );
   try {
     const parsed = JSON.parse(raw) as Partial<SharedContentMarker>;
     if (
-      (parsed.entityType === 'POST' || parsed.entityType === 'REEL' || parsed.entityType === 'STORY') &&
+      (parsed.entityType === 'POST' ||
+        parsed.entityType === 'REEL' ||
+        parsed.entityType === 'STORY') &&
       typeof parsed.entityId === 'string' &&
       UUID_RE.test(parsed.entityId)
     ) {
@@ -81,7 +90,11 @@ export function formatSharedPreviewLabel(marker: SharedContentMarker): string {
   return marker.note?.trim() ? `${base}: ${marker.note.trim()}` : base;
 }
 
-async function isBlockedEitherWay(prisma: PrismaService, userA: string, userB: string): Promise<boolean> {
+async function isBlockedEitherWay(
+  prisma: PrismaService,
+  userA: string,
+  userB: string,
+): Promise<boolean> {
   if (userA === userB) return false;
   const block = await prisma.userBlock.findFirst({
     where: {
@@ -111,7 +124,10 @@ async function canViewerSeeAuthorContent(
     select: { profileVisibility: true, schoolId: true },
   });
 
-  if (visibility === VisibilityScope.PRIVATE || authorProfile?.profileVisibility === VisibilityScope.PRIVATE) {
+  if (
+    visibility === VisibilityScope.PRIVATE ||
+    authorProfile?.profileVisibility === VisibilityScope.PRIVATE
+  ) {
     const follows = await prisma.socialFollow.findUnique({
       where: { followerId_followingId: { followerId: viewerId, followingId: authorId } },
       select: { id: true },

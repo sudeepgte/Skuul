@@ -14,20 +14,10 @@ import {
 } from '@nestjs/common';
 import { ConversationType, PostModerationStatus, UserRole, VisibilityScope } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import {
-  encodeSharedMessage,
-  resolveSharedContentForViewer,
-  SharedEntityType,
-} from './shared-content.util';
+import { encodeSharedMessage, resolveSharedContentForViewer } from './shared-content.util';
 
 type RelationStatus =
-  | 'SELF'
-  | 'MUTUAL'
-  | 'FOLLOWING'
-  | 'FOLLOW_BACK'
-  | 'INCOMING_REQUEST'
-  | 'REQUESTED'
-  | 'NONE';
+  'SELF' | 'MUTUAL' | 'FOLLOWING' | 'FOLLOW_BACK' | 'INCOMING_REQUEST' | 'REQUESTED' | 'NONE';
 
 interface AuthReq {
   user: {
@@ -56,10 +46,7 @@ export class SocialFeedController {
 
   private async assertNotRestricted(studentId: string, actionType: string) {
     const restrictions = await this.getActiveRestrictions(studentId);
-    if (
-      restrictions.includes('SUSPEND_ALL') ||
-      restrictions.includes(actionType)
-    ) {
+    if (restrictions.includes('SUSPEND_ALL') || restrictions.includes(actionType)) {
       throw new ForbiddenException(
         `Your account is currently restricted from ${actionType.toLowerCase().replace(/_/g, ' ')}.`,
       );
@@ -128,7 +115,9 @@ export class SocialFeedController {
     for (const id of ids) {
       const found = fileMap.get(id);
       if (!found) {
-        throw new BadRequestException('Uploaded media file was not found. Please re-upload and try again.');
+        throw new BadRequestException(
+          'Uploaded media file was not found. Please re-upload and try again.',
+        );
       }
       if (found.uploadedById !== userId) {
         throw new ForbiddenException('You can only attach media files that you uploaded.');
@@ -139,15 +128,19 @@ export class SocialFeedController {
 
   private async buildMediaMetadataMap(fileIds: string[]) {
     const validIds = Array.from(new Set(fileIds.filter((id) => this.isUuid(id))));
-    if (validIds.length === 0) return new Map<string, {
-      id: string;
-      mimeType: string;
-      originalName: string;
-      viewUrl: string;
-      isVideo: boolean;
-      isAudio: boolean;
-      isImage: boolean;
-    }>();
+    if (validIds.length === 0)
+      return new Map<
+        string,
+        {
+          id: string;
+          mimeType: string;
+          originalName: string;
+          viewUrl: string;
+          isVideo: boolean;
+          isAudio: boolean;
+          isImage: boolean;
+        }
+      >();
     const files = await this.prisma.storedFile.findMany({
       where: { id: { in: validIds } },
       select: { id: true, mimeType: true, originalName: true },
@@ -235,7 +228,13 @@ export class SocialFeedController {
     const unique = Array.from(new Set(targetIds.filter((id) => id && id !== viewerId)));
     const map = new Map<
       string,
-      { status: RelationStatus; incomingRequestId: string | null; outgoingRequestId: string | null; isFollowing: boolean; followsMe: boolean }
+      {
+        status: RelationStatus;
+        incomingRequestId: string | null;
+        outgoingRequestId: string | null;
+        isFollowing: boolean;
+        followsMe: boolean;
+      }
     >();
     if (unique.length === 0) return map;
 
@@ -297,22 +296,26 @@ export class SocialFeedController {
 
   private async enrichUsersSummary(viewerId: string, userIds: string[]) {
     const unique = Array.from(new Set(userIds.filter((id) => this.isUuid(id))));
-    if (unique.length === 0) return new Map<string, {
-      id: string;
-      fullName: string;
-      username: string | null;
-      avatarFileId: string | null;
-      schoolId: string | null;
-      schoolName: string | null;
-      studentClass: string | null;
-      isPrivate: boolean;
-      hasActiveStory: boolean;
-      relationStatus: RelationStatus;
-      isFollowing: boolean;
-      followsMe: boolean;
-      incomingRequestId: string | null;
-      outgoingRequestId: string | null;
-    }>();
+    if (unique.length === 0)
+      return new Map<
+        string,
+        {
+          id: string;
+          fullName: string;
+          username: string | null;
+          avatarFileId: string | null;
+          schoolId: string | null;
+          schoolName: string | null;
+          studentClass: string | null;
+          isPrivate: boolean;
+          hasActiveStory: boolean;
+          relationStatus: RelationStatus;
+          isFollowing: boolean;
+          followsMe: boolean;
+          incomingRequestId: string | null;
+          outgoingRequestId: string | null;
+        }
+      >();
 
     const [users, relMap, storySet] = await Promise.all([
       this.prisma.user.findMany({
@@ -351,7 +354,7 @@ export class SocialFeedController {
             studentClass: u.studentProfile?.studentClass ?? null,
             isPrivate: u.studentProfile?.profileVisibility === VisibilityScope.PRIVATE,
             hasActiveStory: storySet.has(u.id),
-            relationStatus: (u.id === viewerId ? 'SELF' : rel?.status ?? 'NONE') as RelationStatus,
+            relationStatus: u.id === viewerId ? 'SELF' : (rel?.status ?? 'NONE'),
             isFollowing: Boolean(rel?.isFollowing),
             followsMe: Boolean(rel?.followsMe),
             incomingRequestId: rel?.incomingRequestId ?? null,
@@ -474,7 +477,9 @@ export class SocialFeedController {
         where.authorId = { notIn: excludedAuthors };
       }
       if (tab === 'FOLLOWING') {
-        where.authorId = { in: followingIds.length > 0 ? followingIds : ['00000000-0000-0000-0000-000000000000'] };
+        where.authorId = {
+          in: followingIds.length > 0 ? followingIds : ['00000000-0000-0000-0000-000000000000'],
+        };
       } else if (tab === 'SCHOOL' && schoolId) {
         where.schoolId = schoolId;
       }
@@ -530,7 +535,9 @@ export class SocialFeedController {
           fullName: true,
           role: true,
           profilePictureFileId: true,
-          studentProfile: { select: { username: true, studentClass: true, profileVisibility: true } },
+          studentProfile: {
+            select: { username: true, studentClass: true, profileVisibility: true },
+          },
         },
       }),
       this.prisma.school.findMany({
@@ -539,7 +546,10 @@ export class SocialFeedController {
       }),
       this.prisma.socialCategory.findMany({ select: { id: true, name: true } }),
       this.buildMediaMetadataMap(allMediaIds),
-      this.getRelationStatusMap(userId, posts.map((p) => p.authorId)),
+      this.getRelationStatusMap(
+        userId,
+        posts.map((p) => p.authorId),
+      ),
       this.getActiveStoryAuthorSet(posts.map((p) => p.authorId)),
     ]);
 
@@ -560,10 +570,10 @@ export class SocialFeedController {
         authorUsername: author?.studentProfile?.username ?? null,
         authorAvatarFileId: author?.profilePictureFileId ?? null,
         authorRole: author?.role ?? 'USER',
-        authorSchool: p.schoolId ? schoolMap.get(p.schoolId) ?? null : null,
+        authorSchool: p.schoolId ? (schoolMap.get(p.schoolId) ?? null) : null,
         authorIsPrivate: author?.studentProfile?.profileVisibility === VisibilityScope.PRIVATE,
         authorHasActiveStory: storySet.has(p.authorId),
-        authorRelationStatus: (p.authorId === userId ? 'SELF' : rel?.status ?? 'NONE') as RelationStatus,
+        authorRelationStatus: p.authorId === userId ? 'SELF' : (rel?.status ?? 'NONE'),
         authorIncomingRequestId: rel?.incomingRequestId ?? null,
         authorOutgoingRequestId: rel?.outgoingRequestId ?? null,
         isMine: p.authorId === userId,
@@ -573,7 +583,7 @@ export class SocialFeedController {
         mediaFileIds: p.mediaFileIds,
         mediaFiles,
         categoryId: p.categoryId,
-        categoryName: p.categoryId ? catMap.get(p.categoryId) ?? null : null,
+        categoryName: p.categoryId ? (catMap.get(p.categoryId) ?? null) : null,
         hashtags: p.hashtags,
         altText: p.altText,
         visibility: p.visibility,
@@ -632,7 +642,9 @@ export class SocialFeedController {
       throw new BadRequestException('Caption/content is required for text posts.');
     }
     if (requiresMedia && !isDraft && rawMediaIds.length === 0) {
-      throw new BadRequestException(`Please upload at least one media file for a ${postType.toLowerCase()} post.`);
+      throw new BadRequestException(
+        `Please upload at least one media file for a ${postType.toLowerCase()} post.`,
+      );
     }
 
     await this.checkRestrictedWords(content);
@@ -671,16 +683,15 @@ export class SocialFeedController {
           ? body.taggedUserIds.filter((x): x is string => typeof x === 'string')
           : [],
         relatedProjectId:
-          typeof body.relatedProjectId === 'string' && body.relatedProjectId ? body.relatedProjectId : null,
+          typeof body.relatedProjectId === 'string' && body.relatedProjectId
+            ? body.relatedProjectId
+            : null,
         altText: typeof body.altText === 'string' ? body.altText : null,
         allowComments: body.allowComments !== false,
         allowSharing: body.allowSharing !== false,
         hideLikeCount: Boolean(body.hideLikeCount),
         isDraft,
-        visibility:
-          body.visibility === 'PUBLIC'
-            ? VisibilityScope.PUBLIC
-            : VisibilityScope.SCHOOL,
+        visibility: body.visibility === 'PUBLIC' ? VisibilityScope.PUBLIC : VisibilityScope.SCHOOL,
         moderationStatus,
       },
     });
@@ -689,7 +700,11 @@ export class SocialFeedController {
   }
 
   @Patch('posts/:id')
-  async updatePost(@Req() req: AuthReq, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+  async updatePost(
+    @Req() req: AuthReq,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
     const post = await this.prisma.socialPost.findUnique({ where: { id } });
     if (!post) throw new NotFoundException('Post not found');
     if (post.authorId !== req.user.id) {
@@ -742,7 +757,10 @@ export class SocialFeedController {
     await this.prisma.socialReaction.create({
       data: { postId, userId, reactionType: 'LIKE' },
     });
-    const post = await this.prisma.socialPost.findUnique({ where: { id: postId }, select: { authorId: true } });
+    const post = await this.prisma.socialPost.findUnique({
+      where: { id: postId },
+      select: { authorId: true },
+    });
     if (post) {
       await this.notifyUser({
         actorId: userId,
@@ -765,10 +783,7 @@ export class SocialFeedController {
     @Body() body: { content?: string; parentId?: string },
   ) {
     const userId = req.user.id;
-    await this.assertNotRestricted(
-      userId,
-      body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS',
-    );
+    await this.assertNotRestricted(userId, body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS');
 
     const post = await this.prisma.socialPost.findUnique({ where: { id: postId } });
     if (!post) throw new NotFoundException('Post not found');
@@ -793,7 +808,9 @@ export class SocialFeedController {
       recipientId: post.authorId,
       type: body.parentId ? 'COMMENT_REPLY' : 'POST_COMMENT',
       title: body.parentId ? 'New Reply on Your Post' : 'New Comment on Your Post',
-      message: body.parentId ? `replied: "${content.slice(0, 60)}"` : `commented: "${content.slice(0, 60)}"`,
+      message: body.parentId
+        ? `replied: "${content.slice(0, 60)}"`
+        : `commented: "${content.slice(0, 60)}"`,
       entityType: 'POST',
       entityId: postId,
       actionUrl: '/student/feed',
@@ -821,7 +838,8 @@ export class SocialFeedController {
       await this.checkRestrictedWords(body.content);
     }
     if (typeof body.isPinned === 'boolean' || typeof body.isHidden === 'boolean') {
-      if (!isPostAuthor) throw new ForbiddenException('Only the post creator can pin or hide comments.');
+      if (!isPostAuthor)
+        throw new ForbiddenException('Only the post creator can pin or hide comments.');
     }
 
     const updated = await this.prisma.socialComment.update({
@@ -903,7 +921,9 @@ export class SocialFeedController {
         ...reels.flatMap((r) => r.comments.map((c) => c.authorId)),
       ]),
     );
-    const fileIds = reels.flatMap((r) => [r.videoFileId, r.coverFileId].filter(Boolean) as string[]);
+    const fileIds = reels.flatMap(
+      (r) => [r.videoFileId, r.coverFileId].filter(Boolean) as string[],
+    );
     const [users, mediaMap, relMap, storySet] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: authorIds } },
@@ -915,7 +935,10 @@ export class SocialFeedController {
         },
       }),
       this.buildMediaMetadataMap(fileIds),
-      this.getRelationStatusMap(userId, reels.map((r) => r.authorId)),
+      this.getRelationStatusMap(
+        userId,
+        reels.map((r) => r.authorId),
+      ),
       this.getActiveStoryAuthorSet(reels.map((r) => r.authorId)),
     ]);
     const userMap = new Map(users.map((u) => [u.id, u]));
@@ -925,7 +948,7 @@ export class SocialFeedController {
         const author = userMap.get(r.authorId);
         const rel = relMap.get(r.authorId);
         const videoMeta = mediaMap.get(r.videoFileId) ?? null;
-        const coverMeta = r.coverFileId ? mediaMap.get(r.coverFileId) ?? null : null;
+        const coverMeta = r.coverFileId ? (mediaMap.get(r.coverFileId) ?? null) : null;
         return {
           ...r,
           authorName: author?.fullName ?? 'Student',
@@ -933,7 +956,7 @@ export class SocialFeedController {
           authorAvatarFileId: author?.profilePictureFileId ?? null,
           authorIsPrivate: author?.studentProfile?.profileVisibility === VisibilityScope.PRIVATE,
           authorHasActiveStory: storySet.has(r.authorId),
-          authorRelationStatus: (r.authorId === userId ? 'SELF' : rel?.status ?? 'NONE') as RelationStatus,
+          authorRelationStatus: r.authorId === userId ? 'SELF' : (rel?.status ?? 'NONE'),
           authorIncomingRequestId: rel?.incomingRequestId ?? null,
           authorOutgoingRequestId: rel?.outgoingRequestId ?? null,
           isMine: r.authorId === userId,
@@ -973,7 +996,10 @@ export class SocialFeedController {
       return { success: true, data: { liked: false } };
     }
     await this.prisma.socialReelLike.create({ data: { reelId, userId } });
-    const reel = await this.prisma.socialReel.findUnique({ where: { id: reelId }, select: { authorId: true } });
+    const reel = await this.prisma.socialReel.findUnique({
+      where: { id: reelId },
+      select: { authorId: true },
+    });
     if (reel) {
       await this.notifyUser({
         actorId: userId,
@@ -1009,7 +1035,10 @@ export class SocialFeedController {
     @Param('id') reelId: string,
     @Body() body: { content?: string; parentId?: string },
   ) {
-    await this.assertNotRestricted(req.user.id, body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS');
+    await this.assertNotRestricted(
+      req.user.id,
+      body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS',
+    );
     const content = body.content?.trim() ?? '';
     if (!content) throw new BadRequestException('Comment cannot be empty.');
     await this.checkRestrictedWords(content);
@@ -1021,7 +1050,10 @@ export class SocialFeedController {
         content,
       },
     });
-    const reel = await this.prisma.socialReel.findUnique({ where: { id: reelId }, select: { authorId: true } });
+    const reel = await this.prisma.socialReel.findUnique({
+      where: { id: reelId },
+      select: { authorId: true },
+    });
     if (reel) {
       await this.notifyUser({
         actorId: req.user.id,
@@ -1121,7 +1153,9 @@ export class SocialFeedController {
     if (!videoFileId) throw new BadRequestException('Please upload a reel video file.');
     await this.validateOwnedMediaIds(req.user.id, [videoFileId]);
     const coverFileId =
-      typeof body.coverFileId === 'string' && body.coverFileId.trim() ? body.coverFileId.trim() : null;
+      typeof body.coverFileId === 'string' && body.coverFileId.trim()
+        ? body.coverFileId.trim()
+        : null;
     if (coverFileId) {
       await this.validateOwnedMediaIds(req.user.id, [coverFileId]);
     }
@@ -1190,7 +1224,7 @@ export class SocialFeedController {
       success: true,
       data: stories.map((s) => {
         const author = userMap.get(s.authorId);
-        const mediaMeta = s.mediaFileId ? mediaMap.get(s.mediaFileId) ?? null : null;
+        const mediaMeta = s.mediaFileId ? (mediaMap.get(s.mediaFileId) ?? null) : null;
         const visibleComments = s.comments.filter(
           (c) => !c.isPrivate || s.authorId === userId || c.authorId === userId,
         );
@@ -1227,9 +1261,13 @@ export class SocialFeedController {
     await this.assertNotRestricted(req.user.id, 'DISABLE_STORY_CREATION');
     const storyType = typeof body.storyType === 'string' ? body.storyType.toUpperCase() : 'TEXT';
     const mediaFileId =
-      typeof body.mediaFileId === 'string' && body.mediaFileId.trim() ? body.mediaFileId.trim() : null;
+      typeof body.mediaFileId === 'string' && body.mediaFileId.trim()
+        ? body.mediaFileId.trim()
+        : null;
     if ((storyType === 'PHOTO' || storyType === 'VIDEO') && !mediaFileId) {
-      throw new BadRequestException(`Please upload a ${storyType.toLowerCase()} file for your story.`);
+      throw new BadRequestException(
+        `Please upload a ${storyType.toLowerCase()} file for your story.`,
+      );
     }
     if (mediaFileId) {
       await this.validateOwnedMediaIds(req.user.id, [mediaFileId]);
@@ -1326,7 +1364,10 @@ export class SocialFeedController {
     @Param('id') storyId: string,
     @Body() body: { content?: string; parentId?: string; isPrivate?: boolean },
   ) {
-    await this.assertNotRestricted(req.user.id, body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS');
+    await this.assertNotRestricted(
+      req.user.id,
+      body.parentId ? 'DISABLE_REPLIES' : 'DISABLE_COMMENTS',
+    );
     const story = await this.prisma.socialStory.findUnique({ where: { id: storyId } });
     if (!story || story.deletedAt) throw new NotFoundException('Story not found.');
     const content = body.content?.trim() ?? '';
@@ -1476,7 +1517,10 @@ export class SocialFeedController {
       }),
     ]);
     const school = user?.studentProfile?.schoolId
-      ? await this.prisma.school.findUnique({ where: { id: user.studentProfile.schoolId }, select: { name: true } })
+      ? await this.prisma.school.findUnique({
+          where: { id: user.studentProfile.schoolId },
+          select: { name: true },
+        })
       : null;
     return {
       success: true,
@@ -1526,7 +1570,11 @@ export class SocialFeedController {
           ...(typeof body.username === 'string' ? { username: body.username.trim() || null } : {}),
           ...(typeof body.bio === 'string' ? { bio: body.bio.trim() || null } : {}),
           ...(typeof body.isPrivate === 'boolean'
-            ? { profileVisibility: body.isPrivate ? VisibilityScope.PRIVATE : VisibilityScope.SCHOOL }
+            ? {
+                profileVisibility: body.isPrivate
+                  ? VisibilityScope.PRIVATE
+                  : VisibilityScope.SCHOOL,
+              }
             : {}),
         },
       });
@@ -1605,8 +1653,11 @@ export class SocialFeedController {
     const isPrivate = target.studentProfile?.profileVisibility === VisibilityScope.PRIVATE;
     const isFollowing = Boolean(rel?.isFollowing);
     const canViewContent = isSelf || !isPrivate || isFollowing;
-    const sameSchool =
-      Boolean(viewerSchoolId && target.studentProfile?.schoolId && viewerSchoolId === target.studentProfile.schoolId);
+    const sameSchool = Boolean(
+      viewerSchoolId &&
+      target.studentProfile?.schoolId &&
+      viewerSchoolId === target.studentProfile.schoolId,
+    );
 
     let posts: unknown[] = [];
     let reels: unknown[] = [];
@@ -1671,7 +1722,7 @@ export class SocialFeedController {
         ...postRows.flatMap((p) => p.mediaFileIds),
         ...taggedRows.flatMap((p) => p.mediaFileIds),
         ...reelRows.flatMap((r) => [r.videoFileId, r.coverFileId].filter(Boolean) as string[]),
-        ...storyRows.map((s) => s.mediaFileId).filter(Boolean) as string[],
+        ...(storyRows.map((s) => s.mediaFileId).filter(Boolean) as string[]),
       ];
       const mediaMap = await this.buildMediaMetadataMap(allFileIds);
 
@@ -1715,7 +1766,7 @@ export class SocialFeedController {
         backgroundStyle: s.backgroundStyle,
         expiresAt: s.expiresAt,
         createdAt: s.createdAt,
-        mediaMimeType: s.mediaFileId ? mediaMap.get(s.mediaFileId)?.mimeType ?? null : null,
+        mediaMimeType: s.mediaFileId ? (mediaMap.get(s.mediaFileId)?.mimeType ?? null) : null,
       }));
     }
 
@@ -1734,7 +1785,7 @@ export class SocialFeedController {
         canViewContent,
         canMessage: !isSelf && sameSchool,
         hasActiveStory: stories.length > 0,
-        relationStatus: (isSelf ? 'SELF' : rel?.status ?? 'NONE') as RelationStatus,
+        relationStatus: isSelf ? 'SELF' : (rel?.status ?? 'NONE'),
         isFollowing,
         followsMe: Boolean(rel?.followsMe),
         incomingRequestId: rel?.incomingRequestId ?? null,
@@ -1757,8 +1808,14 @@ export class SocialFeedController {
     const userId = req.user.id;
     const [followerRows, followingRows, incomingRows, outgoingRows, blockedRows, mutedRows] =
       await Promise.all([
-        this.prisma.socialFollow.findMany({ where: { followingId: userId }, orderBy: { createdAt: 'desc' } }),
-        this.prisma.socialFollow.findMany({ where: { followerId: userId }, orderBy: { createdAt: 'desc' } }),
+        this.prisma.socialFollow.findMany({
+          where: { followingId: userId },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.socialFollow.findMany({
+          where: { followerId: userId },
+          orderBy: { createdAt: 'desc' },
+        }),
         this.prisma.socialFollowRequest.findMany({
           where: { targetId: userId, status: 'PENDING' },
           orderBy: { createdAt: 'desc' },
@@ -1767,8 +1824,14 @@ export class SocialFeedController {
           where: { requesterId: userId, status: 'PENDING' },
           orderBy: { createdAt: 'desc' },
         }),
-        this.prisma.userBlock.findMany({ where: { blockerId: userId }, orderBy: { createdAt: 'desc' } }),
-        this.prisma.socialMute.findMany({ where: { muterId: userId }, orderBy: { createdAt: 'desc' } }),
+        this.prisma.userBlock.findMany({
+          where: { blockerId: userId },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.socialMute.findMany({
+          where: { muterId: userId },
+          orderBy: { createdAt: 'desc' },
+        }),
       ]);
 
     const allIds = [
@@ -1782,19 +1845,37 @@ export class SocialFeedController {
     const userMap = await this.enrichUsersSummary(userId, allIds);
 
     const followers = followerRows.map((r) => ({
-      ...(userMap.get(r.followerId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null, relationStatus: 'FOLLOW_BACK' }),
+      ...(userMap.get(r.followerId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+        relationStatus: 'FOLLOW_BACK',
+      }),
       id: r.id,
       userId: r.followerId,
       createdAt: r.createdAt,
     }));
     const following = followingRows.map((r) => ({
-      ...(userMap.get(r.followingId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null, relationStatus: 'FOLLOWING' }),
+      ...(userMap.get(r.followingId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+        relationStatus: 'FOLLOWING',
+      }),
       id: r.id,
       userId: r.followingId,
       createdAt: r.createdAt,
     }));
     const incomingRequests = incomingRows.map((r) => ({
-      ...(userMap.get(r.requesterId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null, relationStatus: 'INCOMING_REQUEST' }),
+      ...(userMap.get(r.requesterId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+        relationStatus: 'INCOMING_REQUEST',
+      }),
       id: r.id,
       requestId: r.id,
       userId: r.requesterId,
@@ -1802,7 +1883,13 @@ export class SocialFeedController {
       status: r.status,
     }));
     const outgoingRequests = outgoingRows.map((r) => ({
-      ...(userMap.get(r.targetId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null, relationStatus: 'REQUESTED' }),
+      ...(userMap.get(r.targetId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+        relationStatus: 'REQUESTED',
+      }),
       id: r.id,
       requestId: r.id,
       userId: r.targetId,
@@ -1810,13 +1897,23 @@ export class SocialFeedController {
       status: r.status,
     }));
     const blocked = blockedRows.map((r) => ({
-      ...(userMap.get(r.blockedId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null }),
+      ...(userMap.get(r.blockedId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+      }),
       id: r.id,
       userId: r.blockedId,
       createdAt: r.createdAt,
     }));
     const muted = mutedRows.map((r) => ({
-      ...(userMap.get(r.mutedId) ?? { fullName: 'Student', username: null, avatarFileId: null, schoolName: null }),
+      ...(userMap.get(r.mutedId) ?? {
+        fullName: 'Student',
+        username: null,
+        avatarFileId: null,
+        schoolName: null,
+      }),
       id: r.id,
       userId: r.mutedId,
       createdAt: r.createdAt,
@@ -2078,13 +2175,24 @@ export class SocialFeedController {
     const recentUserIds = Array.from(
       new Set(
         memberships.flatMap((m) =>
-          m.conversation.members.map((mb) => mb.userId).filter((id) => id !== userId && !blockedIds.has(id)),
+          m.conversation.members
+            .map((mb) => mb.userId)
+            .filter((id) => id !== userId && !blockedIds.has(id)),
         ),
       ),
     );
     const followerIds = followersRows.map((r) => r.followerId).filter((id) => !blockedIds.has(id));
-    const followingIds = followingRows.map((r) => r.followingId).filter((id) => !blockedIds.has(id));
-    const allIds = Array.from(new Set([...recentUserIds, ...followerIds, ...followingIds, ...eligibleUsers.map((u) => u.id)]));
+    const followingIds = followingRows
+      .map((r) => r.followingId)
+      .filter((id) => !blockedIds.has(id));
+    const allIds = Array.from(
+      new Set([
+        ...recentUserIds,
+        ...followerIds,
+        ...followingIds,
+        ...eligibleUsers.map((u) => u.id),
+      ]),
+    );
 
     const summaryMap = await this.enrichUsersSummary(userId, allIds);
     const format = (id: string) => {
@@ -2137,16 +2245,24 @@ export class SocialFeedController {
     const userId = req.user.id;
     const entityType =
       body.entityType === 'POST' || body.entityType === 'REEL' || body.entityType === 'STORY'
-        ? (body.entityType as SharedEntityType)
+        ? body.entityType
         : null;
     const entityId = typeof body.entityId === 'string' ? body.entityId.trim() : '';
     const recipientIds = Array.isArray(body.recipientIds)
-      ? Array.from(new Set(body.recipientIds.filter((id): id is string => typeof id === 'string' && this.isUuid(id) && id !== userId))).slice(0, 20)
+      ? Array.from(
+          new Set(
+            body.recipientIds.filter(
+              (id): id is string => typeof id === 'string' && this.isUuid(id) && id !== userId,
+            ),
+          ),
+        ).slice(0, 20)
       : [];
     const note = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
 
     if (!entityType || !this.isUuid(entityId)) {
-      throw new BadRequestException('Valid entityType (POST/REEL/STORY) and entityId are required.');
+      throw new BadRequestException(
+        'Valid entityType (POST/REEL/STORY) and entityId are required.',
+      );
     }
     if (recipientIds.length === 0) {
       throw new BadRequestException('Select at least one student to share with.');
@@ -2160,7 +2276,13 @@ export class SocialFeedController {
     // Verify source content exists and permits sharing
     if (entityType === 'POST') {
       const post = await this.prisma.socialPost.findUnique({ where: { id: entityId } });
-      if (!post || post.deletedAt || post.isArchived || post.isDraft || post.moderationStatus !== PostModerationStatus.ACTIVE) {
+      if (
+        !post ||
+        post.deletedAt ||
+        post.isArchived ||
+        post.isDraft ||
+        post.moderationStatus !== PostModerationStatus.ACTIVE
+      ) {
         throw new NotFoundException('This post is no longer available to share.');
       }
       if (!post.allowSharing) {
@@ -2168,7 +2290,12 @@ export class SocialFeedController {
       }
     } else if (entityType === 'REEL') {
       const reel = await this.prisma.socialReel.findUnique({ where: { id: entityId } });
-      if (!reel || reel.deletedAt || reel.isArchived || reel.moderationStatus !== PostModerationStatus.ACTIVE) {
+      if (
+        !reel ||
+        reel.deletedAt ||
+        reel.isArchived ||
+        reel.moderationStatus !== PostModerationStatus.ACTIVE
+      ) {
         throw new NotFoundException('This reel is no longer available to share.');
       }
       if (!reel.allowSharing) {
@@ -2176,7 +2303,13 @@ export class SocialFeedController {
       }
     } else {
       const story = await this.prisma.socialStory.findUnique({ where: { id: entityId } });
-      if (!story || story.deletedAt || story.isArchived || story.moderationStatus !== PostModerationStatus.ACTIVE || story.expiresAt <= new Date()) {
+      if (
+        !story ||
+        story.deletedAt ||
+        story.isArchived ||
+        story.moderationStatus !== PostModerationStatus.ACTIVE ||
+        story.expiresAt <= new Date()
+      ) {
         throw new NotFoundException('This story has expired or is no longer available.');
       }
     }
@@ -2218,12 +2351,20 @@ export class SocialFeedController {
         continue;
       }
 
-      const targetCheck = await resolveSharedContentForViewer(this.prisma, recipientId, recipientSchoolId, {
-        entityType,
-        entityId,
-      });
+      const targetCheck = await resolveSharedContentForViewer(
+        this.prisma,
+        recipientId,
+        recipientSchoolId,
+        {
+          entityType,
+          entityId,
+        },
+      );
       if (!targetCheck.available) {
-        failed.push({ recipientId, reason: 'Recipient does not have permission to view this content.' });
+        failed.push({
+          recipientId,
+          reason: 'Recipient does not have permission to view this content.',
+        });
         continue;
       }
 
@@ -2231,10 +2372,7 @@ export class SocialFeedController {
         where: {
           ...(mySchoolId ? { schoolId: mySchoolId } : {}),
           type: ConversationType.DIRECT,
-          AND: [
-            { members: { some: { userId } } },
-            { members: { some: { userId: recipientId } } },
-          ],
+          AND: [{ members: { some: { userId } } }, { members: { some: { userId: recipientId } } }],
         },
         include: { members: { select: { userId: true } } },
       });
@@ -2308,7 +2446,7 @@ export class SocialFeedController {
     }
     const viewerSchoolId = await this.resolveUserSchoolId(req.user.id, req.user.role);
     const data = await resolveSharedContentForViewer(this.prisma, req.user.id, viewerSchoolId, {
-      entityType: entityType as SharedEntityType,
+      entityType: entityType,
       entityId,
     });
     return { success: true, data };
@@ -2477,7 +2615,9 @@ export class SocialFeedController {
       this.prisma.socialPost.count({ where: { deletedAt: null } }),
       this.prisma.socialReel.count({ where: { deletedAt: null } }),
       this.prisma.socialStory.count({ where: { expiresAt: { gt: new Date() }, deletedAt: null } }),
-      this.prisma.socialPost.count({ where: { moderationStatus: PostModerationStatus.PENDING_REVIEW } }),
+      this.prisma.socialPost.count({
+        where: { moderationStatus: PostModerationStatus.PENDING_REVIEW },
+      }),
       this.prisma.socialPost.count({ where: { moderationStatus: PostModerationStatus.REMOVED } }),
       this.prisma.socialRestriction.count({ where: { isActive: true } }),
       this.prisma.contentReport.count({ where: { status: 'OPEN' } }),
@@ -2516,7 +2656,10 @@ export class SocialFeedController {
     this.assertSuperAdmin(req);
     const name = body.name?.trim();
     if (!name) throw new BadRequestException('Category name is required.');
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
     const cat = await this.prisma.socialCategory.create({
       data: {
         name,
@@ -2541,10 +2684,16 @@ export class SocialFeedController {
         ...(typeof body.name === 'string' && body.name.trim()
           ? {
               name: body.name.trim(),
-              slug: body.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+              slug: body.name
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/(^-|-$)/g, ''),
             }
           : {}),
-        ...(typeof body.description === 'string' ? { description: body.description.trim() || null } : {}),
+        ...(typeof body.description === 'string'
+          ? { description: body.description.trim() || null }
+          : {}),
         ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
         ...(typeof body.sortOrder === 'number' ? { sortOrder: body.sortOrder } : {}),
       },
@@ -2557,7 +2706,9 @@ export class SocialFeedController {
     this.assertSuperAdmin(req);
     const usedCount = await this.prisma.socialPost.count({ where: { categoryId: id } });
     if (usedCount > 0) {
-      throw new BadRequestException('Cannot delete category that is used by existing posts. Deactivate it instead.');
+      throw new BadRequestException(
+        'Cannot delete category that is used by existing posts. Deactivate it instead.',
+      );
     }
     await this.prisma.socialCategory.delete({ where: { id } });
     return { success: true };
@@ -2640,17 +2791,35 @@ export class SocialFeedController {
       data: {
         ...(typeof body.maxImageSizeMb === 'number' ? { maxImageSizeMb: body.maxImageSizeMb } : {}),
         ...(typeof body.maxVideoSizeMb === 'number' ? { maxVideoSizeMb: body.maxVideoSizeMb } : {}),
-        ...(typeof body.maxMediaPerPost === 'number' ? { maxMediaPerPost: body.maxMediaPerPost } : {}),
-        ...(typeof body.minReelDurationSec === 'number' ? { minReelDurationSec: body.minReelDurationSec } : {}),
-        ...(typeof body.maxReelDurationSec === 'number' ? { maxReelDurationSec: body.maxReelDurationSec } : {}),
-        ...(typeof body.storyDurationHours === 'number' ? { storyDurationHours: body.storyDurationHours } : {}),
-        ...(typeof body.captionCharLimit === 'number' ? { captionCharLimit: body.captionCharLimit } : {}),
-        ...(typeof body.commentCharLimit === 'number' ? { commentCharLimit: body.commentCharLimit } : {}),
+        ...(typeof body.maxMediaPerPost === 'number'
+          ? { maxMediaPerPost: body.maxMediaPerPost }
+          : {}),
+        ...(typeof body.minReelDurationSec === 'number'
+          ? { minReelDurationSec: body.minReelDurationSec }
+          : {}),
+        ...(typeof body.maxReelDurationSec === 'number'
+          ? { maxReelDurationSec: body.maxReelDurationSec }
+          : {}),
+        ...(typeof body.storyDurationHours === 'number'
+          ? { storyDurationHours: body.storyDurationHours }
+          : {}),
+        ...(typeof body.captionCharLimit === 'number'
+          ? { captionCharLimit: body.captionCharLimit }
+          : {}),
+        ...(typeof body.commentCharLimit === 'number'
+          ? { commentCharLimit: body.commentCharLimit }
+          : {}),
         ...(typeof body.hashtagLimit === 'number' ? { hashtagLimit: body.hashtagLimit } : {}),
         ...(Array.isArray(body.restrictedWords)
-          ? { restrictedWords: body.restrictedWords.filter((w): w is string => typeof w === 'string') }
+          ? {
+              restrictedWords: body.restrictedWords.filter(
+                (w): w is string => typeof w === 'string',
+              ),
+            }
           : {}),
-        ...(typeof body.allowCrossSchool === 'boolean' ? { allowCrossSchool: body.allowCrossSchool } : {}),
+        ...(typeof body.allowCrossSchool === 'boolean'
+          ? { allowCrossSchool: body.allowCrossSchool }
+          : {}),
         ...(typeof body.requirePostApproval === 'boolean'
           ? { requirePostApproval: body.requirePostApproval }
           : {}),

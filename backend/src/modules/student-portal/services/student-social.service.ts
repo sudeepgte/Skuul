@@ -1057,7 +1057,12 @@ export class StudentSocialService {
         const sender = userMap.get(m.senderId);
         const parsed = parseSharedMessage(m.content);
         const sharedContent = parsed
-          ? await resolveSharedContentForViewer(this.prisma, student.userId, student.school.id, parsed)
+          ? await resolveSharedContentForViewer(
+              this.prisma,
+              student.userId,
+              student.school.id,
+              parsed,
+            )
           : null;
         return {
           id: m.id,
