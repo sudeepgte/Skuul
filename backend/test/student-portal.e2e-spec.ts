@@ -306,4 +306,77 @@ describe('Student Portal & School Admin Integration (isolated *_test DB)', () =>
       .expect(201);
     expect(dataOf<{ status: string }>(ach).status).toBe('PENDING');
   });
+
+  it('enforces School Admin confirmation before students can see or register for competitions', async () => {
+    const comp = await prisma.competition.create({
+      data: {
+        organiserName: 'SkillSkuul Platform',
+        name: 'National Young Innovators Challenge 2027',
+        category: 'Science & Technology',
+        participationType: 'BOTH',
+        registrationDeadline: new Date('2027-02-15T23:59:59Z'),
+        competitionDate: new Date('2027-02-20'),
+        status: 'PUBLISHED',
+      },
+    });
+
+    const beforeA = await request(httpServer)
+      .get('/api/v1/student-portal/competitions')
+      .set('Authorization', `Bearer ${studentAToken}`)
+      .expect(200);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(beforeA).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(false);
+
+    await request(httpServer)
+      .post(`/api/v1/student-portal/competitions/${comp.id}/register`)
+      .set('Authorization', `Bearer ${studentAToken}`)
+      .send({ name: 'Alpha Innovators' })
+      .expect(403);
+
+    await request(httpServer)
+      .post(`/api/v1/school-admin/competitions/${comp.id}/participate`)
+      .set('Authorization', `Bearer ${schoolAToken}`)
+      .send({ status: 'CONFIRMED' })
+      .expect(201);
+
+    await request(httpServer)
+      .post(`/api/v1/school-admin/competitions/${comp.id}/participate`)
+      .set('Authorization', `Bearer ${schoolAToken}`)
+      .send({ status: 'CONFIRMED' })
+      .expect(201);
+
+    const partCount = await prisma.competitionParticipation.count({
+      where: { competitionId: comp.id, schoolId: schoolAId },
+    });
+    expect(partCount).toBe(1);
+
+    const afterA = await request(httpServer)
+      .get('/api/v1/student-portal/competitions')
+      .set('Authorization', `Bearer ${studentAToken}`)
+      .expect(200);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(afterA).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(true);
+
+    const afterB = await request(httpServer)
+      .get('/api/v1/student-portal/competitions')
+      .set('Authorization', `Bearer ${studentBToken}`)
+      .expect(200);
+    expect(
+      dataOf<{ competitions: Array<{ id: string }> }>(afterB).competitions.some(
+        (c) => c.id === comp.id,
+      ),
+    ).toBe(false);
+
+    await request(httpServer)
+      .post(`/api/v1/student-portal/competitions/${comp.id}/register`)
+      .set('Authorization', `Bearer ${studentAToken}`)
+      .send({ name: 'Alpha Innovators' })
+      .expect(201);
+  });
 });

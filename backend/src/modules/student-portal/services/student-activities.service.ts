@@ -348,8 +348,21 @@ export class StudentActivitiesService {
   // ---- Module 7: Competition Arena ----
 
   async listCompetitions(student: StudentContext) {
+    const confirmedStatuses = [
+      CompetitionParticipationStatus.CONFIRMED,
+      CompetitionParticipationStatus.SUBMITTED,
+      CompetitionParticipationStatus.APPROVED,
+    ];
     const competitions = await this.prisma.competition.findMany({
-      where: { status: { in: [CompetitionStatus.PUBLISHED, CompetitionStatus.COMPLETED] } },
+      where: {
+        status: { in: [CompetitionStatus.PUBLISHED, CompetitionStatus.COMPLETED] },
+        participations: {
+          some: {
+            schoolId: student.school.id,
+            status: { in: confirmedStatuses },
+          },
+        },
+      },
       orderBy: { competitionDate: 'asc' },
       include: {
         participations: {
@@ -435,15 +448,19 @@ export class StudentActivitiesService {
       throw new BadRequestException('Competition registration deadline has passed');
     }
 
-    const participation = await this.prisma.competitionParticipation.upsert({
+    const participation = await this.prisma.competitionParticipation.findUnique({
       where: { competitionId_schoolId: { competitionId, schoolId: student.school.id } },
-      update: {},
-      create: {
-        competitionId,
-        schoolId: student.school.id,
-        status: CompetitionParticipationStatus.INTERESTED,
-      },
     });
+    const confirmedStatuses: CompetitionParticipationStatus[] = [
+      CompetitionParticipationStatus.CONFIRMED,
+      CompetitionParticipationStatus.SUBMITTED,
+      CompetitionParticipationStatus.APPROVED,
+    ];
+    if (!participation || !confirmedStatuses.includes(participation.status)) {
+      throw new ForbiddenException(
+        'Your school has not confirmed participation in this competition',
+      );
+    }
 
     const teamName = input.teamName?.trim() || `Entry-${student.id.slice(0, 6).toUpperCase()}`;
     const team = await this.prisma.competitionTeam.create({

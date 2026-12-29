@@ -91,16 +91,18 @@ export function Pager({ meta, onPage }: { meta: PaginationMeta; onPage: (p: numb
 export function SaModal({
   title,
   wide = false,
+  closeOnBackdrop = true,
   onClose,
   children,
 }: {
   title: string;
   wide?: boolean;
+  closeOnBackdrop?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className="sap-modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+    <div className="sap-modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={closeOnBackdrop ? onClose : undefined}>
       <div className={`sap-modal ${wide ? 'sap-modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="sap-modal-head">
           <h3 className="sap-modal-title">{title}</h3>

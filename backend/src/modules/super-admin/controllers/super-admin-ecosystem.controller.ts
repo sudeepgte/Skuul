@@ -185,6 +185,12 @@ export class SuperAdminEcosystemController {
     return this.ecosystem.listCompetitions({ search, status, page: Number(page) || 1, limit: 20 });
   }
 
+  @RequireSuperAdminPermission('competitions', AdminPermissionAction.VIEW)
+  @Get('competitions/:id')
+  getCompetition(@Param('id', ParseUUIDPipe) id: string) {
+    return this.ecosystem.getCompetition(id);
+  }
+
   @RequireSuperAdminPermission('competitions', AdminPermissionAction.CREATE)
   @Post('competitions')
   createCompetition(@Req() req: RequestWithSuperAdmin, @Body() dto: CreatePlatformCompetitionDto) {
