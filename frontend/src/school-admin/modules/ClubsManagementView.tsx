@@ -167,6 +167,8 @@ export function ClubsManagementView({
   });
   const [addStudentId, setAddStudentId] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
+  const [editingClubId, setEditingClubId] = useState<string | null>(null);
   const [previewCert, setPreviewCert] = useState<{ fileId: string; title: string } | null>(null);
   const [attendanceActivityId, setAttendanceActivityId] = useState('');
   const [annForm, setAnnForm] = useState({ title: '', description: '' });
@@ -273,6 +275,7 @@ export function ClubsManagementView({
 
   async function createClub(e: FormEvent) {
     e.preventDefault();
+    if (createStep !== 3) return;
     if (saving) return;
     const errs: Record<string, string> = {};
     const trimmedName = form.name.trim();
@@ -374,27 +377,37 @@ export function ClubsManagementView({
         : form.meetingDetails.trim();
     setSaving(true);
     try {
-      await apiRequest('/school-admin/clubs', accessToken, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: form.name.trim(),
-          category: resolvedCategory,
-          description: form.description.trim(),
-          coordinatorId: form.coordinatorId || undefined,
-          maxMembers: form.maxMembers ? Number(form.maxMembers) : undefined,
-          membershipType: form.membershipType,
-          eligibleClasses: form.eligibleClasses,
-          eligibleSections: form.eligibleSections,
-          meetingSchedule: form.meetingSchedule.trim() || undefined,
-          meetingLocation: resolvedLocation || undefined,
-          meetingMode: form.meetingMode,
-          meetingDetails: resolvedDetails || undefined,
-          status: form.status,
-          logoFileId: form.logoFileId || undefined,
-        }),
-      });
+      const payload = {
+        name: form.name.trim(),
+        category: resolvedCategory,
+        description: form.description.trim(),
+        coordinatorId: form.coordinatorId || undefined,
+        maxMembers: form.maxMembers ? Number(form.maxMembers) : undefined,
+        membershipType: form.membershipType,
+        eligibleClasses: form.eligibleClasses,
+        eligibleSections: form.eligibleSections,
+        meetingSchedule: form.meetingSchedule.trim() || undefined,
+        meetingLocation: resolvedLocation || undefined,
+        meetingMode: form.meetingMode,
+        meetingDetails: resolvedDetails || undefined,
+        status: form.status,
+        logoFileId: form.logoFileId || undefined,
+      };
+      if (editingClubId) {
+        await apiRequest(`/school-admin/clubs/${editingClubId}`, accessToken, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiRequest('/school-admin/clubs', accessToken, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
       setShowCreate(false);
+      setEditingClubId(null);
       setFormErrors({});
+      setCreateStep(1);
       setCoverPreview(null);
       setCustomCategory('');
       setMeetingLink('');
@@ -404,7 +417,7 @@ export function ClubsManagementView({
         eligibleClasses: [], eligibleSections: [],
         meetingSchedule: '', meetingLocation: '', meetingMode: 'IN_PERSON', meetingDetails: '', status: 'ACTIVE',
       });
-      onNotify('Club created successfully', 'success');
+      onNotify(editingClubId ? 'Club updated successfully' : 'Club created successfully', 'success');
       await loadList();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to create club', 'error');
@@ -425,6 +438,38 @@ export function ClubsManagementView({
       if (activeClubId === c.id) await loadDetail(c.id);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Status update failed', 'error');
+    }
+  }
+
+  async function startEditClub(c: ClubItem) {
+    try {
+      const full = await apiRequest<ClubDetail>(`/school-admin/clubs/${c.id}`, accessToken);
+      const isPreset = CLUB_CATEGORIES.includes(full.category);
+      setEditingClubId(full.id);
+      setForm({
+        name: full.name,
+        category: isPreset ? full.category : 'Other',
+        description: full.description ?? '',
+        logoFileId: full.logoFileId ?? '',
+        coordinatorId: full.coordinator?.id ?? '',
+        maxMembers: full.maxMembers != null ? String(full.maxMembers) : '',
+        membershipType: (full.membershipType as 'OPEN' | 'APPROVAL_REQUIRED') || 'APPROVAL_REQUIRED',
+        eligibleClasses: full.eligibleClasses ?? [],
+        eligibleSections: full.eligibleSections ?? [],
+        meetingSchedule: full.meetingSchedule ?? '',
+        meetingLocation: full.meetingLocation ?? '',
+        meetingMode: 'IN_PERSON',
+        meetingDetails: full.meetingDetails ?? '',
+        status: (full.status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE',
+      });
+      setCustomCategory(isPreset ? '' : full.category);
+      setMeetingLink('');
+      setCoverPreview(null);
+      setFormErrors({});
+      setCreateStep(1);
+      setShowCreate(true);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to load club for editing', 'error');
     }
   }
 
@@ -925,6 +970,243 @@ export function ClubsManagementView({
   }
 
   // ---- MAIN CLUBS DIRECTORY ----
+  if (showCreate) {
+    return (
+      <div className="sa-panel cm-sa-wrap">
+        <div className="cm-sa-detail-head" style={{ marginBottom: 16 }}>
+          <div>
+            <h2 className="sa-panel-title" style={{ margin: 0 }}>{editingClubId ? 'Edit Club' : 'Create New Club'}</h2>
+            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
+              {editingClubId ? 'Update the club details across the 3 steps below.' : 'Complete the 3 steps below to create a new school club.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary sa-btn-sm"
+            onClick={() => { setShowCreate(false); setEditingClubId(null); setFormErrors({}); setCreateStep(1); }}
+          >
+            ← Back to Clubs
+          </button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            {([
+              [1, '1. Basic Info'],
+              [2, '2. Coordinator'],
+              [3, '3. Meeting & Status'],
+            ] as const).map(([step, label]) => {
+              const active = createStep === step;
+              const done = createStep > step;
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => { if (step <= createStep) setCreateStep(step); }}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    border: active ? '1px solid #f28b9c' : done ? '1px solid rgba(56, 178, 172, 0.5)' : '1px solid rgba(255,255,255,0.12)',
+                    background: active ? 'rgba(242, 139, 156, 0.16)' : done ? 'rgba(56, 178, 172, 0.12)' : 'rgba(255,255,255,0.03)',
+                    color: active ? '#f28b9c' : done ? '#81e6d9' : 'var(--muted)',
+                    cursor: step <= createStep ? 'pointer' : 'default',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <form noValidate onSubmit={(e) => void createClub(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {createStep === 1 && (
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">A. Basic Information</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field">
+                  <label>Club Name *</label>
+                  <input className="sa-input" value={form.name} onChange={(e) => { setForm((f) => ({ ...f, name: e.target.value })); setFormErrors((err) => ({ ...err, name: '' })); }} />
+                  {formErrors.name && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.name}</span>}
+                </div>
+                <div className="sa-field"><label>Category *</label><select className="sa-select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>{CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+              </div>
+              {form.category === 'Other' && (
+                <div className="sa-field">
+                  <label>Specify Category *</label>
+                  <input
+                    className="sa-input"
+                    placeholder="Enter custom category"
+                    value={customCategory}
+                    onChange={(e) => { setCustomCategory(e.target.value); setFormErrors((err) => ({ ...err, customCategory: '' })); }}
+                  />
+                  {formErrors.customCategory && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.customCategory}</span>}
+                </div>
+              )}
+              <div className="sa-field">
+                <label>Description *</label>
+                <textarea className="sa-textarea" value={form.description} onChange={(e) => { setForm((f) => ({ ...f, description: e.target.value })); setFormErrors((err) => ({ ...err, description: '' })); }} />
+                {formErrors.description && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.description}</span>}
+              </div>
+              <div className="sa-field">
+                <label>Cover Image (optional, PNG/JPG/WEBP)</label>
+                <input className="sa-input" type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => void uploadCover(e.target.files?.[0])} />
+                {coverPreview && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                    <img src={coverPreview} alt="Cover preview" style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8 }} />
+                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => { setCoverPreview(null); setForm((f) => ({ ...f, logoFileId: '' })); }}>Remove</button>
+                  </div>
+                )}
+              </div>
+            </div>
+            )}
+
+            {createStep === 2 && (
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">B. Coordinator &amp; Membership</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field">
+                  <label>Coordinator Teacher *</label>
+                  <select className="sa-select" value={form.coordinatorId} onChange={(e) => { setForm((f) => ({ ...f, coordinatorId: e.target.value })); setFormErrors((err) => ({ ...err, coordinatorId: '' })); }}>
+                    <option value="">Select approved teacher…</option>
+                    {teachers.map((t) => <option key={t.id} value={t.id}>{t.user.fullName || t.user.email}</option>)}
+                  </select>
+                  {formErrors.coordinatorId && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.coordinatorId}</span>}
+                </div>
+                <div className="sa-field">
+                  <label>Max Members (blank = unlimited)</label>
+                  <input className="sa-input" type="number" min={1} max={5000} value={form.maxMembers} onChange={(e) => { setForm((f) => ({ ...f, maxMembers: e.target.value })); setFormErrors((err) => ({ ...err, maxMembers: '' })); }} />
+                  {formErrors.maxMembers && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.maxMembers}</span>}
+                </div>
+                <div className="sa-field">
+                  <label>Membership Type *</label>
+                  <select className="sa-select" value={form.membershipType} onChange={(e) => setForm((f) => ({ ...f, membershipType: e.target.value as 'OPEN' | 'APPROVAL_REQUIRED' }))}>
+                    <option value="OPEN">Open Membership</option>
+                    <option value="APPROVAL_REQUIRED">Approval Required</option>
+                  </select>
+                </div>
+              </div>
+              {academicOpts.classes.length > 0 && (
+                <div className="sa-field">
+                  <label>Eligible Classes</label>
+                  <div className="cm-sa-chips">
+                    {academicOpts.classes.map((cls) => (
+                      <button key={cls} type="button" className={`cm-sa-chip ${form.eligibleClasses.includes(cls) ? 'active' : ''}`} onClick={() => toggleArr('eligibleClasses', cls)}>{cls}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {availableSections.length > 0 && (
+                <div className="sa-field">
+                  <label>Eligible Sections (optional)</label>
+                  <div className="cm-sa-chips">
+                    {availableSections.map((sec) => (
+                      <button key={sec} type="button" className={`cm-sa-chip ${form.eligibleSections.includes(sec) ? 'active' : ''}`} onClick={() => toggleArr('eligibleSections', sec)}>{sec}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            )}
+
+            {createStep === 3 && (
+            <div className="cm-sa-section">
+              <h4 className="cm-sa-section-title">C. Meeting Information &amp; Status</h4>
+              <div className="sa-form-grid">
+                <div className="sa-field">
+                  <label>Schedule</label>
+                  <input className="sa-input" placeholder="e.g. 30/12/2026 or Fridays 3:30 PM" value={form.meetingSchedule} onChange={(e) => { setForm((f) => ({ ...f, meetingSchedule: e.target.value })); setFormErrors((err) => ({ ...err, meetingSchedule: '' })); }} />
+                  {formErrors.meetingSchedule && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.meetingSchedule}</span>}
+                </div>
+                <div className="sa-field"><label>Location</label><input className="sa-input" placeholder="e.g. Robotics Lab" value={form.meetingLocation} onChange={(e) => setForm((f) => ({ ...f, meetingLocation: e.target.value }))} /></div>
+                <div className="sa-field">
+                  <label>Meeting Mode</label>
+                  <select className="sa-select" value={form.meetingMode} onChange={(e) => setForm((f) => ({ ...f, meetingMode: e.target.value }))}>
+                    <option value="IN_PERSON">Offline</option>
+                  </select>
+                </div>
+                <div className="sa-field">
+                  <label>Status</label>
+                  <select className="sa-select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'ACTIVE' | 'INACTIVE' }))}>
+                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
+              </div>
+              {(form.meetingMode === 'ONLINE' || form.meetingMode === 'HYBRID') && (
+                <div className="sa-field">
+                  <label>Online Meeting Link</label>
+                  <input
+                    className="sa-input"
+                    type="url"
+                    placeholder="https://meet.google.com/..."
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                  />
+                </div>
+              )}
+              <div className="sa-field"><label>Meeting Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
+            </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+              <div>
+                {createStep > 1 ? (
+                  <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setCreateStep((s) => (s === 3 ? 2 : 1))}>
+                    ← Back
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => { setShowCreate(false); setFormErrors({}); setCreateStep(1); }}>
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {createStep < 3 ? (
+                  <button
+                    key="wizard-next"
+                    type="button"
+                    className="btn btn-primary sa-btn-sm"
+                    onClick={() => {
+                      const errs: Record<string, string> = {};
+                      if (createStep === 1) {
+                        const n = form.name.trim();
+                        const d = form.description.trim();
+                        const c = form.category === 'Other' ? customCategory.trim() : form.category;
+                        if (!n) errs.name = 'Club name is required.';
+                        else if (n.length < 3) errs.name = 'Club name must be at least 3 characters.';
+                        if (form.category === 'Other' && !c) errs.customCategory = 'Please specify the custom category.';
+                        if (!d) errs.description = 'Description is required.';
+                        else if (d.length < 10) errs.description = 'Description must be at least 10 characters.';
+                      } else if (createStep === 2) {
+                        if (!form.coordinatorId) errs.coordinatorId = 'Please select a coordinator teacher.';
+                        if (form.maxMembers !== '') {
+                          const num = Number(form.maxMembers);
+                          if (!Number.isInteger(num) || num < 1 || num > 5000) {
+                            errs.maxMembers = 'Max members must be a whole number between 1 and 5000.';
+                          }
+                        }
+                      }
+                      setFormErrors((prev) => ({ ...prev, ...errs }));
+                      if (Object.keys(errs).length > 0) {
+                        onNotify(Object.values(errs)[0], 'error');
+                        return;
+                      }
+                      setCreateStep((s) => (s === 1 ? 2 : 3));
+                    }}
+                  >
+                    Next →
+                  </button>
+                ) : (
+                  <button key="wizard-submit" type="submit" className="btn btn-primary sa-btn-sm" disabled={saving}>
+                    {saving ? (editingClubId ? 'Saving…' : 'Creating…') : (editingClubId ? 'Save Changes' : 'Create Club')}
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+      </div>
+    );
+  }
+
   return (
     <div className="sa-panel cm-sa-wrap">
       <div className="cm-sa-kpis">
@@ -987,6 +1269,7 @@ export function ClubsManagementView({
                   <td>
                     <div className="sa-actions" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', whiteSpace: 'nowrap' }}>
                       <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setActiveClubId(c.id)}>View Club</button>
+                      <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void startEditClub(c)}>Edit</button>
                       <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void toggleStatus(c)}>{c.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button>
                       <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void removeClub(c)}>Delete</button>
                     </div>
@@ -998,140 +1281,6 @@ export function ClubsManagementView({
         </div>
       )}
 
-      {showCreate && (
-        <Modal title="Create New Club" onClose={() => { setShowCreate(false); setFormErrors({}); }}>
-          <form noValidate onSubmit={(e) => void createClub(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cm-sa-section">
-              <h4 className="cm-sa-section-title">A. Basic Information</h4>
-              <div className="sa-form-grid">
-                <div className="sa-field">
-                  <label>Club Name *</label>
-                  <input className="sa-input" value={form.name} onChange={(e) => { setForm((f) => ({ ...f, name: e.target.value })); setFormErrors((err) => ({ ...err, name: '' })); }} />
-                  {formErrors.name && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.name}</span>}
-                </div>
-                <div className="sa-field"><label>Category *</label><select className="sa-select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>{CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-              </div>
-              {form.category === 'Other' && (
-                <div className="sa-field">
-                  <label>Specify Category *</label>
-                  <input
-                    className="sa-input"
-                    placeholder="Enter custom category"
-                    value={customCategory}
-                    onChange={(e) => { setCustomCategory(e.target.value); setFormErrors((err) => ({ ...err, customCategory: '' })); }}
-                  />
-                  {formErrors.customCategory && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.customCategory}</span>}
-                </div>
-              )}
-              <div className="sa-field">
-                <label>Description *</label>
-                <textarea className="sa-textarea" value={form.description} onChange={(e) => { setForm((f) => ({ ...f, description: e.target.value })); setFormErrors((err) => ({ ...err, description: '' })); }} />
-                {formErrors.description && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.description}</span>}
-              </div>
-              <div className="sa-field">
-                <label>Cover Image (optional, PNG/JPG/WEBP)</label>
-                <input className="sa-input" type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => void uploadCover(e.target.files?.[0])} />
-                {coverPreview && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-                    <img src={coverPreview} alt="Cover preview" style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8 }} />
-                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => { setCoverPreview(null); setForm((f) => ({ ...f, logoFileId: '' })); }}>Remove</button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="cm-sa-section">
-              <h4 className="cm-sa-section-title">B. Coordinator &amp; Membership</h4>
-              <div className="sa-form-grid">
-                <div className="sa-field">
-                  <label>Coordinator Teacher *</label>
-                  <select className="sa-select" value={form.coordinatorId} onChange={(e) => { setForm((f) => ({ ...f, coordinatorId: e.target.value })); setFormErrors((err) => ({ ...err, coordinatorId: '' })); }}>
-                    <option value="">Select approved teacher…</option>
-                    {teachers.map((t) => <option key={t.id} value={t.id}>{t.user.fullName || t.user.email}</option>)}
-                  </select>
-                  {formErrors.coordinatorId && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.coordinatorId}</span>}
-                </div>
-                <div className="sa-field">
-                  <label>Max Members (blank = unlimited)</label>
-                  <input className="sa-input" type="number" min={1} max={5000} value={form.maxMembers} onChange={(e) => { setForm((f) => ({ ...f, maxMembers: e.target.value })); setFormErrors((err) => ({ ...err, maxMembers: '' })); }} />
-                  {formErrors.maxMembers && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.maxMembers}</span>}
-                </div>
-                <div className="sa-field">
-                  <label>Membership Type *</label>
-                  <select className="sa-select" value={form.membershipType} onChange={(e) => setForm((f) => ({ ...f, membershipType: e.target.value as 'OPEN' | 'APPROVAL_REQUIRED' }))}>
-                    <option value="OPEN">Open Membership</option>
-                    <option value="APPROVAL_REQUIRED">Approval Required</option>
-                  </select>
-                </div>
-              </div>
-              {academicOpts.classes.length > 0 && (
-                <div className="sa-field">
-                  <label>Eligible Classes</label>
-                  <div className="cm-sa-chips">
-                    {academicOpts.classes.map((cls) => (
-                      <button key={cls} type="button" className={`cm-sa-chip ${form.eligibleClasses.includes(cls) ? 'active' : ''}`} onClick={() => toggleArr('eligibleClasses', cls)}>{cls}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {availableSections.length > 0 && (
-                <div className="sa-field">
-                  <label>Eligible Sections (optional)</label>
-                  <div className="cm-sa-chips">
-                    {availableSections.map((sec) => (
-                      <button key={sec} type="button" className={`cm-sa-chip ${form.eligibleSections.includes(sec) ? 'active' : ''}`} onClick={() => toggleArr('eligibleSections', sec)}>{sec}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="cm-sa-section">
-              <h4 className="cm-sa-section-title">C. Meeting Information &amp; Status</h4>
-              <div className="sa-form-grid">
-                <div className="sa-field">
-                  <label>Schedule</label>
-                  <input className="sa-input" placeholder="e.g. 30/12/2026 or Fridays 3:30 PM" value={form.meetingSchedule} onChange={(e) => { setForm((f) => ({ ...f, meetingSchedule: e.target.value })); setFormErrors((err) => ({ ...err, meetingSchedule: '' })); }} />
-                  {formErrors.meetingSchedule && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.meetingSchedule}</span>}
-                </div>
-                <div className="sa-field"><label>Location</label><input className="sa-input" placeholder="e.g. Robotics Lab" value={form.meetingLocation} onChange={(e) => setForm((f) => ({ ...f, meetingLocation: e.target.value }))} /></div>
-                <div className="sa-field">
-                  <label>Meeting Mode</label>
-                  <select className="sa-select" value={form.meetingMode} onChange={(e) => setForm((f) => ({ ...f, meetingMode: e.target.value }))}>
-                    <option value="IN_PERSON">In-person</option><option value="ONLINE">Online</option><option value="HYBRID">Hybrid</option>
-                  </select>
-                </div>
-                <div className="sa-field">
-                  <label>Status</label>
-                  <select className="sa-select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'ACTIVE' | 'INACTIVE' }))}>
-                    <option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-                  </select>
-                </div>
-              </div>
-              {(form.meetingMode === 'ONLINE' || form.meetingMode === 'HYBRID') && (
-                <div className="sa-field">
-                  <label>Online Meeting Link</label>
-                  <input
-                    className="sa-input"
-                    type="url"
-                    placeholder="https://meet.google.com/..."
-                    value={meetingLink}
-                    onChange={(e) => setMeetingLink(e.target.value)}
-                  />
-                </div>
-              )}
-              <div className="sa-field"><label>Meeting Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setShowCreate(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary sa-btn-sm" disabled={saving}>{saving ? 'Creating…' : 'Create Club'}</button>
-      
-
-      </div>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }

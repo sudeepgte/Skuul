@@ -997,14 +997,50 @@ export function ClubManagementView({
         </Modal>
       )}
       {viewClub && (
-        <Modal title={`Club Details — ${viewClub.name}`} onClose={() => setViewClub(null)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setViewClub(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            background: 'rgba(8, 16, 20, 0.78)',
+            backdropFilter: 'blur(6px)',
+            overflowY: 'auto',
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'center',
+            padding: '24px 16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '96vw',
+              maxWidth: 1200,
+              background: '#16252b',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: 16,
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              boxShadow: '0 24px 64px rgba(0,0,0,0.55)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#f5f8f7' }}>
+                Club Details — {viewClub.name}
+              </h2>
+              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setViewClub(null)}>Close</button>
+            </div>
             {viewClub.logoFileId && (
               <ClubCoverImage
                 fileId={viewClub.logoFileId}
                 accessToken={accessToken}
                 alt={viewClub.name}
-                style={{ width: '100%', maxHeight: 190, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--border)' }}
+                style={{ width: '100%', maxHeight: 280, objectFit: 'cover', borderRadius: 12, border: '1px solid var(--border)' }}
               />
             )}
 
@@ -1076,7 +1112,7 @@ export function ClubManagementView({
               <button type="button" className="btn btn-primary sa-btn-sm" style={{ padding: '7px 18px' }} onClick={() => setViewClub(null)}>Close</button>
             </div>
           </div>
-        </Modal>
+        </div>
       )}
     </div>
   );
