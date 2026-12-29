@@ -521,6 +521,7 @@ export class SuperAdminEcosystemService {
         venueOrLink: dto.venueOrLink?.trim() || null,
         maxTeamSize: dto.maxTeamSize ?? null,
         prizes: dto.prizes?.trim() || null,
+        metadata: (dto.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
         status: dto.status ?? CompetitionStatus.PUBLISHED,
       },
     });
@@ -535,17 +536,42 @@ export class SuperAdminEcosystemService {
     return created;
   }
 
+  async getCompetition(id: string) {
+    const competition = await this.prisma.competition.findUnique({
+      where: { id },
+      include: {
+        _count: { select: { participations: true, results: true } },
+      },
+    });
+    if (!competition) throw new NotFoundException('Competition not found');
+    return competition;
+  }
+
   async updateCompetition(actor: SuperAdminContext, id: string, dto: UpdatePlatformCompetitionDto) {
     const existing = await this.prisma.competition.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Competition not found');
+    const existingMeta =
+      existing.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)
+        ? (existing.metadata as Record<string, unknown>)
+        : {};
+    const mergedMeta =
+      dto.metadata !== undefined ? { ...existingMeta, ...dto.metadata } : undefined;
     const updated = await this.prisma.competition.update({
       where: { id },
       data: {
+        ...(dto.organiserName ? { organiserName: dto.organiserName.trim() } : {}),
         ...(dto.name ? { name: dto.name.trim() } : {}),
         ...(dto.category ? { category: dto.category.trim() } : {}),
         ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
         ...(dto.rules !== undefined ? { rules: dto.rules.trim() || null } : {}),
         ...(dto.eligibility !== undefined ? { eligibility: dto.eligibility.trim() || null } : {}),
+        ...(dto.participationType ? { participationType: dto.participationType } : {}),
+        ...(dto.registrationDeadline ? { registrationDeadline: new Date(dto.registrationDeadline) } : {}),
+        ...(dto.competitionDate ? { competitionDate: new Date(dto.competitionDate) } : {}),
+        ...(dto.venueOrLink !== undefined ? { venueOrLink: dto.venueOrLink.trim() || null } : {}),
+        ...(dto.maxTeamSize !== undefined ? { maxTeamSize: dto.maxTeamSize ?? null } : {}),
+        ...(dto.prizes !== undefined ? { prizes: dto.prizes.trim() || null } : {}),
+        ...(mergedMeta !== undefined ? { metadata: mergedMeta as Prisma.InputJsonValue } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         ...(dto.isResultPublished !== undefined
           ? { isResultPublished: dto.isResultPublished }

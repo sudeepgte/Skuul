@@ -486,6 +486,14 @@ export class SchoolAdminController {
     return this.competitionsService.listMyParticipations(school.id);
   }
 
+  @Get('competitions/:id')
+  async getCompetitionDetails(
+    @CurrentSchool() school: School,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.competitionsService.getCompetitionDetails(school.id, id);
+  }
+
   @Get('competitions/results/mine')
   async myCompetitionResults(@CurrentSchool() school: School) {
     return this.competitionsService.listResults(school.id);

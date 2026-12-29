@@ -304,4 +304,56 @@ describe('Super Admin Module E2E & Security (isolated skillskuul_test DB)', () =
     const auditLogs = await prisma.platformAuditLog.findMany();
     expect(auditLogs.length).toBeGreaterThanOrEqual(5);
   });
+
+  it('supports legacy competition with metadata=null, full 10-step update, and partial update preservation', async () => {
+    const legacy = await prisma.competition.create({
+      data: {
+        organiserName: 'Skiilskuul Platform',
+        name: 'National Young Innovators Challenge 2027',
+        category: 'Science & Technology',
+        participationType: 'BOTH',
+        registrationDeadline: new Date('2027-02-15T23:59:59Z'),
+        competitionDate: new Date('2027-02-20'),
+        status: 'PUBLISHED',
+      },
+    });
+
+    const getBefore = await request(httpServer)
+      .get(`/api/v1/super-admin/competitions/${legacy.id}`)
+      .set('Authorization', `Bearer ${rootToken}`)
+      .expect(200);
+    const beforeData = (getBefore.body as { data: { id: string; metadata: unknown } }).data;
+    expect(beforeData.id).toBe(legacy.id);
+    expect(beforeData.metadata).toBeNull();
+
+    await request(httpServer)
+      .patch(`/api/v1/super-admin/competitions/${legacy.id}`)
+      .set('Authorization', `Bearer ${rootToken}`)
+      .send({
+        description: 'Updated legacy description',
+        metadata: {
+          bannerUrl: 'https://example.com/banner.png',
+          contactPerson: 'Aarav',
+          city: 'Bengaluru',
+          firstPrize: 'INR 50,000',
+        },
+      })
+      .expect(200);
+
+    await request(httpServer)
+      .patch(`/api/v1/super-admin/competitions/${legacy.id}`)
+      .set('Authorization', `Bearer ${rootToken}`)
+      .send({ status: 'CLOSED' })
+      .expect(200);
+
+    const getAfter = await request(httpServer)
+      .get(`/api/v1/super-admin/competitions/${legacy.id}`)
+      .set('Authorization', `Bearer ${rootToken}`)
+      .expect(200);
+    const afterData = (getAfter.body as { data: { status: string; description: string; metadata: Record<string, unknown> } }).data;
+    expect(afterData.status).toBe('CLOSED');
+    expect(afterData.description).toBe('Updated legacy description');
+    expect(afterData.metadata.bannerUrl).toBe('https://example.com/banner.png');
+    expect(afterData.metadata.city).toBe('Bengaluru');
+  });
 });
