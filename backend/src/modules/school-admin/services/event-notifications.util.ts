@@ -8,7 +8,10 @@ import {
   UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import { CreateNotificationInput, NotificationsService } from '../../notifications/notifications.service';
+import {
+  CreateNotificationInput,
+  NotificationsService,
+} from '../../notifications/notifications.service';
 
 export function isStudentEligibleForEvent(
   studentClass: string | null | undefined,
@@ -88,7 +91,13 @@ export async function dispatchEventLifecycleNotifications(
 
       for (const s of students) {
         if (seenUserIds.has(s.userId)) continue;
-        if (!isStudentEligibleForEvent(s.studentClass, event.eligibleParticipants, event.gradeEligibility)) {
+        if (
+          !isStudentEligibleForEvent(
+            s.studentClass,
+            event.eligibleParticipants,
+            event.gradeEligibility,
+          )
+        ) {
           continue;
         }
         seenUserIds.add(s.userId);

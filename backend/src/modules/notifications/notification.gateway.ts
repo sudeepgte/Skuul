@@ -25,6 +25,10 @@ export interface RealtimeNotificationPayload {
   createdAt: string;
 }
 
+interface SocketUserData {
+  user?: { id: string; email: string; role: string };
+}
+
 @WebSocketGateway({
   namespace: '/notifications',
   cors: {
@@ -63,7 +67,8 @@ export class NotificationGateway implements OnGatewayConnection, OnGatewayDiscon
   ) {}
 
   private extractToken(client: Socket): string | null {
-    const authToken = client.handshake.auth?.token;
+    const auth = client.handshake.auth as { token?: unknown } | undefined;
+    const authToken = auth?.token;
     if (typeof authToken === 'string' && authToken.trim()) {
       return authToken.replace(/^Bearer\s+/i, '').trim();
     }
@@ -96,7 +101,11 @@ export class NotificationGateway implements OnGatewayConnection, OnGatewayDiscon
       }
 
       const userId = payload.sub;
-      client.data.user = { id: userId, email: payload.email, role: payload.role };
+      (client.data as SocketUserData).user = {
+        id: userId,
+        email: payload.email,
+        role: payload.role,
+      };
       await client.join(`user:${userId}`);
 
       const unreadCount = await this.prisma.notification.count({
@@ -113,8 +122,9 @@ export class NotificationGateway implements OnGatewayConnection, OnGatewayDiscon
   }
 
   handleDisconnect(client: Socket): void {
-    if (client.data?.user?.id) {
-      this.logger.debug(`Socket disconnected for user ${client.data.user.id}`);
+    const user = (client.data as SocketUserData | undefined)?.user;
+    if (user?.id) {
+      this.logger.debug(`Socket disconnected for user ${user.id}`);
     }
   }
 

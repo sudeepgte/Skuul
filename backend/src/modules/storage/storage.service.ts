@@ -359,7 +359,9 @@ export class StorageService {
                 where: {
                   attachmentFileId: record.id,
                   schoolId: student.schoolId,
-                  status: { in: ['ACTIVE', 'PUBLISHED', 'CLOSED', 'EVALUATED', 'RESULTS_RELEASED'] },
+                  status: {
+                    in: ['ACTIVE', 'PUBLISHED', 'CLOSED', 'EVALUATED', 'RESULTS_RELEASED'],
+                  },
                   ...(student.studentClass ? { targetClass: student.studentClass } : {}),
                 },
                 select: { id: true, targetSection: true },

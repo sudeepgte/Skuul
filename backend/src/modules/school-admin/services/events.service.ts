@@ -239,7 +239,8 @@ export class EventsService {
     if (requireComplete) {
       if (!input.name?.trim()) throw new BadRequestException('Event Name is required');
       if (!input.category?.trim()) throw new BadRequestException('Event Category is required');
-      if (!input.description?.trim()) throw new BadRequestException('Event Description is required');
+      if (!input.description?.trim())
+        throw new BadRequestException('Event Description is required');
       if (!input.startDate) throw new BadRequestException('Start Date is required');
       if (!input.endDate) throw new BadRequestException('End Date is required');
     }
@@ -277,7 +278,9 @@ export class EventsService {
     const mode = input.venueType ?? 'PHYSICAL';
     if (requireComplete && (mode === 'PHYSICAL' || mode === 'HYBRID')) {
       if (!input.venue?.trim() && !input.addressLine1?.trim()) {
-        throw new BadRequestException('Venue Name or Address Line 1 is required for physical/hybrid events');
+        throw new BadRequestException(
+          'Venue Name or Address Line 1 is required for physical/hybrid events',
+        );
       }
     }
     if (requireComplete && (mode === 'ONLINE' || mode === 'HYBRID')) {
@@ -292,7 +295,9 @@ export class EventsService {
           throw new Error('Invalid protocol');
         }
       } catch {
-        throw new BadRequestException('Please provide a valid Meeting URL (starting with http:// or https://)');
+        throw new BadRequestException(
+          'Please provide a valid Meeting URL (starting with http:// or https://)',
+        );
       }
     }
 
@@ -356,7 +361,10 @@ export class EventsService {
     }
   }
 
-  private async notifySuperAdminsPendingApproval(school: School, event: { id: string; name: string }) {
+  private async notifySuperAdminsPendingApproval(
+    school: School,
+    event: { id: string; name: string },
+  ) {
     const superAdmins = await this.prisma.user.findMany({
       where: { role: UserRole.SUPER_ADMIN, status: 'ACTIVE' },
       select: { id: true },
@@ -404,7 +412,9 @@ export class EventsService {
     const event = await this.prisma.schoolEvent.findFirst({
       where: { id: eventId, schoolId },
       include: {
-        school: { select: { id: true, name: true, code: true, city: true, state: true, country: true } },
+        school: {
+          select: { id: true, name: true, code: true, city: true, state: true, country: true },
+        },
         invitations: {
           include: { invitedSchool: { select: { id: true, name: true, code: true, city: true } } },
         },
@@ -566,7 +576,7 @@ export class EventsService {
 
     this.validateEventData(input, isPublishing);
 
-    let finalStatus = requestedStatus;
+    const finalStatus = requestedStatus;
     let approvalStatus: EventApprovalStatus = EventApprovalStatus.NOT_REQUIRED;
     if (requestedStatus === EventStatus.PUBLISHED) {
       const requireApproval = await this.isApprovalRequired();
@@ -672,7 +682,7 @@ export class EventsService {
       registrationDeadline:
         input.registrationDeadline !== undefined
           ? input.registrationDeadline
-          : existing.registrationDeadline?.toISOString() ?? null,
+          : (existing.registrationDeadline?.toISOString() ?? null),
       venueType: input.venueType ?? existing.venueType,
       venue: input.venue !== undefined ? input.venue : existing.venue,
       addressLine1: input.addressLine1 !== undefined ? input.addressLine1 : existing.addressLine1,

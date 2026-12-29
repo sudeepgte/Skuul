@@ -466,7 +466,11 @@ export class StudentActivitiesService {
       return { eligible: false, reason: 'This event is for teachers only' };
     }
     const gradesRaw = (event.gradeEligibility || '').trim();
-    if (gradesRaw && gradesRaw.toLowerCase() !== 'all' && gradesRaw.toLowerCase() !== 'all grades') {
+    if (
+      gradesRaw &&
+      gradesRaw.toLowerCase() !== 'all' &&
+      gradesRaw.toLowerCase() !== 'all grades'
+    ) {
       if (!student.studentClass) {
         return { eligible: false, reason: `Restricted to ${gradesRaw}` };
       }
@@ -608,7 +612,11 @@ export class StudentActivitiesService {
     }
 
     const existing = await this.prisma.eventRegistration.findFirst({
-      where: { eventId, studentId: student.id, status: { in: ['PENDING', 'APPROVED', 'WAITLISTED'] } },
+      where: {
+        eventId,
+        studentId: student.id,
+        status: { in: ['PENDING', 'APPROVED', 'WAITLISTED'] },
+      },
     });
     if (existing) {
       throw new ConflictException('You are already registered for this event');

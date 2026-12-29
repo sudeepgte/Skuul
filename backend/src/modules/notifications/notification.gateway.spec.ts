@@ -34,6 +34,7 @@ describe('NotificationGateway & NotificationsService', () => {
 
   let gateway: NotificationGateway;
   let service: NotificationsService;
+  let toMock: jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -42,8 +43,9 @@ describe('NotificationGateway & NotificationsService', () => {
       mockConfig as unknown as ConfigService,
       mockPrisma as never,
     );
+    toMock = jest.fn().mockReturnValue({ emit: jest.fn() });
     gateway.server = {
-      to: jest.fn().mockReturnValue({ emit: jest.fn() }),
+      to: toMock,
     } as never;
     service = new NotificationsService(mockPrisma as never, gateway);
   });
@@ -129,7 +131,7 @@ describe('NotificationGateway & NotificationsService', () => {
     });
 
     expect(mockPrisma.notification.create).toHaveBeenCalledTimes(1);
-    expect(gateway.server.to).toHaveBeenCalledWith('user:user-123');
+    expect(toMock).toHaveBeenCalledWith('user:user-123');
   });
 
   it('enforces recipient ownership on markRead', async () => {

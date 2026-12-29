@@ -227,10 +227,7 @@ export class SuperAdminEcosystemController {
 
   @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
   @Patch('events/policy')
-  updateEventPolicy(
-    @Req() req: RequestWithSuperAdmin,
-    @Body() body: { requireApproval: boolean },
-  ) {
+  updateEventPolicy(@Req() req: RequestWithSuperAdmin, @Body() body: { requireApproval: boolean }) {
     return this.ecosystem.updateEventPolicy(req.superAdminContext!, Boolean(body.requireApproval));
   }
 
@@ -242,10 +239,7 @@ export class SuperAdminEcosystemController {
 
   @RequireSuperAdminPermission('events', AdminPermissionAction.EDIT)
   @Post('events/categories')
-  createGlobalEventCategory(
-    @Req() req: RequestWithSuperAdmin,
-    @Body() body: { name: string },
-  ) {
+  createGlobalEventCategory(@Req() req: RequestWithSuperAdmin, @Body() body: { name: string }) {
     return this.ecosystem.createGlobalEventCategory(req.superAdminContext!, body.name);
   }
 
