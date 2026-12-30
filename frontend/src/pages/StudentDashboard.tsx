@@ -482,13 +482,34 @@ export function StudentDashboard({
             <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
               {unreadCount} unread notification{unreadCount === 1 ? '' : 's'}
             </span>
-            <button
-              type="button"
-              className="btn btn-secondary sa-btn-sm"
-              onClick={() => void markAllReadApi()}
-            >
-              Mark All Read
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary sa-btn-sm"
+                onClick={() => void markAllReadApi()}
+              >
+                Mark All Read
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary sa-btn-sm"
+                disabled={notifications.length === 0}
+                onClick={() => {
+                  void apiRequest<{ deleted: number }>('/notifications/clear-all', accessToken, {
+                    method: 'DELETE',
+                  })
+                    .then(() => {
+                      notify('All notifications cleared', 'success');
+                      void loadNotifications();
+                    })
+                    .catch((err) => {
+                      notify(err instanceof Error ? err.message : 'Failed to clear notifications', 'error');
+                    });
+                }}
+              >
+                Clear All
+              </button>
+            </div>
           </div>
           {notifications.length === 0 ? (
             <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>You are all caught up.</p>

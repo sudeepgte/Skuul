@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/types/auth.types';
@@ -35,5 +35,11 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Mark all notifications as read' })
   async markAllRead(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationsService.markAllRead(user.id);
+  }
+
+  @Delete('clear-all')
+  @ApiOperation({ summary: 'Clear all notifications for the authenticated user' })
+  async clearAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.clearAll(user.id);
   }
 }

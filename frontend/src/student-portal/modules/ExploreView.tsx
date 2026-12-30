@@ -48,13 +48,47 @@ interface ExploreProject {
   id: string;
   source: 'FEED' | 'PASSPORT';
   title: string;
+  shortDescription?: string | null;
   category: string;
   description: string;
   authorId: string;
   authorName: string;
   schoolName: string | null;
-  externalUrl: string | null;
+  projectStage?: string | null;
+  verificationStatus?: string | null;
+  projectSource?: string | null;
+  relatedActivityName?: string | null;
+  startDate?: string | null;
+  completedAt?: string | null;
+  isTeamProject?: boolean;
+  teamMembers?: string[];
+  roleInProject?: string | null;
+  problemStatement?: string | null;
+  objective?: string | null;
+  methodology?: string | null;
+  outcome?: string | null;
+  skillsUsed?: string[];
+  toolsTechnologies?: string[];
+  relatedSubjects?: string[];
+  learningOutcomes?: string[];
+  thumbnailFileId?: string | null;
   mediaFileIds: string[];
+  projectMediaFileIds?: string[];
+  demoFileIds?: string[];
+  docFileIds?: string[];
+  presentationFileIds?: string[];
+  videoUrl?: string | null;
+  externalUrl: string | null;
+  githubUrl?: string | null;
+  verifiedByRole?: string | null;
+  verifiedAt?: string | null;
+  reviewerRemarks?: string | null;
+  verificationScope?: string | null;
+  evidenceReviewed?: boolean;
+  isFeatured?: boolean;
+  projectStatus?: string | null;
+  visibility?: string | null;
+  updatedAt?: string | null;
   likesCount: number;
   commentsCount: number;
   isLiked: boolean;
@@ -74,6 +108,65 @@ interface ExplorePayload {
     projectCategories: string[];
     interests: string[];
   };
+}
+
+interface StudentSkillfolioPayload {
+  student: {
+    id: string;
+    userId: string;
+    displayName: string;
+    schoolName: string | null;
+    studentClass: string | null;
+    section: string | null;
+    city: string | null;
+    bio: string | null;
+    interests: string[];
+  };
+  skills: {
+    id: string;
+    name: string;
+    category: string | null;
+    proficiency: string | null;
+    description: string | null;
+    isVerified: boolean;
+    verifiedByRole: string | null;
+    verifiedAt: string | null;
+  }[];
+  projects: ExploreProject[];
+  certificates: {
+    id: string;
+    title: string;
+    category: string;
+    issuingOrganization: string;
+    issuerName: string | null;
+    credentialId: string | null;
+    issueDate: string;
+    expiryDate: string | null;
+    certificateLevel: string | null;
+    certificateFileId: string | null;
+    credentialUrl: string | null;
+    description: string | null;
+    visibility: string;
+    status: string;
+  }[];
+  achievements: {
+    id: string;
+    title: string;
+    category: string;
+    description: string | null;
+    status: string;
+    achievedAt: string | null;
+    evidenceFileIds: string[];
+    externalUrl: string | null;
+  }[];
+  badges: {
+    id: string;
+    name: string;
+    category: string | null;
+    description: string | null;
+    icon: string | null;
+    awardedAt: string;
+  }[];
 }
 
 type ExploreTab = 'FOR_YOU' | 'STUDENTS' | 'SCHOOLS' | 'CLUBS' | 'PROJECTS';
@@ -113,6 +206,116 @@ function ProjectCover({ fileId, accessToken }: { fileId: string; accessToken: st
   return <img src={url} alt="Project preview" className="ex-cover" loading="lazy" />;
 }
 
+function ProjectFilePreview({
+  fileId,
+  accessToken,
+  label,
+}: {
+  fileId: string;
+  accessToken: string;
+  label: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [mime, setMime] = useState('');
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let obj: string | null = null;
+    fetch(`/api/v1/files/${fileId}/view`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!active) return;
+        if (!blob) {
+          setError(true);
+          return;
+        }
+        obj = URL.createObjectURL(blob);
+        setMime(blob.type || '');
+        setUrl(obj);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+      if (obj) URL.revokeObjectURL(obj);
+    };
+  }, [accessToken, fileId]);
+
+  if (error) {
+    return (
+      <div className="ex-file-card">
+        <span>{label} (unavailable)</span>
+      </div>
+    );
+  }
+  if (!url) {
+    return (
+      <div className="ex-file-card">
+        <span>Loading {label}…</span>
+      </div>
+    );
+  }
+  if (mime.startsWith('image/')) {
+    return (
+      <div className="ex-file-card">
+        <img
+          src={url}
+          alt={label}
+          style={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 10, background: 'rgba(0,0,0,0.2)' }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: 12, opacity: 0.8 }}>{label}</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  if (mime.startsWith('video/')) {
+    return (
+      <div className="ex-file-card">
+        <video src={url} controls style={{ width: '100%', maxHeight: 360, borderRadius: 10 }} preload="metadata" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: 12, opacity: 0.8 }}>{label}</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  if (mime === 'application/pdf') {
+    return (
+      <div className="ex-file-card">
+        <iframe
+          src={url}
+          title={label}
+          style={{ width: '100%', height: 380, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, background: '#fff' }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: 12, opacity: 0.8 }}>{label} (PDF)</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open PDF ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="ex-file-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: 13 }}>{label}{mime ? ` (${mime})` : ''}</span>
+      <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+        Open / Download ↗
+      </a>
+    </div>
+  );
+}
+
 export function ExploreView({
   accessToken,
   onNotify,
@@ -130,6 +333,26 @@ export function ExploreView({
   const [data, setData] = useState<ExplorePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [viewingProject, setViewingProject] = useState<ExploreProject | null>(null);
+  const [viewingSkillfolio, setViewingSkillfolio] = useState<StudentSkillfolioPayload | null>(null);
+  const [skillfolioTab, setSkillfolioTab] = useState<'OVERVIEW' | 'SKILLS' | 'PROJECTS' | 'CERTIFICATES' | 'ACHIEVEMENTS' | 'BADGES'>('OVERVIEW');
+
+  async function openStudentSkillfolio(studentId: string) {
+    if (busyKey === `sf-${studentId}`) return;
+    try {
+      setBusyKey(`sf-${studentId}`);
+      const res = await apiRequest<StudentSkillfolioPayload>(
+        `/student-portal/explore/students/${studentId}/skillfolio`,
+        accessToken,
+      );
+      setViewingSkillfolio(res);
+      setSkillfolioTab('OVERVIEW');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not load student Skillfolio', 'error');
+    } finally {
+      setBusyKey(null);
+    }
+  }
 
   // Debounce search requests (300ms)
   useEffect(() => {
@@ -334,7 +557,15 @@ export function ExploreView({
         <div className="ex-actions">
           <button
             type="button"
-            className={s.isFollowing ? 'btn btn-secondary sa-btn-sm' : 'btn btn-primary sa-btn-sm'}
+            className="btn btn-primary sa-btn-sm"
+            disabled={busyKey === `sf-${s.id}`}
+            onClick={() => void openStudentSkillfolio(s.id)}
+          >
+            {busyKey === `sf-${s.id}` ? 'Loading…' : 'View Skillfolio'}
+          </button>
+          <button
+            type="button"
+            className={s.isFollowing ? 'btn btn-secondary sa-btn-sm' : 'btn btn-secondary sa-btn-sm'}
             disabled={busyKey === `follow-${s.userId}`}
             onClick={() => void toggleFollow(s.userId)}
           >
@@ -437,6 +668,13 @@ export function ExploreView({
         </div>
         {p.description && <p className="ex-card-desc">{p.description}</p>}
         <div className="ex-actions">
+          <button
+            type="button"
+            className="btn btn-primary sa-btn-sm"
+            onClick={() => setViewingProject(p)}
+          >
+            View
+          </button>
           {p.source === 'FEED' && (
             <>
               <button
@@ -468,6 +706,524 @@ export function ExploreView({
           )}
         </div>
       </article>
+    );
+  }
+
+  if (viewingSkillfolio) {
+    const sf = viewingSkillfolio;
+    return (
+      <div className="ex-wrap" style={{ width: '100%' }}>
+        <div
+          style={{
+            width: '100%',
+            background: '#16282e',
+            color: '#f1f5f9',
+            border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 16,
+            padding: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary sa-btn-sm"
+              onClick={() => setViewingSkillfolio(null)}
+            >
+              ← Back to Explore
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="ex-avatar">{initialsOf(sf.student.displayName)}</div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 26 }}>{sf.student.displayName}&apos;s Skillfolio</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 14, opacity: 0.8 }}>
+                {[
+                  sf.student.schoolName,
+                  sf.student.studentClass ? `Class ${sf.student.studentClass}${sf.student.section ? `-${sf.student.section}` : ''}` : null,
+                  sf.student.city,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Skiilskuul Student'}
+              </p>
+            </div>
+          </div>
+
+          <div className="ex-tabs" role="tablist" aria-label="Student Skillfolio sections">
+            {(
+              [
+                ['OVERVIEW', 'Overview', null],
+                ['SKILLS', 'Skills', sf.skills.length],
+                ['PROJECTS', 'Projects', sf.projects.length],
+                ['CERTIFICATES', 'Certificates', sf.certificates.length],
+                ['ACHIEVEMENTS', 'Achievements', sf.achievements.length],
+                ['BADGES', 'Badges', sf.badges.length],
+              ] as [typeof skillfolioTab, string, number | null][]
+            ).map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={skillfolioTab === key}
+                className={`ex-tab ${skillfolioTab === key ? 'active' : ''}`}
+                onClick={() => setSkillfolioTab(key)}
+              >
+                <span>{label}</span>
+                {count !== null && <span className="ex-tab-count">{count}</span>}
+              </button>
+            ))}
+          </div>
+
+          {skillfolioTab === 'OVERVIEW' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {sf.student.bio && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>{sf.student.bio}</p>}
+              {sf.student.interests.length > 0 && (
+                <div>
+                  <h4 style={{ margin: '0 0 8px', fontSize: 14, opacity: 0.85 }}>Interests</h4>
+                  <div className="ex-chips">
+                    {sf.student.interests.map((i) => (
+                      <span key={i} className="ex-chip pink">{i}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+                <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+                  <strong style={{ display: 'block', fontSize: 22 }}>{sf.skills.length}</strong>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>Skills</span>
+                </div>
+                <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+                  <strong style={{ display: 'block', fontSize: 22 }}>{sf.projects.length}</strong>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>Projects</span>
+                </div>
+                <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+                  <strong style={{ display: 'block', fontSize: 22 }}>{sf.certificates.length}</strong>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>Certificates</span>
+                </div>
+                <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+                  <strong style={{ display: 'block', fontSize: 22 }}>{sf.achievements.length}</strong>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>Achievements</span>
+                </div>
+                <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+                  <strong style={{ display: 'block', fontSize: 22 }}>{sf.badges.length}</strong>
+                  <span style={{ fontSize: 12, opacity: 0.75 }}>Badges</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {skillfolioTab === 'SKILLS' &&
+            (sf.skills.length === 0 ? (
+              <div className="ex-empty">No skills added yet.</div>
+            ) : (
+              <div className="ex-grid">
+                {sf.skills.map((sk) => (
+                  <article key={sk.id} className="ex-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <h4 className="ex-card-title">{sk.name}</h4>
+                      {sk.isVerified && <span className="ex-chip pink">✓ Verified</span>}
+                    </div>
+                    <p className="ex-card-sub">
+                      {[sk.category, sk.proficiency].filter(Boolean).join(' · ') || 'Skill'}
+                    </p>
+                    {sk.description && <p className="ex-card-desc">{sk.description}</p>}
+                  </article>
+                ))}
+              </div>
+            ))}
+
+          {skillfolioTab === 'PROJECTS' &&
+            (sf.projects.length === 0 ? (
+              <div className="ex-empty">No visible projects shared yet.</div>
+            ) : (
+              <div className="ex-grid">{sf.projects.map(renderProjectCard)}</div>
+            ))}
+
+          {skillfolioTab === 'CERTIFICATES' &&
+            (sf.certificates.length === 0 ? (
+              <div className="ex-empty">No visible certificates shared yet.</div>
+            ) : (
+              <div className="ex-grid">
+                {sf.certificates.map((cert) => (
+                  <article key={cert.id} className="ex-card">
+                    {cert.certificateFileId && (
+                      <ProjectCover fileId={cert.certificateFileId} accessToken={accessToken} />
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <h4 className="ex-card-title">{cert.title}</h4>
+                      <StatusBadge status={cert.status} />
+                    </div>
+                    <p className="ex-card-sub">
+                      {cert.issuingOrganization} · {new Date(cert.issueDate).toLocaleDateString()}
+                    </p>
+                    {cert.description && <p className="ex-card-desc">{cert.description}</p>}
+                    {cert.credentialUrl && (
+                      <div className="ex-actions">
+                        <a href={cert.credentialUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+                          Verify Credential ↗
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ))}
+
+          {skillfolioTab === 'ACHIEVEMENTS' &&
+            (sf.achievements.length === 0 ? (
+              <div className="ex-empty">No visible achievements shared yet.</div>
+            ) : (
+              <div className="ex-grid">
+                {sf.achievements.map((ach) => (
+                  <article key={ach.id} className="ex-card">
+                    {ach.evidenceFileIds[0] && (
+                      <ProjectCover fileId={ach.evidenceFileIds[0]} accessToken={accessToken} />
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <h4 className="ex-card-title">{ach.title}</h4>
+                      <StatusBadge status={ach.status} />
+                    </div>
+                    <p className="ex-card-sub">
+                      {[ach.category, ach.achievedAt ? new Date(ach.achievedAt).toLocaleDateString() : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {ach.description && <p className="ex-card-desc">{ach.description}</p>}
+                    {ach.externalUrl && (
+                      <div className="ex-actions">
+                        <a href={ach.externalUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+                          Open Link ↗
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ))}
+
+          {skillfolioTab === 'BADGES' &&
+            (sf.badges.length === 0 ? (
+              <div className="ex-empty">No badges earned yet.</div>
+            ) : (
+              <div className="ex-grid">
+                {sf.badges.map((b) => (
+                  <article key={b.id} className="ex-card">
+                    <h4 className="ex-card-title">{b.icon ? `${b.icon} ` : ''}{b.name}</h4>
+                    <p className="ex-card-sub">
+                      {[b.category, new Date(b.awardedAt).toLocaleDateString()].filter(Boolean).join(' · ')}
+                    </p>
+                    {b.description && <p className="ex-card-desc">{b.description}</p>}
+                  </article>
+                ))}
+              </div>
+            ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (viewingProject) {
+    return (
+      <div className="ex-wrap" style={{ width: '100%' }}>
+        <div
+          style={{
+            width: '100%',
+            background: '#16282e',
+            color: '#f1f5f9',
+            border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 16,
+            padding: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary sa-btn-sm"
+              onClick={() => setViewingProject(null)}
+            >
+              ← Back to Explore
+            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {viewingProject.isFeatured && <span className="ex-chip pink">Featured</span>}
+              {viewingProject.verificationStatus && (
+                <StatusBadge status={viewingProject.verificationStatus} />
+              )}
+              {viewingProject.visibility && (
+                <span className="ex-chip">Visibility: {viewingProject.visibility}</span>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <h2 style={{ margin: 0, fontSize: 28, lineHeight: 1.25 }}>{viewingProject.title}</h2>
+            <p style={{ margin: '6px 0 0', fontSize: 14, opacity: 0.8 }}>
+              {viewingProject.authorName}
+              {viewingProject.schoolName ? ` · ${viewingProject.schoolName}` : ''}
+            </p>
+          </div>
+
+          <div className="ex-chips">
+            <span className="ex-chip pink">{viewingProject.category}</span>
+            {viewingProject.projectStage && (
+              <span className="ex-chip">Stage: {viewingProject.projectStage.replace(/_/g, ' ')}</span>
+            )}
+            {viewingProject.projectSource && (
+              <span className="ex-chip">Source: {viewingProject.projectSource.replace(/_/g, ' ')}</span>
+            )}
+            {viewingProject.projectStatus && (
+              <span className="ex-chip">Status: {viewingProject.projectStatus.replace(/_/g, ' ')}</span>
+            )}
+            {viewingProject.relatedActivityName && (
+              <span className="ex-chip">{viewingProject.relatedActivityName}</span>
+            )}
+            {viewingProject.isTeamProject && (
+              <span className="ex-chip">Team Project</span>
+            )}
+            {viewingProject.evidenceReviewed && (
+              <span className="ex-chip">Evidence Reviewed</span>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, fontSize: 13 }}>
+            {viewingProject.startDate && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Start Date</strong>
+                {new Date(viewingProject.startDate).toLocaleDateString()}
+              </div>
+            )}
+            {viewingProject.completedAt && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Completed Date</strong>
+                {new Date(viewingProject.completedAt).toLocaleDateString()}
+              </div>
+            )}
+            {viewingProject.roleInProject && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Role in Project</strong>
+                {viewingProject.roleInProject}
+              </div>
+            )}
+            {viewingProject.teamMembers && viewingProject.teamMembers.length > 0 && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Team Members</strong>
+                {viewingProject.teamMembers.join(', ')}
+              </div>
+            )}
+            {viewingProject.createdAt && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Created</strong>
+                {new Date(viewingProject.createdAt).toLocaleDateString()}
+              </div>
+            )}
+            {viewingProject.updatedAt && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Last Updated</strong>
+                {new Date(viewingProject.updatedAt).toLocaleDateString()}
+              </div>
+            )}
+            {viewingProject.verifiedByRole && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Verified By</strong>
+                {viewingProject.verifiedByRole.replace(/_/g, ' ')}
+              </div>
+            )}
+            {viewingProject.verifiedAt && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Verified At</strong>
+                {new Date(viewingProject.verifiedAt).toLocaleDateString()}
+              </div>
+            )}
+            {viewingProject.verificationScope && (
+              <div style={{ background: 'rgba(255,255,255,0.04)', padding: 12, borderRadius: 10 }}>
+                <strong style={{ display: 'block', fontSize: 11, opacity: 0.7, textTransform: 'uppercase', marginBottom: 4 }}>Verification Scope</strong>
+                {viewingProject.verificationScope}
+              </div>
+            )}
+          </div>
+
+          {viewingProject.shortDescription && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Summary</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.shortDescription}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.description && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Description</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.description}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.problemStatement && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Problem Statement</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.problemStatement}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.objective && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Objective</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.objective}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.methodology && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Methodology</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.methodology}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.outcome && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Outcome</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.outcome}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.reviewerRemarks && (
+            <div style={{ background: 'rgba(255,255,255,0.04)', padding: 14, borderRadius: 10 }}>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>Reviewer Remarks</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                {viewingProject.reviewerRemarks}
+              </p>
+            </div>
+          )}
+
+          {viewingProject.skillsUsed && viewingProject.skillsUsed.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Skills Used</h4>
+              <div className="ex-chips">
+                {viewingProject.skillsUsed.map((sk) => (
+                  <span key={sk} className="ex-chip pink">{sk}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.toolsTechnologies && viewingProject.toolsTechnologies.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Tools &amp; Technologies</h4>
+              <div className="ex-chips">
+                {viewingProject.toolsTechnologies.map((t) => (
+                  <span key={t} className="ex-chip">{t}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.relatedSubjects && viewingProject.relatedSubjects.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Related Subjects</h4>
+              <div className="ex-chips">
+                {viewingProject.relatedSubjects.map((subj) => (
+                  <span key={subj} className="ex-chip">{subj}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.learningOutcomes && viewingProject.learningOutcomes.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Learning Outcomes</h4>
+              <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14, lineHeight: 1.6 }}>
+                {viewingProject.learningOutcomes.map((lo) => (
+                  <li key={lo}>{lo}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {viewingProject.mediaFileIds.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 10px', fontSize: 15, opacity: 0.9 }}>Images &amp; Media ({viewingProject.mediaFileIds.length})</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+                {viewingProject.mediaFileIds.map((fid, idx) => (
+                  <ProjectFilePreview key={fid} fileId={fid} accessToken={accessToken} label={`Media ${idx + 1}`} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.demoFileIds && viewingProject.demoFileIds.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 10px', fontSize: 15, opacity: 0.9 }}>Demos &amp; Videos ({viewingProject.demoFileIds.length})</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
+                {viewingProject.demoFileIds.map((fid, idx) => (
+                  <ProjectFilePreview key={fid} fileId={fid} accessToken={accessToken} label={`Demo ${idx + 1}`} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.docFileIds && viewingProject.docFileIds.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 10px', fontSize: 15, opacity: 0.9 }}>Documents &amp; PDFs ({viewingProject.docFileIds.length})</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {viewingProject.docFileIds.map((fid, idx) => (
+                  <ProjectFilePreview key={fid} fileId={fid} accessToken={accessToken} label={`Document ${idx + 1}`} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {viewingProject.presentationFileIds && viewingProject.presentationFileIds.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 10px', fontSize: 15, opacity: 0.9 }}>Presentations ({viewingProject.presentationFileIds.length})</h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {viewingProject.presentationFileIds.map((fid, idx) => (
+                  <ProjectFilePreview key={fid} fileId={fid} accessToken={accessToken} label={`Presentation ${idx + 1}`} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(viewingProject.externalUrl || viewingProject.videoUrl || viewingProject.githubUrl) && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Links</h4>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {viewingProject.externalUrl && (
+                  <a href={viewingProject.externalUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+                    External Link ↗
+                  </a>
+                )}
+                {viewingProject.videoUrl && (
+                  <a href={viewingProject.videoUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+                    Video Link ↗
+                  </a>
+                )}
+                {viewingProject.githubUrl && (
+                  <a href={viewingProject.githubUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+                    GitHub Repository ↗
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
 

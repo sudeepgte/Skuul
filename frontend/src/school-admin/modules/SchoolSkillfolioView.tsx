@@ -4,6 +4,49 @@ import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
 
 type SchoolTab = 'OVERVIEW' | 'PORTFOLIOS' | 'VERIFICATION' | 'CERTIFICATES' | 'REPORTS';
 
+interface SchoolRecentProject {
+  id: string;
+  title: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  category: string;
+  projectStage?: string | null;
+  projectSource?: string | null;
+  relatedActivityName?: string | null;
+  verificationStatus: string;
+  visibility?: string | null;
+  status?: string | null;
+  startDate?: string | null;
+  completedAt?: string | null;
+  isTeamProject?: boolean;
+  teamMembers?: string[];
+  roleInProject?: string | null;
+  problemStatement?: string | null;
+  objective?: string | null;
+  methodology?: string | null;
+  outcome?: string | null;
+  skillsUsed?: string[];
+  toolsTechnologies?: string[];
+  relatedSubjects?: string[];
+  learningOutcomes?: string[];
+  thumbnailFileId?: string | null;
+  mediaFileIds?: string[];
+  demoFileIds?: string[];
+  docFileIds?: string[];
+  presentationFileIds?: string[];
+  videoUrl?: string | null;
+  externalUrl?: string | null;
+  githubUrl?: string | null;
+  verifiedByRole?: string | null;
+  verifiedAt?: string | null;
+  reviewerRemarks?: string | null;
+  verificationScope?: string | null;
+  evidenceReviewed?: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  student: { studentClass?: string | null; section?: string | null; user: { fullName: string | null } };
+}
+
 interface SchoolOverviewPayload {
   kpis: {
     totalPortfolios: number;
@@ -13,7 +56,7 @@ interface SchoolOverviewPayload {
     certificatesSubmitted: number;
     activeStudentPortfolios: number;
   };
-  recentProjects: { id: string; title: string; category: string; verificationStatus: string; student: { user: { fullName: string | null } } }[];
+  recentProjects: SchoolRecentProject[];
   pendingItems: { id: string; title: string; category: string; achievementDate: string; student: { user: { fullName: string | null } } }[];
   recentAchievements: { id: string; title: string; category: string; verifiedAt: string | null; student: { user: { fullName: string | null } } }[];
   updatedPortfolios: { id: string; studentClass: string | null; section: string | null; portfolioUpdatedAt: string | null; user: { fullName: string | null } }[];
@@ -50,6 +93,161 @@ interface SchoolPortfolioDetail {
   badgeAwards: { id: string; badge: { name: string } }[];
 }
 
+function SchoolProjectCover({ fileId, accessToken }: { fileId: string; accessToken: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [isVideo, setIsVideo] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let obj: string | null = null;
+    fetch(`/api/v1/files/${fileId}/view`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!active || !blob) return;
+        obj = URL.createObjectURL(blob);
+        setIsVideo(blob.type.startsWith('video/'));
+        setUrl(obj);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (obj) URL.revokeObjectURL(obj);
+    };
+  }, [accessToken, fileId]);
+
+  if (!url) return null;
+  if (isVideo) {
+    return (
+      <video
+        src={url}
+        controls
+        preload="metadata"
+        style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: 12, display: 'block' }}
+      />
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt="Project preview"
+      loading="lazy"
+      style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: 12, display: 'block' }}
+    />
+  );
+}
+
+function SchoolFilePreview({
+  fileId,
+  accessToken,
+  label,
+}: {
+  fileId: string;
+  accessToken: string;
+  label: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [mime, setMime] = useState('');
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let obj: string | null = null;
+    fetch(`/api/v1/files/${fileId}/view`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!active) return;
+        if (!blob) {
+          setError(true);
+          return;
+        }
+        obj = URL.createObjectURL(blob);
+        setMime(blob.type || '');
+        setUrl(obj);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+      if (obj) URL.revokeObjectURL(obj);
+    };
+  }, [accessToken, fileId]);
+
+  if (error) {
+    return (
+      <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10, fontSize: '0.82rem' }}>
+        {label} (preview unavailable)
+      </div>
+    );
+  }
+  if (!url) {
+    return (
+      <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10, fontSize: '0.82rem' }}>
+        Loading {label}…
+      </div>
+    );
+  }
+  if (mime.startsWith('image/')) {
+    return (
+      <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10 }}>
+        <img
+          src={url}
+          alt={label}
+          style={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 8, background: 'rgba(0,0,0,0.2)' }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{label}</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  if (mime.startsWith('video/')) {
+    return (
+      <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10 }}>
+        <video src={url} controls style={{ width: '100%', maxHeight: 360, borderRadius: 8 }} preload="metadata" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{label}</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  if (mime === 'application/pdf') {
+    return (
+      <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10 }}>
+        <iframe
+          src={url}
+          title={label}
+          style={{ width: '100%', height: 420, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, background: '#fff' }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{label} (PDF)</span>
+          <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+            Open PDF ↗
+          </a>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: '0.85rem' }}>{label}{mime ? ` (${mime})` : ''}</span>
+      <a href={url} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>
+        Open / Download ↗
+      </a>
+    </div>
+  );
+}
+
 export function SchoolSkillfolioView({
   accessToken,
   onNotify,
@@ -61,6 +259,7 @@ export function SchoolSkillfolioView({
   const [overview, setOverview] = useState<SchoolOverviewPayload | null>(null);
   const [portfolios, setPortfolios] = useState<SchoolPortfolioRow[]>([]);
   const [detail, setDetail] = useState<SchoolPortfolioDetail | null>(null);
+  const [viewingProject, setViewingProject] = useState<SchoolRecentProject | null>(null);
 
   const [queue, setQueue] = useState<{
     achievements: { id: string; title: string; category: string; verificationLevel: string; status: string; evidenceFileId: string | null; achievementDate: string; student: { user: { fullName: string | null } } }[];
@@ -164,6 +363,200 @@ export function SchoolSkillfolioView({
     }
   }
 
+  if (viewingProject) {
+    const p = viewingProject;
+    const allMedia = Array.from(
+      new Set([...(p.thumbnailFileId ? [p.thumbnailFileId] : []), ...(p.mediaFileIds ?? [])]),
+    );
+    return (
+      <div className="sa-panel" style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary sa-btn-sm"
+            onClick={() => setViewingProject(null)}
+          >
+            ← Back to School Skillfolio
+          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <StatusBadge status={p.verificationStatus} />
+            {p.visibility && <span className="tp-tag">Visibility: {p.visibility}</span>}
+          </div>
+        </div>
+
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1.5rem', color: '#F5F7F6' }}>{p.title}</h2>
+          <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
+            {p.student.user.fullName || 'Student'}
+            {p.student.studentClass ? ` · Class ${p.student.studentClass}${p.student.section ? `-${p.student.section}` : ''}` : ''}
+            {` · ${p.category}`}
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <span className="tp-tag">{p.category}</span>
+          {p.projectStage && <span className="tp-tag">Stage: {p.projectStage.replace(/_/g, ' ')}</span>}
+          {p.projectSource && <span className="tp-tag">Source: {p.projectSource.replace(/_/g, ' ')}</span>}
+          {p.relatedActivityName && <span className="tp-tag">{p.relatedActivityName}</span>}
+          {p.isTeamProject && <span className="tp-tag">Team Project</span>}
+          {p.evidenceReviewed && <span className="tp-tag">Evidence Reviewed</span>}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, fontSize: '0.85rem' }}>
+          {p.startDate && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Start Date</strong>
+              {formatDate(p.startDate)}
+            </div>
+          )}
+          {p.completedAt && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Completed</strong>
+              {formatDate(p.completedAt)}
+            </div>
+          )}
+          {p.roleInProject && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Role</strong>
+              {p.roleInProject}
+            </div>
+          )}
+          {p.teamMembers && p.teamMembers.length > 0 && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Team Members</strong>
+              {p.teamMembers.join(', ')}
+            </div>
+          )}
+          {p.verifiedByRole && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Verified By</strong>
+              {p.verifiedByRole.replace(/_/g, ' ')}
+            </div>
+          )}
+          {p.verifiedAt && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Verified At</strong>
+              {formatDate(p.verifiedAt)}
+            </div>
+          )}
+          {p.verificationScope && (
+            <div style={{ background: 'rgba(16,42,44,0.65)', padding: 10, borderRadius: 10 }}>
+              <strong style={{ display: 'block', fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase' }}>Verification Scope</strong>
+              {p.verificationScope}
+            </div>
+          )}
+        </div>
+
+        {p.shortDescription && (
+          <div><h4 className="sa-panel-title">Summary</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.shortDescription}</p></div>
+        )}
+        {p.description && (
+          <div><h4 className="sa-panel-title">Description</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.description}</p></div>
+        )}
+        {p.problemStatement && (
+          <div><h4 className="sa-panel-title">Problem Statement</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.problemStatement}</p></div>
+        )}
+        {p.objective && (
+          <div><h4 className="sa-panel-title">Objective</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.objective}</p></div>
+        )}
+        {p.methodology && (
+          <div><h4 className="sa-panel-title">Methodology</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.methodology}</p></div>
+        )}
+        {p.outcome && (
+          <div><h4 className="sa-panel-title">Outcome</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.outcome}</p></div>
+        )}
+        {p.reviewerRemarks && (
+          <div style={{ background: 'rgba(16,42,44,0.65)', padding: 12, borderRadius: 10 }}>
+            <h4 className="sa-panel-title">Reviewer Remarks</h4>
+            <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.reviewerRemarks}</p>
+          </div>
+        )}
+        {p.skillsUsed && p.skillsUsed.length > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Skills Used</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {p.skillsUsed.map((sk) => <span key={sk} className="tp-tag">{sk}</span>)}
+            </div>
+          </div>
+        )}
+        {p.toolsTechnologies && p.toolsTechnologies.length > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Tools &amp; Technologies</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {p.toolsTechnologies.map((t) => <span key={t} className="tp-tag">{t}</span>)}
+            </div>
+          </div>
+        )}
+        {p.relatedSubjects && p.relatedSubjects.length > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Related Subjects</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {p.relatedSubjects.map((s) => <span key={s} className="tp-tag">{s}</span>)}
+            </div>
+          </div>
+        )}
+        {p.learningOutcomes && p.learningOutcomes.length > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Learning Outcomes</h4>
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {p.learningOutcomes.map((lo) => <li key={lo}>{lo}</li>)}
+            </ul>
+          </div>
+        )}
+        {allMedia.length > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Images &amp; Media ({allMedia.length})</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+              {allMedia.map((fid, idx) => (
+                <SchoolFilePreview key={`m-${fid}`} fileId={fid} accessToken={accessToken} label={`Media ${idx + 1}`} />
+              ))}
+            </div>
+          </div>
+        )}
+        {(p.demoFileIds?.length ?? 0) > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Demos &amp; Videos ({p.demoFileIds?.length ?? 0})</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+              {(p.demoFileIds ?? []).map((fid, idx) => (
+                <SchoolFilePreview key={`dm-${fid}`} fileId={fid} accessToken={accessToken} label={`Demo / Video ${idx + 1}`} />
+              ))}
+            </div>
+          </div>
+        )}
+        {(p.docFileIds?.length ?? 0) > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Documents &amp; PDFs ({p.docFileIds?.length ?? 0})</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {(p.docFileIds ?? []).map((fid, idx) => (
+                <SchoolFilePreview key={`dc-${fid}`} fileId={fid} accessToken={accessToken} label={`Document ${idx + 1}`} />
+              ))}
+            </div>
+          </div>
+        )}
+        {(p.presentationFileIds?.length ?? 0) > 0 && (
+          <div>
+            <h4 className="sa-panel-title">Presentations ({p.presentationFileIds?.length ?? 0})</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {(p.presentationFileIds ?? []).map((fid, idx) => (
+                <SchoolFilePreview key={`pr-${fid}`} fileId={fid} accessToken={accessToken} label={`Presentation ${idx + 1}`} />
+              ))}
+            </div>
+          </div>
+        )}
+        {(p.externalUrl || p.videoUrl || p.githubUrl) && (
+          <div>
+            <h4 className="sa-panel-title">Links</h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {p.externalUrl && <a href={p.externalUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>External Link ↗</a>}
+              {p.videoUrl && <a href={p.videoUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>Video Link ↗</a>}
+              {p.githubUrl && <a href={p.githubUrl} target="_blank" rel="noreferrer" className="btn btn-secondary sa-btn-sm" style={{ textDecoration: 'none' }}>GitHub ↗</a>}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="sa-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -197,13 +590,59 @@ export function SchoolSkillfolioView({
             <div className="sa-panel">
               <h3 className="sa-panel-title">Recently Added Projects</h3>
               {overview.recentProjects.length === 0 ? <EmptyState title="No projects yet" description="Student portfolio projects appear here." /> : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {overview.recentProjects.map((p) => (
-                    <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 10, borderRadius: 10, background: 'rgba(16,42,44,0.65)' }}>
-                      <div><strong>{p.title}</strong><div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{p.student.user.fullName} · {p.category}</div></div>
-                      <StatusBadge status={p.verificationStatus} />
-                    </div>
-                  ))}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+                  {overview.recentProjects.map((p) => {
+                    const coverId = p.thumbnailFileId || p.mediaFileIds?.[0] || null;
+                    return (
+                      <article
+                        key={p.id}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          padding: 14,
+                          borderRadius: 14,
+                          background: 'rgba(16,42,44,0.72)',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                        }}
+                      >
+                        {coverId && <SchoolProjectCover fileId={coverId} accessToken={accessToken} />}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                            <strong style={{ fontSize: '1.02rem', color: '#F5F7F6' }}>{p.title}</strong>
+                            <span className="tp-tag" style={{ flexShrink: 0 }}>{p.category}</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
+                            {p.student.user.fullName || 'Student'}
+                            {p.student.studentClass ? ` · Class ${p.student.studentClass}${p.student.section ? `-${p.student.section}` : ''}` : ''}
+                            {' · '}
+                            <StatusBadge status={p.verificationStatus} />
+                          </div>
+                        </div>
+                        {(p.description || p.shortDescription) && (
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: '0.84rem',
+                              lineHeight: 1.45,
+                              color: 'rgba(241,245,249,0.86)',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 3,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {p.description || p.shortDescription}
+                          </p>
+                        )}
+                        <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+                          <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setViewingProject(p)}>
+                            View
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </div>

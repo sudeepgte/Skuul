@@ -75,17 +75,31 @@ export function TeacherHeader({
                 <strong style={{ fontSize: '0.88rem', color: '#fff' }}>
                   Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
                 </strong>
-                <button
-                  type="button"
-                  className="ti-action-btn"
-                  onClick={() =>
-                    void apiRequest('/notifications/read-all', accessToken, {
-                      method: 'PATCH',
-                    }).then(() => onLoadNotifications())
-                  }
-                >
-                  Mark all read
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="ti-action-btn"
+                    onClick={() =>
+                      void apiRequest('/notifications/read-all', accessToken, {
+                        method: 'PATCH',
+                      }).then(() => onLoadNotifications())
+                    }
+                  >
+                    Mark all read
+                  </button>
+                  <button
+                    type="button"
+                    className="ti-action-btn"
+                    disabled={notifications.length === 0}
+                    onClick={() =>
+                      void apiRequest('/notifications/clear-all', accessToken, {
+                        method: 'DELETE',
+                      }).then(() => onLoadNotifications())
+                    }
+                  >
+                    Clear all
+                  </button>
+                </div>
               </div>
               <div className="tn-drop-list">
                 {notifications.length === 0 ? (
