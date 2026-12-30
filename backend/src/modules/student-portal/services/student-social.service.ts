@@ -782,9 +782,52 @@ export class StudentSocialService {
       })),
     ];
 
+    const teachers = await this.prisma.teacherProfile.findMany({
+      where: {
+        status: 'APPROVED',
+        ...(q
+          ? {
+              OR: [
+                { user: { fullName: { contains: q, mode: 'insensitive' } } },
+                { school: { name: { contains: q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      take: 40,
+      select: {
+        id: true,
+        userId: true,
+        school: { select: { name: true } },
+        user: { select: { fullName: true } },
+      },
+    });
+    const teacherUserIds = teachers.map((t) => t.userId);
+    const teacherFollowReqs =
+      teacherUserIds.length > 0
+        ? await this.prisma.socialFollowRequest.findMany({
+            where: {
+              requesterId: student.userId,
+              targetId: { in: teacherUserIds },
+            },
+            select: { targetId: true, status: true },
+          })
+        : [];
+    const teacherReqMap = new Map(teacherFollowReqs.map((r) => [r.targetId, r.status]));
+    const mappedTeachers = teachers.map((t) => ({
+      id: t.id,
+      userId: t.userId,
+      displayName: t.user.fullName || 'Teacher',
+      schoolName: t.school?.name ?? null,
+      followStatus: followingSet.has(t.userId)
+        ? 'ACCEPTED'
+        : teacherReqMap.get(t.userId) ?? 'NONE',
+    }));
+
     return {
       myInterests,
       students: mappedStudents,
+      teachers: mappedTeachers,
       schools: mappedSchools,
       clubs: mappedClubs,
       projects: mappedProjects,
@@ -794,6 +837,112 @@ export class StudentSocialService {
         projectCategories: Array.from(new Set(mappedProjects.map((p) => p.category))),
         interests: Array.from(new Set(mappedStudents.flatMap((s) => s.interests))),
       },
+    };
+  }
+
+  async requestFollowTeacher(student: StudentContext, teacherUserId: string) {
+    const teacher = await this.prisma.teacherProfile.findFirst({
+      where: { userId: teacherUserId, status: 'APPROVED' },
+      select: { id: true, userId: true, schoolId: true, user: { select: { fullName: true } } },
+    });
+    if (!teacher) {
+      throw new NotFoundException('Teacher not found');
+    }
+
+    const existing = await this.prisma.socialFollowRequest.findUnique({
+      where: {
+        requesterId_targetId: {
+          requesterId: student.userId,
+          targetId: teacherUserId,
+        },
+      },
+    });
+    if (existing && existing.status === 'ACCEPTED') {
+      return { status: 'ACCEPTED' };
+    }
+    if (existing && existing.status === 'PENDING') {
+      return { status: 'PENDING' };
+    }
+
+    const req = await this.prisma.socialFollowRequest.upsert({
+      where: {
+        requesterId_targetId: {
+          requesterId: student.userId,
+          targetId: teacherUserId,
+        },
+      },
+      update: { status: 'PENDING' },
+      create: {
+        requesterId: student.userId,
+        targetId: teacherUserId,
+        status: 'PENDING',
+      },
+    });
+
+    await this.notifications
+      .create({
+        schoolId: teacher.schoolId,
+        recipientId: teacher.userId,
+        type: 'TEACHER_FOLLOW_REQUEST',
+        title: 'New Student Follow Request',
+        message: 'A student sent you a follow request on Skiilskuul.',
+        entityType: 'SocialFollowRequest',
+        entityId: req.id,
+        actionUrl: '/teacher/dashboard',
+      })
+      .catch(() => undefined);
+
+    return { status: 'PENDING' };
+  }
+
+  async getTeacherProfileForStudent(student: StudentContext, teacherUserId: string) {
+    const accepted = await this.prisma.socialFollowRequest.findFirst({
+      where: {
+        requesterId: student.userId,
+        targetId: teacherUserId,
+        status: 'ACCEPTED',
+      },
+    });
+    const directFollow = await this.prisma.socialFollow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId: student.userId,
+          followingId: teacherUserId,
+        },
+      },
+    });
+    if (!accepted && !directFollow) {
+      throw new ForbiddenException(
+        'Follow request must be accepted by the teacher before viewing their profile.',
+      );
+    }
+
+    const teacher = await this.prisma.teacherProfile.findFirst({
+      where: { userId: teacherUserId, status: 'APPROVED' },
+      select: {
+        id: true,
+        userId: true,
+        designation: true,
+        subject: true,
+        bio: true,
+        school: { select: { name: true, city: true, board: true } },
+        user: { select: { fullName: true } },
+      },
+    });
+    if (!teacher) {
+      throw new NotFoundException('Teacher profile not found');
+    }
+
+    return {
+      id: teacher.id,
+      userId: teacher.userId,
+      displayName: teacher.user.fullName || 'Teacher',
+      schoolName: teacher.school?.name ?? null,
+      city: teacher.school?.city ?? null,
+      board: teacher.school?.board ?? null,
+      designation: teacher.designation ?? null,
+      subjects: teacher.subject ? [teacher.subject] : [],
+      bio: teacher.bio ?? null,
     };
   }
 

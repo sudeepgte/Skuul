@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
 import type { StudentRecord } from '../types';
+import './announcements.css';
 
 interface AchievementItem {
   id: string;
@@ -132,7 +133,7 @@ export function AchievementsView({
 
   return (
     <div className="sa-panel">
-      <div className="sa-panel-head">
+      <div className="sa-panel-head sa-ann-head">
         <div className="sa-toolbar" style={{ marginBottom: 0 }}>
           <select className="sa-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All Statuses</option>
@@ -152,7 +153,8 @@ export function AchievementsView({
           description="Submit school awards with evidence. External organiser awards require organiser confirmation."
         />
       ) : (
-        <div className="sa-table-wrap">
+        <>
+          <div className="sa-table-wrap sa-ann-desktop-table">
           <table className="sa-table">
             <thead>
               <tr>
@@ -212,7 +214,54 @@ export function AchievementsView({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+
+          <div className="sa-ann-mobile-list">
+            {items.map((a) => (
+              <article key={`m-${a.id}`} className="sa-ann-card">
+                <div className="sa-ann-card-top">
+                  <div>
+                    <strong style={{ fontSize: '0.98rem', color: '#F5F7F6' }}>{a.title}</strong>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
+                      {a.student.user.fullName || a.student.user.email}
+                    </div>
+                  </div>
+                  <StatusBadge status={a.status} />
+                </div>
+                <div className="sa-ann-card-meta">
+                  <span>Category: <strong>{a.category}</strong></span>
+                  <span>Date: <strong>{formatDate(a.achievementDate)}</strong></span>
+                </div>
+                <div className="sa-ann-card-badges">
+                  <StatusBadge status={a.verificationLevel} />
+                </div>
+                <div className="sa-ann-card-actions">
+                  {a.evidenceFileId && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary sa-btn-sm"
+                      onClick={() =>
+                        void apiDownload(`/files/${a.evidenceFileId}/download`, accessToken, 'evidence')
+                      }
+                    >
+                      Evidence
+                    </button>
+                  )}
+                  {a.status === 'PENDING' && a.verificationLevel === 'SCHOOL_LEVEL' && (
+                    <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void verify(a.id)}>
+                      Verify
+                    </button>
+                  )}
+                  {a.status === 'PENDING' && (
+                    <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setRejectTarget(a)}>
+                      Reject
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       )}
 
       {showCreate && (

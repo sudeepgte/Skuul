@@ -77,6 +77,16 @@ export class SkillfolioSchoolController {
     return this.service.reviewProject(school, user, id, dto);
   }
 
+  @Post('skills/:id/review')
+  reviewSkill(
+    @CurrentSchool() school: School,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { action: 'VERIFIED' | 'REJECTED'; remarks?: string },
+  ) {
+    return this.service.reviewSkill(school, user, id, body);
+  }
+
   @Post('certificates/:id/review')
   reviewCertificate(
     @CurrentSchool() school: School,

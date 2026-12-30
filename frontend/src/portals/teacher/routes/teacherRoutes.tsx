@@ -9,6 +9,7 @@ const ClassesRoutes = lazy(() => import('../modules/classes/routes'));
 const StudentsRoutes = lazy(() => import('../modules/students/routes'));
 const AnnouncementsPage = lazy(() => import('../modules/announcements/AnnouncementsPage'));
 const MessagesPage = lazy(() => import('../modules/messages/MessagesPage'));
+const RequestsPage = lazy(() => import('../modules/requests/RequestsPage'));
 const InboxPage = lazy(() => import('../modules/inbox/InboxPage'));
 const LearningContentRoutes = lazy(() => import('../modules/learning-content/routes'));
 const AssignmentsRoutes = lazy(() => import('../modules/assignments/routes'));
@@ -39,6 +40,7 @@ export function TeacherRoutes(props: TeacherLayoutProps) {
         <Route path="students/*" element={<StudentsRoutes />} />
         <Route path="announcements" element={<AnnouncementsPage />} />
         <Route path="messages" element={<MessagesPage />} />
+        <Route path="requests" element={<RequestsPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="learning-content/*" element={<LearningContentRoutes />} />
         <Route path="assignments/*" element={<AssignmentsRoutes />} />

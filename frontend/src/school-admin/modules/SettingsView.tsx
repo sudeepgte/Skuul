@@ -3,6 +3,8 @@ import { apiRequest } from '../api';
 import { EmptyState, StatusBadge, formatDate } from '../components/ui';
 import { ActiveSessionsPanel } from '../../components/ActiveSessionsPanel';
 import type { AuditLogItem } from '../types';
+import './announcements.css';
+import './reports.css';
 
 export type SettingsTab = 'PREFERENCES' | 'ACADEMIC_YEARS' | 'ACCOUNT' | 'SESSIONS' | 'AUDIT_LOGS';
 type Tab = SettingsTab;
@@ -165,7 +167,7 @@ export function SettingsView({
 
   return (
     <div className="sa-panel">
-      <div className="sa-tabs">
+      <div className="sa-tabs sa-rep-tabs">
         {(
           [
             ['PREFERENCES', 'Preferences & Notifications'],
@@ -234,6 +236,7 @@ export function SettingsView({
             </button>
           </form>
           {data?.academicYears.length ? (
+            <div className="sa-table-wrap">
             <table className="sa-table">
               <thead>
                 <tr>
@@ -272,6 +275,7 @@ export function SettingsView({
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <EmptyState title="No academic years configured" description="Add academic years to organize historical records cleanly." />
           )}
@@ -324,30 +328,54 @@ export function SettingsView({
         (auditLogs.length === 0 ? (
           <EmptyState title="No audit logs yet" description="Sensitive operations are automatically recorded here." />
         ) : (
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Entity</th>
-                  <th>Summary</th>
-                  <th>Actor</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="mono">{log.action}</td>
-                    <td>{log.entityType}</td>
-                    <td>{log.summary}</td>
-                    <td>{log.actorEmail}</td>
-                    <td>{new Date(log.createdAt).toLocaleString()}</td>
+          <>
+            <div className="sa-table-wrap sa-ann-desktop-table">
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Summary</th>
+                    <th>Actor</th>
+                    <th>Time</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="mono">{log.action}</td>
+                      <td>{log.entityType}</td>
+                      <td>{log.summary}</td>
+                      <td>{log.actorEmail}</td>
+                      <td>{new Date(log.createdAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="sa-ann-mobile-list">
+              {auditLogs.map((log) => (
+                <article key={`m-${log.id}`} className="sa-ann-card">
+                  <div className="sa-ann-card-top">
+                    <strong className="mono" style={{ fontSize: '0.86rem', color: '#F5F7F6', overflowWrap: 'anywhere' }}>
+                      {log.action}
+                    </strong>
+                    <span className="tp-tag" style={{ flexShrink: 0 }}>{log.entityType}</span>
+                  </div>
+                  {log.summary && (
+                    <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.45, color: 'rgba(241,245,249,0.88)', overflowWrap: 'anywhere' }}>
+                      {log.summary}
+                    </p>
+                  )}
+                  <div className="sa-ann-card-meta">
+                    <span>Actor: <strong>{log.actorEmail}</strong></span>
+                    <span>{new Date(log.createdAt).toLocaleString()}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
         ))}
     </div>
   );

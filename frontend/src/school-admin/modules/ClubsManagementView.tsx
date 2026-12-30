@@ -1110,16 +1110,44 @@ export function ClubsManagementView({
 
             {createStep === 3 && (
             <div className="cm-sa-section">
-              <h4 className="cm-sa-section-title">C. Meeting Information &amp; Status</h4>
+              <h4 className="cm-sa-section-title">C. Activity Status &amp; Information</h4>
               <div className="sa-form-grid">
                 <div className="sa-field">
                   <label>Schedule</label>
                   <input className="sa-input" placeholder="e.g. 30/12/2026 or Fridays 3:30 PM" value={form.meetingSchedule} onChange={(e) => { setForm((f) => ({ ...f, meetingSchedule: e.target.value })); setFormErrors((err) => ({ ...err, meetingSchedule: '' })); }} />
                   {formErrors.meetingSchedule && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{formErrors.meetingSchedule}</span>}
                 </div>
+                <div className="sa-field">
+                  <label>📅 Activity Date</label>
+                  <input
+                    className="sa-input"
+                    type="date"
+                    style={{ colorScheme: 'dark' }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      const existingTime = form.meetingSchedule.split(' ').slice(1).join(' ');
+                      setForm((f) => ({ ...f, meetingSchedule: existingTime ? `${val} ${existingTime}` : val }));
+                    }}
+                  />
+                </div>
+                <div className="sa-field">
+                  <label>⏰ Activity Time</label>
+                  <input
+                    className="sa-input"
+                    type="time"
+                    style={{ colorScheme: 'dark' }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      const existingDate = form.meetingSchedule.split(' ')[0] || '';
+                      setForm((f) => ({ ...f, meetingSchedule: existingDate ? `${existingDate} ${val}` : val }));
+                    }}
+                  />
+                </div>
                 <div className="sa-field"><label>Location</label><input className="sa-input" placeholder="e.g. Robotics Lab" value={form.meetingLocation} onChange={(e) => setForm((f) => ({ ...f, meetingLocation: e.target.value }))} /></div>
                 <div className="sa-field">
-                  <label>Meeting Mode</label>
+                  <label>Activity Mode</label>
                   <select className="sa-select" value={form.meetingMode} onChange={(e) => setForm((f) => ({ ...f, meetingMode: e.target.value }))}>
                     <option value="IN_PERSON">Offline</option>
                   </select>
@@ -1143,7 +1171,7 @@ export function ClubsManagementView({
                   />
                 </div>
               )}
-              <div className="sa-field"><label>Meeting Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
+              <div className="sa-field"><label>Activity Details / Instructions</label><textarea className="sa-textarea" value={form.meetingDetails} onChange={(e) => setForm((f) => ({ ...f, meetingDetails: e.target.value }))} /></div>
             </div>
             )}
 

@@ -284,7 +284,7 @@ export class SkillfolioSchoolService {
   }
 
   async getVerificationQueue(schoolId: string, filters: { status?: string; search?: string }) {
-    const [achievements, projects, certificates] = await Promise.all([
+    const [achievements, projects, certificates, skills] = await Promise.all([
       this.prisma.achievement.findMany({
         where: {
           schoolId,
@@ -381,9 +381,84 @@ export class SkillfolioSchoolService {
         },
         orderBy: { createdAt: 'desc' },
       }),
+      this.prisma.studentSkill.findMany({
+        where: {
+          student: { schoolId },
+          ...(filters.status && ['PENDING', 'VERIFIED', 'REJECTED'].includes(filters.status)
+            ? { status: filters.status as 'PENDING' | 'VERIFIED' | 'REJECTED' }
+            : {}),
+          ...(filters.search?.trim()
+            ? {
+                OR: [
+                  { name: { contains: filters.search.trim(), mode: 'insensitive' } },
+                  {
+                    student: {
+                      user: { fullName: { contains: filters.search.trim(), mode: 'insensitive' } },
+                    },
+                  },
+                ],
+              }
+            : {}),
+        },
+        include: {
+          student: {
+            select: {
+              id: true,
+              studentClass: true,
+              section: true,
+              user: { select: { fullName: true, email: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
 
-    return { achievements, projects, certificates };
+    return { achievements, projects, certificates, skills };
+  }
+
+  async reviewSkill(
+    school: School,
+    actor: AuthenticatedUser,
+    skillId: string,
+    dto: { action: 'VERIFIED' | 'REJECTED'; remarks?: string },
+  ) {
+    const skill = await this.prisma.studentSkill.findFirst({
+      where: { id: skillId, student: { schoolId: school.id } },
+      include: { student: { select: { userId: true } } },
+    });
+    if (!skill) {
+      throw new NotFoundException('Skill not found in your school');
+    }
+
+    const isVerified = dto.action === 'VERIFIED';
+    const updated = await this.prisma.studentSkill.update({
+      where: { id: skillId },
+      data: {
+        status: dto.action,
+        isVerified,
+        verifiedAt: isVerified ? new Date() : null,
+        verifiedById: actor.id,
+        reviewerRemarks: dto.remarks?.trim() || null,
+      },
+    });
+
+    await this.notifications
+      .create({
+        schoolId: school.id,
+        recipientId: skill.student.userId,
+        type: 'SKILL_REVIEWED',
+        title: `Skill ${dto.action}: ${skill.name}`,
+        message: dto.remarks?.trim()
+          ? `School Admin remarks: ${dto.remarks.trim()}`
+          : `Your skill "${skill.name}" has been marked ${dto.action}.`,
+        entityType: 'StudentSkill',
+        entityId: skill.id,
+        actionUrl: '/student/skillfolio',
+      })
+      .catch(() => undefined);
+
+    return updated;
   }
 
   async reviewProject(

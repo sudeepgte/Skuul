@@ -295,6 +295,22 @@ export class StudentPortalController {
     return this.socialService.getStudentSkillfolio(student, studentId);
   }
 
+  @Post('explore/teachers/:teacherUserId/follow')
+  async requestFollowTeacher(
+    @CurrentStudent() student: StudentContext,
+    @Param('teacherUserId', ParseUUIDPipe) teacherUserId: string,
+  ) {
+    return this.socialService.requestFollowTeacher(student, teacherUserId);
+  }
+
+  @Get('explore/teachers/:teacherUserId/profile')
+  async exploreTeacherProfile(
+    @CurrentStudent() student: StudentContext,
+    @Param('teacherUserId', ParseUUIDPipe) teacherUserId: string,
+  ) {
+    return this.socialService.getTeacherProfileForStudent(student, teacherUserId);
+  }
+
   // ---- 5. Messages ----
   @Get('messages/recipients')
   async listRecipients(

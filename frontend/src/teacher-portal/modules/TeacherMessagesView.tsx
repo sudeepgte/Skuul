@@ -332,25 +332,49 @@ export function TeacherMessagesView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <div className="msg-filters">
-              {(
-                [
-                  ['ALL', 'All'],
-                  ['UNREAD', 'Unread'],
-                  ['STUDENTS', 'Students'],
-                  ['TEACHERS', 'Teachers'],
-                  ['GROUPS', 'Groups'],
-                ] as [ConvFilter, string][]
-              ).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={`msg-fbtn ${filter === k ? 'active' : ''}`}
-                  onClick={() => setFilter(k)}
-                >
-                  {lbl}
-                </button>
-              ))}
+            <div className="msg-filters-wrap">
+              <button
+                type="button"
+                className="msg-filter-arrow"
+                aria-label="Scroll filters left"
+                onClick={(e) => {
+                  const scroller = e.currentTarget.nextElementSibling as HTMLElement | null;
+                  scroller?.scrollBy({ left: -120, behavior: 'smooth' });
+                }}
+              >
+                ‹
+              </button>
+              <div className="msg-filters">
+                {(
+                  [
+                    ['ALL', 'All'],
+                    ['UNREAD', 'Unread'],
+                    ['STUDENTS', 'Students'],
+                    ['TEACHERS', 'Teachers'],
+                    ['GROUPS', 'Groups'],
+                  ] as [ConvFilter, string][]
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`msg-fbtn ${filter === k ? 'active' : ''}`}
+                    onClick={() => setFilter(k)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="msg-filter-arrow"
+                aria-label="Scroll filters right"
+                onClick={(e) => {
+                  const scroller = e.currentTarget.previousElementSibling as HTMLElement | null;
+                  scroller?.scrollBy({ left: 120, behavior: 'smooth' });
+                }}
+              >
+                ›
+              </button>
             </div>
           </div>
 

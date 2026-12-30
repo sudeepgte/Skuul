@@ -1,0 +1,79 @@
+.sa-ann-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sa-ann-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sa-ann-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(16, 42, 44, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.sa-ann-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sa-ann-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.sa-ann-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sa-ann-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sa-ann-card-actions .btn {
+  flex: 1 1 auto;
+  min-width: 90px;
+  justify-content: center;
+}
+
+@media (max-width: 768px) {
+  .sa-ann-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sa-ann-head .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .sa-ann-desktop-table {
+    display: none;
+  }
+
+  .sa-ann-mobile-list {
+    display: flex;
+  }
+}

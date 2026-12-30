@@ -986,10 +986,10 @@ export function ClubManagementView({
           <form onSubmit={(e) => void createActivity(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div className="sa-field"><label>Title</label><input className="sa-input" required value={actForm.title} onChange={(e) => setActForm({ ...actForm, title: e.target.value })} /></div>
             <div className="sa-field"><label>Description</label><textarea className="sa-textarea" value={actForm.description} onChange={(e) => setActForm({ ...actForm, description: e.target.value })} /></div>
-            <div className="sa-field"><label>Date & Time</label><input type="datetime-local" className="sa-input" required value={actForm.activityDate} onChange={(e) => setActForm({ ...actForm, activityDate: e.target.value })} /></div>
+            <div className="sa-field"><label>📅 Date</label><input type="date" className="sa-input" style={{ colorScheme: 'dark' }} required value={actForm.activityDate ? actForm.activityDate.slice(0, 10) : ''} onChange={(e) => setActForm({ ...actForm, activityDate: e.target.value })} /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div className="sa-field"><label>Start Time</label><input className="sa-input" value={actForm.startTime} onChange={(e) => setActForm({ ...actForm, startTime: e.target.value })} /></div>
-              <div className="sa-field"><label>End Time</label><input className="sa-input" value={actForm.endTime} onChange={(e) => setActForm({ ...actForm, endTime: e.target.value })} /></div>
+              <div className="sa-field"><label>⏰ Start Time</label><input type="time" className="sa-input" style={{ colorScheme: 'dark' }} value={actForm.startTime} onChange={(e) => setActForm({ ...actForm, startTime: e.target.value })} /></div>
+              <div className="sa-field"><label>⏰ End Time</label><input type="time" className="sa-input" style={{ colorScheme: 'dark' }} value={actForm.endTime} onChange={(e) => setActForm({ ...actForm, endTime: e.target.value })} /></div>
             </div>
             <div className="sa-field"><label>Location</label><input className="sa-input" value={actForm.location} onChange={(e) => setActForm({ ...actForm, location: e.target.value })} /></div>
             <button type="submit" className="btn btn-primary sa-btn-sm">Create Activity</button>

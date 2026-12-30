@@ -96,9 +96,30 @@ interface ExploreProject {
   createdAt: string;
 }
 
+interface ExploreTeacher {
+  id: string;
+  userId: string;
+  displayName: string;
+  schoolName: string | null;
+  followStatus: 'NONE' | 'PENDING' | 'ACCEPTED' | string;
+}
+
+interface TeacherProfilePayload {
+  id: string;
+  userId: string;
+  displayName: string;
+  schoolName: string | null;
+  city: string | null;
+  board: string | null;
+  designation: string | null;
+  subjects: string[];
+  bio: string | null;
+}
+
 interface ExplorePayload {
   myInterests: string[];
   students: ExploreStudent[];
+  teachers?: ExploreTeacher[];
   schools: ExploreSchool[];
   clubs: ExploreClub[];
   projects: ExploreProject[];
@@ -169,7 +190,7 @@ interface StudentSkillfolioPayload {
   }[];
 }
 
-type ExploreTab = 'FOR_YOU' | 'STUDENTS' | 'SCHOOLS' | 'CLUBS' | 'PROJECTS';
+type ExploreTab = 'FOR_YOU' | 'STUDENTS' | 'TEACHERS' | 'SCHOOLS' | 'CLUBS' | 'PROJECTS';
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -335,7 +356,54 @@ export function ExploreView({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [viewingProject, setViewingProject] = useState<ExploreProject | null>(null);
   const [viewingSkillfolio, setViewingSkillfolio] = useState<StudentSkillfolioPayload | null>(null);
+  const [viewingTeacher, setViewingTeacher] = useState<TeacherProfilePayload | null>(null);
   const [skillfolioTab, setSkillfolioTab] = useState<'OVERVIEW' | 'SKILLS' | 'PROJECTS' | 'CERTIFICATES' | 'ACHIEVEMENTS' | 'BADGES'>('OVERVIEW');
+
+  async function requestFollowTeacher(t: ExploreTeacher) {
+    if (busyKey === `teacher-${t.userId}`) return;
+    try {
+      setBusyKey(`teacher-${t.userId}`);
+      const res = await apiRequest<{ status: string }>(
+        `/student-portal/explore/teachers/${t.userId}/follow`,
+        accessToken,
+        { method: 'POST' },
+      );
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              teachers: (prev.teachers ?? []).map((x) =>
+                x.userId === t.userId ? { ...x, followStatus: res.status } : x,
+              ),
+            }
+          : prev,
+      );
+      onNotify(
+        res.status === 'ACCEPTED' ? 'Already following teacher' : 'Follow request sent to teacher!',
+        'success',
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Follow request failed', 'error');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function openTeacherProfile(t: ExploreTeacher) {
+    if (busyKey === `tprof-${t.userId}`) return;
+    try {
+      setBusyKey(`tprof-${t.userId}`);
+      const res = await apiRequest<TeacherProfilePayload>(
+        `/student-portal/explore/teachers/${t.userId}/profile`,
+        accessToken,
+      );
+      setViewingTeacher(res);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not open teacher profile', 'error');
+    } finally {
+      setBusyKey(null);
+    }
+  }
 
   async function openStudentSkillfolio(studentId: string) {
     if (busyKey === `sf-${studentId}`) return;
@@ -706,6 +774,67 @@ export function ExploreView({
           )}
         </div>
       </article>
+    );
+  }
+
+  if (viewingTeacher) {
+    return (
+      <div className="ex-wrap" style={{ width: '100%' }}>
+        <div
+          style={{
+            width: '100%',
+            background: '#16282e',
+            color: '#f1f5f9',
+            border: '1px solid rgba(255,255,255,0.12)',
+            borderRadius: 16,
+            padding: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 18,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div>
+            <button
+              type="button"
+              className="btn btn-secondary sa-btn-sm"
+              onClick={() => setViewingTeacher(null)}
+            >
+              ← Back to Explore
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="ex-avatar">{initialsOf(viewingTeacher.displayName)}</div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 26 }}>{viewingTeacher.displayName}</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 14, opacity: 0.8 }}>
+                {[viewingTeacher.schoolName, viewingTeacher.city, viewingTeacher.board].filter(Boolean).join(' · ') || 'Teacher'}
+              </p>
+            </div>
+          </div>
+          {viewingTeacher.designation && (
+            <div className="ex-chips">
+              <span className="ex-chip pink">{viewingTeacher.designation}</span>
+            </div>
+          )}
+          {viewingTeacher.bio && (
+            <div>
+              <h4 style={{ margin: '0 0 6px', fontSize: 15, opacity: 0.9 }}>About</h4>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{viewingTeacher.bio}</p>
+            </div>
+          )}
+          {viewingTeacher.subjects.length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 15, opacity: 0.9 }}>Subjects</h4>
+              <div className="ex-chips">
+                {viewingTeacher.subjects.map((sub) => (
+                  <span key={sub} className="ex-chip">{sub}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -1235,6 +1364,7 @@ export function ExploreView({
             [
               ['FOR_YOU', 'For You', null],
               ['STUDENTS', 'Students', filteredStudents.length],
+              ['TEACHERS', 'Teachers', data?.teachers?.length ?? 0],
               ['SCHOOLS', 'Schools', filteredSchools.length],
               ['CLUBS', 'Clubs', filteredClubs.length],
               ['PROJECTS', 'Projects', filteredProjects.length],
@@ -1384,6 +1514,53 @@ export function ExploreView({
               </div>
             ) : (
               <div className="ex-grid">{filteredStudents.map(renderStudentCard)}</div>
+            ))}
+
+          {tab === 'TEACHERS' &&
+            ((data.teachers ?? []).length === 0 ? (
+              <div className="ex-empty">
+                <strong>No teachers found</strong>
+                Only approved teachers appear here with their name and school.
+              </div>
+            ) : (
+              <div className="ex-grid">
+                {(data.teachers ?? []).map((t) => (
+                  <article key={t.id} className="ex-card">
+                    <div className="ex-card-head">
+                      <div className="ex-avatar">{initialsOf(t.displayName)}</div>
+                      <div style={{ minWidth: 0 }}>
+                        <h4 className="ex-card-title">{t.displayName}</h4>
+                        <p className="ex-card-sub">{t.schoolName || 'School'}</p>
+                      </div>
+                    </div>
+                    <div className="ex-actions">
+                      {t.followStatus === 'ACCEPTED' ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary sa-btn-sm"
+                          disabled={busyKey === `tprof-${t.userId}`}
+                          onClick={() => void openTeacherProfile(t)}
+                        >
+                          View Profile
+                        </button>
+                      ) : t.followStatus === 'PENDING' ? (
+                        <button type="button" className="btn btn-secondary sa-btn-sm" disabled>
+                          Request Sent
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary sa-btn-sm"
+                          disabled={busyKey === `teacher-${t.userId}`}
+                          onClick={() => void requestFollowTeacher(t)}
+                        >
+                          + Follow
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
             ))}
 
           {tab === 'SCHOOLS' &&

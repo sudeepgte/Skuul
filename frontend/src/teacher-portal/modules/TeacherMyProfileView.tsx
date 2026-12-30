@@ -253,6 +253,131 @@ export function TeacherMyProfileView({
   const { profile, school, assignments, documents, updateRequests } = data;
   const initials = (profile.fullName || profile.email).slice(0, 2).toUpperCase();
 
+  if (editOpen) {
+    return (
+      <div className="tmp-wrap" style={{ width: '100%' }}>
+        <section className="tmp-card" style={{ width: '100%', padding: 28, display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.45rem', color: '#F5F7F6' }}>Edit Profile</h2>
+              <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
+                Update your personal details below. Official school identity and verified records are shown read-only.
+              </p>
+            </div>
+            <button type="button" className="tmp-btn tmp-btn-secondary" onClick={() => setEditOpen(false)}>
+              ← Back to My Profile
+            </button>
+          </div>
+
+          <form onSubmit={(e) => void handleSaveProfile(e)} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+            {/* Personal Information (Editable) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', color: '#F5F7F6' }}>Personal Information</h3>
+              <div className="sa-field">
+                <label>Profile Photo</label>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sa-input"
+                  onChange={(e) => void handlePhotoUpload(e.target.files?.[0])}
+                  disabled={uploadingPhoto}
+                />
+                {uploadingPhoto && <span className="sa-muted">Uploading photo...</span>}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div className="sa-field">
+                  <label>Full Name</label>
+                  <input className="sa-input" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                </div>
+                <div className="sa-field">
+                  <label>Email (Read-only)</label>
+                  <input className="sa-input" value={profile.email || '—'} readOnly disabled />
+                </div>
+                <div className="sa-field">
+                  <label>Mobile Number</label>
+                  <input className="sa-input" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} />
+                </div>
+                <div className="sa-field">
+                  <label>City</label>
+                  <input className="sa-input" placeholder="e.g. Mangaluru" value={city} onChange={(e) => setCity(e.target.value)} />
+                </div>
+              </div>
+              <div className="sa-field">
+                <label>Bio</label>
+                <textarea className="sa-textarea" rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
+              </div>
+            </div>
+
+            {/* Skills & Certifications (Editable) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', color: '#F5F7F6' }}>Skills &amp; Certifications</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+                <div className="sa-field">
+                  <label>Skills &amp; Expertise (comma-separated)</label>
+                  <input
+                    className="sa-input"
+                    placeholder="e.g. STEM Labs, Exam Prep, Robotics"
+                    value={skillsText}
+                    onChange={(e) => setSkillsText(e.target.value)}
+                  />
+                </div>
+                <div className="sa-field">
+                  <label>Professional Certifications (comma-separated)</label>
+                  <input
+                    className="sa-input"
+                    placeholder="e.g. B.Ed., Google Certified Educator"
+                    value={certsText}
+                    onChange={(e) => setCertsText(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Official School Identity (Read-only) */}
+            <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#F5F7F6' }}>Official School Identity</h3>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Read-only · Managed by School Admin</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                <div className="sa-field"><label>School Name</label><input className="sa-input" value={school?.name || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>School Code</label><input className="sa-input" value={school?.schoolCode || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Employee ID</label><input className="sa-input" value={profile.employeeId || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Approval Status</label><input className="sa-input" value={profile.status || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>School Board / City</label><input className="sa-input" value={[school?.board, school?.city].filter(Boolean).join(' · ') || '—'} readOnly disabled /></div>
+              </div>
+            </div>
+
+            {/* Professional Information (Read-only) */}
+            <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', color: '#F5F7F6' }}>Professional Information</h3>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>School Verified</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                <div className="sa-field"><label>Department</label><input className="sa-input" value={profile.department || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Designation</label><input className="sa-input" value={profile.designation || 'Teacher'} readOnly disabled /></div>
+                <div className="sa-field"><label>Primary Subject</label><input className="sa-input" value={profile.subject || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Additional Subjects</label><input className="sa-input" value={(profile.additionalSubjects ?? []).join(', ') || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Qualification</label><input className="sa-input" value={profile.qualification || '—'} readOnly disabled /></div>
+                <div className="sa-field"><label>Teaching Experience</label><input className="sa-input" value={profile.experienceYears != null ? String(profile.experienceYears) : '—'} readOnly disabled /></div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="tmp-btn tmp-btn-secondary" onClick={() => setEditOpen(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="tmp-btn tmp-btn-primary" disabled={saving || uploadingPhoto}>
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="tmp-wrap">
       {/* A. Profile Header */}
@@ -555,69 +680,6 @@ export function TeacherMyProfileView({
           )}
         </section>
       </div>
-
-      {/* Edit Personal Profile Modal */}
-      {editOpen && (
-        <Modal title="Edit Personal Profile" onClose={() => setEditOpen(false)}>
-          <form onSubmit={(e) => void handleSaveProfile(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="sa-field">
-              <label>Profile Photo</label>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sa-input"
-                onChange={(e) => void handlePhotoUpload(e.target.files?.[0])}
-                disabled={uploadingPhoto}
-              />
-              {uploadingPhoto && <span className="sa-muted">Uploading photo...</span>}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div className="sa-field">
-                <label>Full Name</label>
-                <input className="sa-input" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
-              </div>
-              <div className="sa-field">
-                <label>Mobile Number</label>
-                <input className="sa-input" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} />
-              </div>
-            </div>
-            <div className="sa-field">
-              <label>City</label>
-              <input className="sa-input" placeholder="e.g. Mangaluru" value={city} onChange={(e) => setCity(e.target.value)} />
-            </div>
-            <div className="sa-field">
-              <label>Bio</label>
-              <textarea className="sa-textarea" rows={3} value={bio} onChange={(e) => setBio(e.target.value)} />
-            </div>
-            <div className="sa-field">
-              <label>Skills &amp; Expertise (comma-separated)</label>
-              <input
-                className="sa-input"
-                placeholder="e.g. STEM Labs, Exam Prep, Robotics"
-                value={skillsText}
-                onChange={(e) => setSkillsText(e.target.value)}
-              />
-            </div>
-            <div className="sa-field">
-              <label>Professional Certifications (comma-separated)</label>
-              <input
-                className="sa-input"
-                placeholder="e.g. B.Ed., Google Certified Educator"
-                value={certsText}
-                onChange={(e) => setCertsText(e.target.value)}
-              />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-              <button type="button" className="tmp-btn tmp-btn-secondary" onClick={() => setEditOpen(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="tmp-btn tmp-btn-primary" disabled={saving || uploadingPhoto}>
-                {saving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
 
       {/* Request Official Update Modal */}
       {reqOpen && (

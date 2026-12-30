@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
+import './announcements.css';
 
 interface ConsentItem {
   id: string;
@@ -85,7 +86,7 @@ export function ParentConsentView({
 
   return (
     <div className="sa-panel">
-      <div className="sa-panel-head">
+      <div className="sa-panel-head sa-ann-head">
         <div>
           <h3 className="sa-panel-title">Parent &amp; Consent Management</h3>
           <p className="sa-page-sub">
@@ -126,7 +127,8 @@ export function ParentConsentView({
           description="Consent records are created and updated only through verified parent/student consent submissions."
         />
       ) : (
-        <div className="sa-table-wrap">
+        <>
+          <div className="sa-table-wrap sa-ann-desktop-table">
           <table className="sa-table">
             <thead>
               <tr>
@@ -176,7 +178,42 @@ export function ParentConsentView({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+
+          <div className="sa-ann-mobile-list">
+            {items.map((c) => (
+              <article key={`m-${c.id}`} className="sa-ann-card">
+                <div className="sa-ann-card-top">
+                  <div>
+                    <strong style={{ fontSize: '0.98rem', color: '#F5F7F6' }}>
+                      {c.student.user.fullName || c.student.user.email}
+                    </strong>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
+                      Adm: {c.student.admissionNumber ?? '-'} · {c.student.studentClass ?? '-'}
+                    </div>
+                  </div>
+                  <StatusBadge status={c.status} />
+                </div>
+                <div className="sa-ann-card-meta">
+                  <span>Parent: <strong>{c.parentName}</strong> ({c.parentContactMasked ?? 'Protected'})</span>
+                  <span>Type: <strong>{c.consentType.replace(/_/g, ' ')}</strong></span>
+                  <span>Version: <strong className="mono">v{c.consentVersion}</strong></span>
+                  <span>Submitted: <strong>{formatDate(c.submittedAt)}</strong></span>
+                </div>
+                <div className="sa-ann-card-actions">
+                  {c.status === 'PENDING' && (
+                    <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => void remind(c.id)}>
+                      Remind ({c.reminderCount})
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void viewHistory(c.id)}>
+                    History
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       )}
 
       {history && (
@@ -184,28 +221,30 @@ export function ParentConsentView({
           {history.length === 0 ? (
             <EmptyState title="No history recorded" description="No changes or reminders logged yet." />
           ) : (
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Action</th>
-                  <th>Status Change</th>
-                  <th>Role</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr key={h.id}>
-                    <td>{h.action}</td>
-                    <td>
-                      {h.previousStatus ?? '-'} → {h.newStatus}
-                    </td>
-                    <td>{h.actorRole}</td>
-                    <td>{new Date(h.recordedAt).toLocaleString()}</td>
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Status Change</th>
+                    <th>Role</th>
+                    <th>Time</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {history.map((h) => (
+                    <tr key={h.id}>
+                      <td>{h.action}</td>
+                      <td>
+                        {h.previousStatus ?? '-'} → {h.newStatus}
+                      </td>
+                      <td>{h.actorRole}</td>
+                      <td>{new Date(h.recordedAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Modal>
       )}

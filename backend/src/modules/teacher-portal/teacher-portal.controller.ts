@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -12,6 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   AchievementStatus,
   AnnouncementStatus,
@@ -86,9 +89,107 @@ export class TeacherPortalController {
     private readonly settingsService: TeacherSettingsService,
     private readonly inboxService: InboxService,
     private readonly messagesService: TeacherMessagesService,
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---- 1. Dashboard ----
+  @Get('follow-requests')
+  @ApiOperation({ summary: 'List incoming student follow requests for the authenticated teacher' })
+  async listFollowRequests(@CurrentTeacher() teacher: TeacherContext) {
+    const reqs = await this.prisma.socialFollowRequest.findMany({
+      where: { targetId: teacher.userId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const requesterIds = Array.from(new Set(reqs.map((r) => r.requesterId)));
+    const students =
+      requesterIds.length > 0
+        ? await this.prisma.studentProfile.findMany({
+            where: { userId: { in: requesterIds } },
+            select: {
+              userId: true,
+              studentClass: true,
+              section: true,
+              school: { select: { name: true } },
+              user: { select: { fullName: true } },
+            },
+          })
+        : [];
+    const studentMap = new Map(students.map((s) => [s.userId, s]));
+    return {
+      requests: reqs.map((r) => {
+        const st = studentMap.get(r.requesterId);
+        return {
+          id: r.id,
+          requesterId: r.requesterId,
+          studentName: st?.user?.fullName || 'Student',
+          schoolName: st?.school?.name ?? null,
+          studentClass: st?.studentClass ?? null,
+          section: st?.section ?? null,
+          status: r.status,
+          createdAt: r.createdAt,
+        };
+      }),
+    };
+  }
+
+  @Patch('follow-requests/:id/respond')
+  @ApiOperation({ summary: 'Accept or reject an incoming student follow request' })
+  async respondFollowRequest(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { action: 'ACCEPTED' | 'REJECTED' },
+  ) {
+    const existing = await this.prisma.socialFollowRequest.findFirst({
+      where: { id, targetId: teacher.userId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Follow request not found');
+    }
+
+    const updated = await this.prisma.socialFollowRequest.update({
+      where: { id },
+      data: { status: body.action },
+    });
+
+    if (body.action === 'ACCEPTED') {
+      await this.prisma.socialFollow.upsert({
+        where: {
+          followerId_followingId: {
+            followerId: existing.requesterId,
+            followingId: teacher.userId,
+          },
+        },
+        update: {},
+        create: {
+          followerId: existing.requesterId,
+          followingId: teacher.userId,
+        },
+      });
+    }
+
+    await this.notifications
+      .create({
+        schoolId: teacher.school.id,
+        recipientId: existing.requesterId,
+        type: body.action === 'ACCEPTED' ? 'FOLLOW_REQUEST_ACCEPTED' : 'FOLLOW_REQUEST_REJECTED',
+        title:
+          body.action === 'ACCEPTED'
+            ? 'Teacher Follow Request Accepted'
+            : 'Teacher Follow Request Declined',
+        message:
+          body.action === 'ACCEPTED'
+            ? 'Your follow request was accepted. You can now view the teacher profile in Explore.'
+            : 'Your follow request was declined by the teacher.',
+        entityType: 'SocialFollowRequest',
+        entityId: id,
+        actionUrl: '/student/explore',
+      })
+      .catch(() => undefined);
+
+    return updated;
+  }
+
   @Get('dashboard')
   @ApiOperation({ summary: 'Real-time Teacher Dashboard metrics and activity feeds' })
   async getDashboard(@CurrentTeacher() teacher: TeacherContext) {

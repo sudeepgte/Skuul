@@ -54,11 +54,11 @@ export const TEACHER_NAV_ITEMS: readonly TeacherNavItem[] = [
     subtitle: 'Direct and group conversations with students and colleagues',
   },
   {
-    key: 'inbox',
-    path: 'inbox',
-    fullPath: '/teacher/inbox',
-    label: 'Inbox',
-    subtitle: 'Official emails, registration updates, and school notices',
+    key: 'requests',
+    path: 'requests',
+    fullPath: '/teacher/requests',
+    label: 'Requests',
+    subtitle: 'Review and respond to student follow requests',
   },
   {
     key: 'content',

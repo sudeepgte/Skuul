@@ -265,14 +265,15 @@ export function SchoolSkillfolioView({
     achievements: { id: string; title: string; category: string; verificationLevel: string; status: string; evidenceFileId: string | null; achievementDate: string; student: { user: { fullName: string | null } } }[];
     projects: { id: string; title: string; category: string; projectSource: string; verificationStatus: string; docFileIds: string[]; student: { user: { fullName: string | null } } }[];
     certificates: { id: string; title: string; issuingOrganization: string; credentialId: string | null; issueDate: string; status: string; certificateFileId: string | null; competitionResultId: string | null; student: { user: { fullName: string | null } } }[];
-  }>({ achievements: [], projects: [], certificates: [] });
+    skills?: { id: string; name: string; category: string | null; level?: string | null; status: string; isVerified: boolean; evidenceFileId?: string | null; student: { user: { fullName: string | null } } }[];
+  }>({ achievements: [], projects: [], certificates: [], skills: [] });
 
   const [search, setSearch] = useState('');
   const [filterClass, setFilterClass] = useState('');
   const [queueFilter, setQueueFilter] = useState('');
 
   const [reviewTarget, setReviewTarget] = useState<{
-    kind: 'ACHIEVEMENT' | 'PROJECT' | 'CERTIFICATE';
+    kind: 'ACHIEVEMENT' | 'PROJECT' | 'CERTIFICATE' | 'SKILL';
     id: string;
     title: string;
   } | null>(null);
@@ -347,6 +348,14 @@ export function SchoolSkillfolioView({
         await apiRequest(`/skillfolio/school/projects/${reviewTarget.id}/review`, accessToken, {
           method: 'POST',
           body: JSON.stringify({ action: reviewAction, remarks: reviewRemarks }),
+        });
+      } else if (reviewTarget.kind === 'SKILL') {
+        await apiRequest(`/skillfolio/school/skills/${reviewTarget.id}/review`, accessToken, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: reviewAction === 'VERIFIED' ? 'VERIFIED' : 'REJECTED',
+            remarks: reviewRemarks,
+          }),
         });
       } else {
         await apiRequest(`/skillfolio/school/certificates/${reviewTarget.id}/review`, accessToken, {
@@ -557,6 +566,134 @@ export function SchoolSkillfolioView({
     );
   }
 
+  if (detail) {
+    const initials = (detail.user.fullName || detail.user.email || 'ST').slice(0, 2).toUpperCase();
+    return (
+      <div className="sa-panel" style={{ display: 'flex', flexDirection: 'column', gap: 20, width: '100%' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary sa-btn-sm"
+            onClick={() => setDetail(null)}
+          >
+            ← Back to School Skillfolio
+          </button>
+          <StatusBadge status={detail.profileVisibility} />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.65)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#DA7B93', color: '#fff', fontWeight: 700, fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            {initials}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ margin: 0, fontSize: '1.45rem', color: '#F5F7F6' }}>
+              {detail.user.fullName || detail.user.email}
+            </h2>
+            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
+              {detail.user.email} · Admission: {detail.admissionNumber || '—'} · Class {detail.studentClass || '—'}{detail.section ? `-${detail.section}` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+          <div className="tp-kpi"><div className="tp-kpi-val">{detail.skills.length}</div><div className="tp-kpi-label">Skills</div></div>
+          <div className="tp-kpi"><div className="tp-kpi-val">{detail.projects.length}</div><div className="tp-kpi-label">Projects</div></div>
+          <div className="tp-kpi"><div className="tp-kpi-val">{detail.certificates.length}</div><div className="tp-kpi-label">Certificates</div></div>
+          <div className="tp-kpi"><div className="tp-kpi-val">{detail.achievements.length}</div><div className="tp-kpi-label">Achievements</div></div>
+          <div className="tp-kpi"><div className="tp-kpi-val">{detail.badgeAwards.length}</div><div className="tp-kpi-label">Badges</div></div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16, alignItems: 'stretch' }}>
+          <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <h4 className="sa-panel-title" style={{ marginTop: 0 }}>Skills ({detail.skills.length})</h4>
+            {detail.skills.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>No skills recorded yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {detail.skills.map((s) => (
+                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)' }}>
+                    <strong style={{ fontSize: '0.88rem' }}>{s.name}</strong>
+                    <StatusBadge status={s.isVerified ? 'VERIFIED' : s.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <h4 className="sa-panel-title" style={{ marginTop: 0 }}>Projects ({detail.projects.length})</h4>
+            {detail.projects.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>No projects recorded yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {detail.projects.map((p) => (
+                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.88rem' }}>{p.title}</strong>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{p.category}</div>
+                    </div>
+                    <StatusBadge status={p.verificationStatus} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <h4 className="sa-panel-title" style={{ marginTop: 0 }}>Certificates ({detail.certificates.length})</h4>
+            {detail.certificates.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>No certificates recorded yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {detail.certificates.map((c) => (
+                  <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.88rem' }}>{c.title}</strong>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{c.issuingOrganization}</div>
+                    </div>
+                    <StatusBadge status={c.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <h4 className="sa-panel-title" style={{ marginTop: 0 }}>Achievements ({detail.achievements.length})</h4>
+            {detail.achievements.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>No achievements recorded yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {detail.achievements.map((a) => (
+                  <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.04)' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.88rem' }}>{a.title}</strong>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{a.category} · {a.verificationLevel}</div>
+                    </div>
+                    <StatusBadge status={a.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ padding: 16, borderRadius: 14, background: 'rgba(16,42,44,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <h4 className="sa-panel-title" style={{ marginTop: 0 }}>Badges ({detail.badgeAwards.length})</h4>
+          {detail.badgeAwards.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--muted)' }}>No badges earned yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {detail.badgeAwards.map((b) => (
+                <span key={b.id} className="tp-tag">{b.badge.name}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="sa-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -741,6 +878,34 @@ export function SchoolSkillfolioView({
           </div>
 
           <div className="sa-panel">
+            <h3 className="sa-panel-title">School Skills Verification ({queue.skills?.length ?? 0})</h3>
+            {(queue.skills?.length ?? 0) === 0 ? <EmptyState title="No school skills found" description="Submitted student skills appear here for verification." /> : (
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead><tr><th>Skill</th><th>Student</th><th>Category</th><th>Level</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {(queue.skills ?? []).map((sk) => (
+                      <tr key={sk.id}>
+                        <td><strong>{sk.name}</strong></td>
+                        <td>{sk.student.user.fullName || 'Student'}</td>
+                        <td>{sk.category || '—'}</td>
+                        <td>{sk.level || '—'}</td>
+                        <td><StatusBadge status={sk.status} /></td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {sk.evidenceFileId && <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => void apiDownload(`/files/${sk.evidenceFileId}/download`, accessToken, 'skill-evidence')}>Evidence</button>}
+                            <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => { setReviewTarget({ kind: 'SKILL', id: sk.id, title: sk.name }); setReviewAction('VERIFIED'); setReviewRemarks(''); }}>Review</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="sa-panel">
             <h3 className="sa-panel-title">School Projects Verification ({queue.projects.length})</h3>
             {queue.projects.length === 0 ? <EmptyState title="No school projects pending review" description="Submitted projects appear here." /> : (
               <div className="sa-table-wrap">
@@ -839,21 +1004,6 @@ export function SchoolSkillfolioView({
             </div>
           )}
         </div>
-      )}
-
-      {detail && (
-        <Modal title={`Student Skillfolio (Read-Only): ${detail.user.fullName || detail.user.email}`} onClose={() => setDetail(null)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-              Admission: {detail.admissionNumber || '—'} · Class {detail.studentClass || '—'}{detail.section ? `-${detail.section}` : ''} · Visibility: <StatusBadge status={detail.profileVisibility} />
-            </div>
-            <div><strong>Skills ({detail.skills.length}):</strong> {detail.skills.map((s) => `${s.name} [${s.status}]`).join(', ') || 'None'}</div>
-            <div><strong>Projects ({detail.projects.length}):</strong> {detail.projects.map((p) => `${p.title} [${p.verificationStatus}]`).join(', ') || 'None'}</div>
-            <div><strong>Certificates ({detail.certificates.length}):</strong> {detail.certificates.map((c) => `${c.title} [${c.status}]`).join(', ') || 'None'}</div>
-            <div><strong>Achievements ({detail.achievements.length}):</strong> {detail.achievements.map((a) => `${a.title} [${a.status}]`).join(', ') || 'None'}</div>
-            <div><strong>Badges ({detail.badgeAwards.length}):</strong> {detail.badgeAwards.map((b) => b.badge.name).join(', ') || 'None'}</div>
-          </div>
-        </Modal>
       )}
 
       {reviewTarget && (

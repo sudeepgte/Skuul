@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest } from '../api';
 import { EmptyState, Modal, StatusBadge, formatDate } from '../components/ui';
+import './announcements.css';
 
 interface AnnouncementItem {
   id: string;
@@ -84,7 +85,7 @@ export function AnnouncementsView({
 
   return (
     <div className="sa-panel">
-      <div className="sa-panel-head">
+      <div className="sa-panel-head sa-ann-head">
         <h3 className="sa-panel-title">School Announcements ({items.length})</h3>
         <button type="button" className="btn btn-primary sa-btn-sm" onClick={() => setShowCreate(true)}>
           + New Announcement
@@ -97,7 +98,8 @@ export function AnnouncementsView({
           description="Published announcements are delivered only to targeted recipients within your school."
         />
       ) : (
-        <div className="sa-table-wrap">
+        <>
+          <div className="sa-table-wrap sa-ann-desktop-table">
           <table className="sa-table">
             <thead>
               <tr>
@@ -179,7 +181,77 @@ export function AnnouncementsView({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+
+          <div className="sa-ann-mobile-list">
+            {items.map((a) => (
+              <article key={`m-${a.id}`} className="sa-ann-card">
+                <div className="sa-ann-card-top">
+                  <div>
+                    <strong style={{ fontSize: '0.98rem', color: '#F5F7F6' }}>{a.title}</strong>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
+                      {a.category} · {formatDate(a.publishedAt ?? a.createdAt)}
+                    </div>
+                  </div>
+                  <StatusBadge status={a.status} />
+                </div>
+                <div className="sa-ann-card-meta">
+                  <span>
+                    Audience: <strong>{a.targetAudience}{a.targetClass ? ` (${a.targetClass}${a.targetSection ? `-${a.targetSection}` : ''})` : ''}</strong>
+                  </span>
+                  <span>Reads: <strong>{a._count.reads}</strong></span>
+                </div>
+                <div className="sa-ann-card-badges">
+                  <StatusBadge status={a.priority} />
+                </div>
+                <div className="sa-ann-card-actions">
+                  {a.status === 'DRAFT' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary sa-btn-sm"
+                      onClick={() =>
+                        void apiRequest<{ recipientsCount: number }>(
+                          `/school-admin/announcements/${a.id}/publish`,
+                          accessToken,
+                          { method: 'POST' },
+                        ).then((r) => {
+                          onNotify(`Published to ${r.recipientsCount} recipient(s)`, 'success');
+                          return load();
+                        })
+                      }
+                    >
+                      Publish
+                    </button>
+                  )}
+                  {a.status !== 'ARCHIVED' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary sa-btn-sm"
+                      onClick={() =>
+                        void apiRequest(`/school-admin/announcements/${a.id}/archive`, accessToken, {
+                          method: 'POST',
+                        }).then(() => load())
+                      }
+                    >
+                      Archive
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary sa-btn-sm"
+                    onClick={() =>
+                      void apiRequest(`/school-admin/announcements/${a.id}`, accessToken, {
+                        method: 'DELETE',
+                      }).then(() => load())
+                    }
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       )}
 
       {showCreate && (

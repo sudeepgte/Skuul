@@ -1,0 +1,98 @@
+.sa-rep-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.sa-rep-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sa-rep-tabs .sa-tab {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sa-rep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.sa-rep-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 280px;
+}
+
+.sa-rep-exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sa-rep-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sa-rep-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(16, 42, 44, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.82rem;
+}
+
+.sa-rep-card-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sa-rep-card-label {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 2px;
+}
+
+@media (max-width: 768px) {
+  .sa-rep-filters {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .sa-rep-filters .sa-input {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .sa-rep-exports {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .sa-rep-exports .btn {
+    justify-content: center;
+  }
+
+  .sa-rep-desktop-table {
+    display: none;
+  }
+
+  .sa-rep-mobile-list {
+    display: flex;
+  }
+}

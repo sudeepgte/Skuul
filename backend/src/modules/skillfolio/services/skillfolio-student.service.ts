@@ -784,9 +784,18 @@ export class SkillfolioStudentService {
     });
     if (!existing) throw new NotFoundException('Project not found');
 
+    const titleChanged =
+      dto.title !== undefined && (dto.title.trim() || existing.title) !== existing.title;
+    const descriptionChanged =
+      dto.description !== undefined &&
+      (dto.description.trim() || null) !== (existing.description ?? null);
+    const outcomeChanged =
+      dto.outcome !== undefined &&
+      (dto.outcome.trim() || null) !== (existing.outcome ?? null);
+
     if (
       existing.verificationStatus === ProjectVerificationStatus.VERIFIED &&
-      (dto.title !== undefined || dto.description !== undefined || dto.outcome !== undefined)
+      (titleChanged || descriptionChanged || outcomeChanged)
     ) {
       throw new ForbiddenException(
         'Verified project core details are locked. You may update visibility or featured status only.',

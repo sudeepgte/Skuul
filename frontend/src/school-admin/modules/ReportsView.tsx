@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiDownload, apiRequest } from '../api';
 import { EmptyState } from '../components/ui';
+import './reports.css';
 
 export type ReportType =
   | 'students'
@@ -91,7 +92,7 @@ export function ReportsView({
 
   return (
     <div className="sa-panel">
-      <div className="sa-tabs">
+      <div className="sa-tabs sa-rep-tabs">
         {REPORT_TYPES.map((rt) => (
           <button
             key={rt.key}
@@ -104,31 +105,35 @@ export function ReportsView({
         ))}
       </div>
 
-      <div className="sa-toolbar">
-        <input
-          className="sa-input"
-          placeholder="Academic Year (e.g. 2026-2027)"
-          value={academicYear}
-          onChange={(e) => setAcademicYear(e.target.value)}
-        />
-        <input
-          className="sa-input"
-          placeholder="Class filter"
-          value={studentClass}
-          onChange={(e) => setStudentClass(e.target.value)}
-        />
-        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('csv')}>
-          Export CSV
-        </button>
-        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('xlsx')}>
-          Export Excel
-        </button>
-        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('pdf')}>
-          Export PDF
-        </button>
-        <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => window.print()}>
-          Print
-        </button>
+      <div className="sa-toolbar sa-rep-toolbar">
+        <div className="sa-rep-filters">
+          <input
+            className="sa-input"
+            placeholder="Academic Year (e.g. 2026-2027)"
+            value={academicYear}
+            onChange={(e) => setAcademicYear(e.target.value)}
+          />
+          <input
+            className="sa-input"
+            placeholder="Class filter"
+            value={studentClass}
+            onChange={(e) => setStudentClass(e.target.value)}
+          />
+        </div>
+        <div className="sa-rep-exports">
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('csv')}>
+            Export CSV
+          </button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('xlsx')}>
+            Export Excel
+          </button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => exportFile('pdf')}>
+            Export PDF
+          </button>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => window.print()}>
+            Print
+          </button>
+        </div>
       </div>
 
       {report && (
@@ -158,26 +163,41 @@ export function ReportsView({
               description="All report metrics are calculated directly from PostgreSQL records."
             />
           ) : (
-            <div className="sa-table-wrap">
-              <table className="sa-table">
-                <thead>
-                  <tr>
-                    {report.columns.map((c) => (
-                      <th key={c}>{c}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.rows.map((row, idx) => (
-                    <tr key={idx}>
+            <>
+              <div className="sa-table-wrap sa-rep-desktop-table">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
                       {report.columns.map((c) => (
-                        <td key={c}>{String(row[c] ?? '-')}</td>
+                        <th key={c}>{c}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {report.rows.map((row, idx) => (
+                      <tr key={idx}>
+                        {report.columns.map((c) => (
+                          <td key={c}>{String(row[c] ?? '-')}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="sa-rep-mobile-list">
+                {report.rows.map((row, idx) => (
+                  <article key={`m-${idx}`} className="sa-rep-card">
+                    {report.columns.map((c) => (
+                      <div key={c} className="sa-rep-card-item">
+                        <span className="sa-rep-card-label">{c}</span>
+                        <span>{String(row[c] ?? '-')}</span>
+                      </div>
+                    ))}
+                  </article>
+                ))}
+              </div>
+            </>
           )}
           <p style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 10 }}>
             Generated at: {new Date(report.generatedAt).toLocaleString()}

@@ -520,7 +520,7 @@ export function TalentPassportWorkspace({
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {overview.featuredProjects.map((p) => (
-                    <div key={p.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'rgba(16,42,44,0.65)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <div key={p.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'rgba(16,42,44,0.65)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                       <div>
                         <strong style={{ fontSize: '0.9rem' }}>{p.title}</strong>
                         <div style={{ fontSize: '0.74rem', color: '#9CB6BA' }}>
