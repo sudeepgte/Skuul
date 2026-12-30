@@ -172,4 +172,14 @@ export class NotificationsService {
     }
     return { updated: result.count };
   }
+
+  async clearAll(userId: string) {
+    const result = await this.prisma.notification.deleteMany({
+      where: { recipientId: userId },
+    });
+    if (this.gateway) {
+      this.gateway.emitAllRead(userId);
+    }
+    return { deleted: result.count };
+  }
 }

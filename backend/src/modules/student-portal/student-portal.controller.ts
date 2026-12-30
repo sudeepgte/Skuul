@@ -287,6 +287,14 @@ export class StudentPortalController {
     return this.socialService.explore(student, search);
   }
 
+  @Get('explore/students/:studentId/skillfolio')
+  async exploreStudentSkillfolio(
+    @CurrentStudent() student: StudentContext,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+  ) {
+    return this.socialService.getStudentSkillfolio(student, studentId);
+  }
+
   // ---- 5. Messages ----
   @Get('messages/recipients')
   async listRecipients(
