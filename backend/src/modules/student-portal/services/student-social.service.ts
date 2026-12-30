@@ -821,7 +821,7 @@ export class StudentSocialService {
       schoolName: t.school?.name ?? null,
       followStatus: followingSet.has(t.userId)
         ? 'ACCEPTED'
-        : teacherReqMap.get(t.userId) ?? 'NONE',
+        : (teacherReqMap.get(t.userId) ?? 'NONE'),
     }));
 
     return {

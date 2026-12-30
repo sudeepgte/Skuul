@@ -790,8 +790,7 @@ export class SkillfolioStudentService {
       dto.description !== undefined &&
       (dto.description.trim() || null) !== (existing.description ?? null);
     const outcomeChanged =
-      dto.outcome !== undefined &&
-      (dto.outcome.trim() || null) !== (existing.outcome ?? null);
+      dto.outcome !== undefined && (dto.outcome.trim() || null) !== (existing.outcome ?? null);
 
     if (
       existing.verificationStatus === ProjectVerificationStatus.VERIFIED &&
