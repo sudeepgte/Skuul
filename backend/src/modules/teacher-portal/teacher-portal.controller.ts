@@ -499,6 +499,19 @@ export class TeacherPortalController {
     return this.competitionsService.listCompetitions(teacher);
   }
 
+  @Patch('competitions/:competitionId/assignment-status')
+  async updateCompetitionAssignmentStatus(
+    @CurrentTeacher() teacher: TeacherContext,
+    @Param('competitionId', ParseUUIDPipe) competitionId: string,
+    @Body() body: { assignmentStatus: string },
+  ) {
+    return this.competitionsService.updateAssignmentStatus(
+      teacher,
+      competitionId,
+      body.assignmentStatus,
+    );
+  }
+
   @Post('competitions/:competitionId/recommend')
   async recommendStudent(
     @CurrentTeacher() teacher: TeacherContext,

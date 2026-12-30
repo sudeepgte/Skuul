@@ -21,21 +21,33 @@ interface CompetitionDetails {
   participations: Array<{ id: string; status: string; coordinatorTeacherId?: string | null }>;
 }
 
-function Field({ label, value }: { label: string; value?: unknown }) {
+interface TeacherOption {
+  id: string;
+  user: {
+    id: string;
+    fullName: string | null;
+    email: string;
+  };
+}
+
+function Field({ label, value, fullWidth }: { label: string; value?: unknown; fullWidth?: boolean }) {
   if (value === undefined || value === null || value === '') return null;
+  const raw = String(value);
+  const spanFull = fullWidth || raw.length > 100;
+  const text = spanFull ? raw.replace(/\s+(?=\d+\.\s)/g, '\n') : raw;
   return (
-    <div>
+    <div style={{ minWidth: 0, gridColumn: spanFull ? '1 / -1' : undefined }}>
       <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{label}</div>
-      <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>{String(value)}</div>
+      <div style={{ fontSize: '0.84rem', fontWeight: 600, overflowWrap: 'anywhere', wordBreak: 'break-word', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{text}</div>
     </div>
   );
 }
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ padding: 14, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.02)' }}>
-      <h4 style={{ margin: '0 0 10px', fontSize: '0.9rem', fontWeight: 700 }}>{title}</h4>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+    <div style={{ padding: 14, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.02)', minWidth: 0, overflow: 'hidden' }}>
+      <h4 style={{ margin: '0 0 10px', fontSize: '0.9rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{title}</h4>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, minWidth: 0 }}>
         {children}
       </div>
     </div>
@@ -49,6 +61,7 @@ export function CompetitionDetailsModal({
   asPage = false,
   onConfirm,
   onDecline,
+  onNotify,
   onClose,
 }: {
   competitionId: string;
@@ -57,11 +70,18 @@ export function CompetitionDetailsModal({
   asPage?: boolean;
   onConfirm: (competitionId: string) => Promise<void>;
   onDecline: (competitionId: string) => Promise<void>;
+  onNotify?: (msg: string, tone: 'success' | 'error') => void;
   onClose: () => void;
 }) {
   const [comp, setComp] = useState<CompetitionDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [teachersLoading, setTeachersLoading] = useState(false);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [allowReassign, setAllowReassign] = useState(false);
+  const [assigning, setAssigning] = useState(false);
 
   const loadDetails = useCallback(async () => {
     try {
@@ -82,6 +102,53 @@ export function CompetitionDetailsModal({
   useEffect(() => {
     void loadDetails();
   }, [loadDetails]);
+
+  const openAssignModal = async () => {
+    setAssignOpen(true);
+    setAllowReassign(false);
+    setSelectedTeacherId(comp?.participations[0]?.coordinatorTeacherId ?? '');
+    if (teachers.length === 0) {
+      setTeachersLoading(true);
+      try {
+        const res = await apiRequest<{ teachers: TeacherOption[] }>('/teachers?status=APPROVED&limit=100', accessToken);
+        setTeachers(res.teachers);
+      } catch (err) {
+        onNotify?.(err instanceof Error ? err.message : 'Failed to load teachers', 'error');
+      } finally {
+        setTeachersLoading(false);
+      }
+    }
+  };
+
+  const selectedTeacher = teachers.find((t) => t.id === selectedTeacherId) ?? null;
+  const currentCoordinatorId = comp?.participations[0]?.coordinatorTeacherId ?? null;
+  const isDuplicateTeacher = Boolean(selectedTeacherId && currentCoordinatorId && selectedTeacherId === currentCoordinatorId);
+
+  const handleAssignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!comp || !selectedTeacherId) return;
+    if (isDuplicateTeacher && !allowReassign) {
+      onNotify?.('This teacher is already assigned. Check reassign to update.', 'error');
+      return;
+    }
+    setAssigning(true);
+    try {
+      await apiRequest(`/school-admin/competitions/${comp.id}/participate`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          coordinatorTeacherId: selectedTeacherId,
+          status: comp.participations[0]?.status ?? 'CONFIRMED',
+        }),
+      });
+      onNotify?.('Competition assigned to teacher', 'success');
+      setAssignOpen(false);
+      await loadDetails();
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Failed to assign teacher', 'error');
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   const meta = (comp?.metadata ?? {}) as Record<string, unknown>;
   const bannerUrl = typeof meta.bannerUrl === 'string' ? meta.bannerUrl.trim() : '';
@@ -234,7 +301,14 @@ export function CompetitionDetailsModal({
             <Field label="Terms & Conditions" value={meta.terms} />
           </SectionCard>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+            <button
+              type="button"
+              className="btn btn-secondary sa-btn-sm"
+              onClick={() => void openAssignModal()}
+            >
+              Assign to Teacher
+            </button>
             {!isConfirmed && !isPending && (
               <>
                 <button
@@ -257,26 +331,89 @@ export function CompetitionDetailsModal({
                 )}
               </>
             )}
-            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={onClose}>
-              {asPage ? '← Back to Discover' : 'Close'}
-            </button>
+            {!asPage && (
+              <button type="button" className="btn btn-secondary sa-btn-sm" onClick={onClose}>
+                Close
+              </button>
+            )}
           </div>
         </div>
       );
 
-  if (asPage) {
-    return (
-      <div className="sa-panel">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h2 className="sa-panel-title" style={{ margin: 0 }}>{comp?.name ?? 'Competition Details'}</h2>
-          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={onClose}>
-            ← Back to Discover
+  const assignModal = assignOpen && comp && (
+    <Modal title="Assign Competition to Teacher" onClose={() => setAssignOpen(false)}>
+      <form onSubmit={(e) => void handleAssignSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="sa-field">
+          <label>Competition Name</label>
+          <input className="sa-input" readOnly value={comp.name} />
+        </div>
+        <div className="sa-field">
+          <label>Teacher Selection</label>
+          <select
+            className="sa-input"
+            required
+            disabled={teachersLoading}
+            value={selectedTeacherId}
+            onChange={(e) => {
+              setSelectedTeacherId(e.target.value);
+              setAllowReassign(false);
+            }}
+          >
+            <option value="">{teachersLoading ? 'Loading teachers...' : 'Select a teacher'}</option>
+            {teachers.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.user.fullName || t.user.email}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sa-field">
+          <label>Teacher Email</label>
+          <input className="sa-input" readOnly value={selectedTeacher?.user.email ?? ''} placeholder="Auto-populated after selecting teacher" />
+        </div>
+        {isDuplicateTeacher && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: '#f59e0b' }}>
+            <input type="checkbox" checked={allowReassign} onChange={(e) => setAllowReassign(e.target.checked)} />
+            This teacher is already assigned. Check to reassign / update details.
+          </label>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+          <button type="button" className="btn btn-secondary sa-btn-sm" onClick={() => setAssignOpen(false)} disabled={assigning}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary sa-btn-sm"
+            disabled={assigning || !selectedTeacherId || (isDuplicateTeacher && !allowReassign)}
+          >
+            {assigning ? 'Assigning...' : 'Confirm Assignment'}
           </button>
         </div>
-        {body}
-      </div>
+      </form>
+    </Modal>
+  );
+
+  if (asPage) {
+    return (
+      <>
+        <div className="sa-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <h2 className="sa-panel-title" style={{ margin: 0 }}>{comp?.name ?? 'Competition Details'}</h2>
+            <button type="button" className="btn btn-secondary sa-btn-sm" onClick={onClose}>
+              ← Back to Discover
+            </button>
+          </div>
+          {body}
+        </div>
+        {assignModal}
+      </>
     );
   }
 
-  return <Modal title={comp?.name ?? 'Competition Details'} onClose={onClose}>{body}</Modal>;
+  return (
+    <>
+      <Modal title={comp?.name ?? 'Competition Details'} onClose={onClose}>{body}</Modal>
+      {assignModal}
+    </>
+  );
 }

@@ -413,6 +413,7 @@ export class StudentActivitiesService {
           venueOrLink: c.venueOrLink,
           maxTeamSize: c.maxTeamSize,
           status: c.status,
+          metadata: c.metadata,
           schoolParticipationStatus: schoolEntry?.status ?? null,
           myTeam: myTeam ? { id: myTeam.id, name: myTeam.name } : null,
           isDeadlinePassed: c.registrationDeadline < new Date(),

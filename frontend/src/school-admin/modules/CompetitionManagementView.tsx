@@ -80,7 +80,6 @@ export function CompetitionManagementView({
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [teamModal, setTeamModal] = useState<ParticipationItem | null>(null);
   const [detailComp, setDetailComp] = useState<CompetitionItem | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [teamName, setTeamName] = useState('');
   const [teamStudents, setTeamStudents] = useState<string[]>([]);
 
@@ -196,8 +195,6 @@ export function CompetitionManagementView({
                   : (typeof meta?.eligibilityInstructions === 'string' && meta.eligibilityInstructions.trim()) ||
                     c.eligibility ||
                     '';
-              const isExpanded = Boolean(expandedIds[c.id]);
-              const desc = c.description ?? '';
 
               return (
                 <div
@@ -243,34 +240,6 @@ export function CompetitionManagementView({
                         {c.participationType}
                       </span>
                     </div>
-
-                    {desc && (
-                      <div style={{ fontSize: '0.84rem', color: '#4b5563', lineHeight: 1.45 }}>
-                        <div
-                          style={
-                            isExpanded
-                              ? undefined
-                              : {
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 3,
-                                  WebkitBoxOrient: 'vertical',
-                                  overflow: 'hidden',
-                                }
-                          }
-                        >
-                          {desc}
-                        </div>
-                        {desc.length > 130 && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedIds((prev) => ({ ...prev, [c.id]: !isExpanded }))}
-                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', marginTop: 2 }}
-                          >
-                            {isExpanded ? 'Show less' : 'Read more'}
-                          </button>
-                        )}
-                      </div>
-                    )}
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px', paddingTop: 6, borderTop: '1px solid #f3f4f6' }}>
                       <div>

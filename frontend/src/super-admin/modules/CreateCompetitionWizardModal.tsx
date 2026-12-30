@@ -352,7 +352,7 @@ export function CreateCompetitionWizardModal({
           eligibility: eligibilitySummary || undefined,
           registrationDeadline,
           competitionDate,
-          venueOrLink: venueSummary || undefined,
+          venueOrLink: venueSummary ? venueSummary.slice(0, 255) : undefined,
           maxTeamSize: isIndividualOnly ? undefined : Number(maxTeamSize) || undefined,
           prizes: prizesSummary || undefined,
           metadata: {

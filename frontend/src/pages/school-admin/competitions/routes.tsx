@@ -76,6 +76,7 @@ function CompetitionDiscoverDetailsPage() {
       accessToken={accessToken}
       confirmingId={confirmingId}
       asPage
+      onNotify={notify}
       onConfirm={async (competitionId) => {
         setConfirmingId(competitionId);
         try {

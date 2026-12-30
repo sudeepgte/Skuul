@@ -95,18 +95,51 @@ export class TeacherCompetitionsService {
         organiserName: c.organiserName,
         category: c.category,
         description: c.description,
+        rules: c.rules,
         eligibility: c.eligibility,
         participationType: c.participationType,
         registrationDeadline: c.registrationDeadline,
         competitionDate: c.competitionDate,
         venueOrLink: c.venueOrLink,
+        maxTeamSize: c.maxTeamSize,
+        prizes: c.prizes,
+        metadata: c.metadata,
         status: c.status,
         isResultPublished: c.isResultPublished,
+        isAssignedToMe: c.participations[0]?.coordinatorTeacherId === teacher.id,
         schoolParticipation: c.participations[0] ?? null,
       })),
       recommendations: myRecommendations,
       officialResults: schoolResults,
     };
+  }
+
+  async updateAssignmentStatus(
+    teacher: TeacherContext,
+    competitionId: string,
+    assignmentStatus: string,
+  ) {
+    const allowed = ['Assigned', 'In Progress', 'Completed', 'Pending Approval'];
+    if (!allowed.includes(assignmentStatus)) {
+      throw new NotFoundException('Invalid assignment status');
+    }
+    const participation = await this.prisma.competitionParticipation.findUnique({
+      where: {
+        competitionId_schoolId: { competitionId, schoolId: teacher.schoolId },
+      },
+    });
+    if (!participation || participation.coordinatorTeacherId !== teacher.id) {
+      throw new NotFoundException('Assigned competition not found for this teacher');
+    }
+    const cleanedNotes = (participation.notes ?? '')
+      .replace(/\[AssignmentStatus:[^\]]+\]\s*/g, '')
+      .trim();
+    const nextNotes = `[AssignmentStatus:${assignmentStatus}]${cleanedNotes ? ` ${cleanedNotes}` : ''}`;
+    const updated = await this.prisma.competitionParticipation.update({
+      where: { id: participation.id },
+      data: { notes: nextNotes },
+    });
+    return { participation: updated, assignmentStatus };
   }
 
   async recommendStudent(
